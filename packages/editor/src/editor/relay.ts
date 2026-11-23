@@ -1,4 +1,5 @@
 import type {Patch} from '@portabletext/patches'
+import type {PortableTextBlock} from '@portabletext/schema'
 import type {FocusEvent} from 'react'
 import type {EditorSelection} from '../types/editor'
 import type {Operation} from '../types/operation'
@@ -91,12 +92,36 @@ export type EditorEmittedEvent =
  */
 export type ChangeEvent =
   | {
+      /**
+       * The document a host holds after this change. Start from the initial
+       * value, then apply each remote change's incoming `apply` patches and
+       * each local change's `patches`, in order.
+       *
+       * A remote change's `value` holds the collaborator's patches as they
+       * arrived, so it can contain entries the editor then removes or
+       * repairs. The local change that follows carries the repaired document.
+       *
+       * `undefined` means the field is absent.
+       */
+      value: Array<PortableTextBlock> | undefined
       type: 'change'
       origin: 'local'
       operations: Array<Operation>
       patches: Array<Patch>
     }
   | {
+      /**
+       * The document a host holds after this change. Start from the initial
+       * value, then apply each remote change's incoming `apply` patches and
+       * each local change's `patches`, in order.
+       *
+       * A remote change's `value` holds the collaborator's patches as they
+       * arrived, so it can contain entries the editor then removes or
+       * repairs. The local change that follows carries the repaired document.
+       *
+       * `undefined` means the field is absent.
+       */
+      value: Array<PortableTextBlock> | undefined
       type: 'change'
       origin: 'remote'
       operations: Array<Operation>

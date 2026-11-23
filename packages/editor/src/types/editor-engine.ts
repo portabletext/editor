@@ -96,6 +96,11 @@ export interface PortableTextEditorEngine extends DOMEditor {
    */
   lastSyncedValue: Array<PortableTextBlock> | undefined
   /**
+   * The host's document after the last committed change (`value: undefined`
+   * when the host has no field). `undefined` until the first change commits.
+   */
+  hostValue: {value: Array<PortableTextBlock> | undefined} | undefined
+  /**
    * True while this editor's own emitted patch stream has destroyed the
    * field (a root `unset([])` went out) and not yet re-materialized it (a
    * root `setIfMissing` or `set` went out since). While true, patch
