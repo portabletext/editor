@@ -26,12 +26,33 @@ const knownDifferences = new Set<PatchPathRule['id']>([
   'path-number-explicit-unset',
   'path-object-explicit-unset',
   'nested-array-insert-after',
+  'range-3-1-unset',
+  'range-2-1-unset',
+  'range-1-3-set',
+  'range-1-3-property-set',
+  'range-1-3-insert-before',
+  'range-1-3-insert-after',
+  'range-1-3-insert-replace',
 ])
 
 const knownConsoleErrors: Partial<
   Record<PatchPathRule['id'], (path: string) => string>
 > = {
   'index-3-insert-after': pastTheEnd,
+}
+
+// At the root the editor leaves the array unchanged for a `set` at a reversed range, as Sanity does. Below the root it replaces the whole array.
+const knownDifferencesBelowRoot = new Set<PatchPathRule['id']>([
+  'range-3-1-set',
+])
+
+// At the root the editor drops an insert at a range without an error. Below the root it reads the range after the field name as part of a field path and logs one.
+const knownConsoleErrorsBelowRoot: Partial<
+  Record<PatchPathRule['id'], (path: string) => string>
+> = {
+  'range-1-3-insert-before': lastSegmentIsAField,
+  'range-1-3-insert-after': lastSegmentIsAField,
+  'range-1-3-insert-replace': lastSegmentIsAField,
 }
 
 const editorRows = patchPathRules
@@ -112,14 +133,18 @@ describe.each([
   'remote patches $depth follow the patch path rules measured against Sanity',
   ({wrap}) => {
     for (const row of editorRows) {
-      const knownDifference = knownDifferences.has(row.id)
+      const knownDifference =
+        knownDifferences.has(row.id) ||
+        (wrap !== atRoot && knownDifferencesBelowRoot.has(row.id))
 
       test(`Scenario: ${row.rule} ${row.id} ${knownDifference ? 'lands elsewhere than' : 'lands where'} Sanity puts it`, async () => {
         const keyGenerator = createTestKeyGenerator()
         const {wrapValue, prefix} = wrap(keyGenerator)
         const markerKey = keyGenerator()
         const path = [...prefix, ...row.patch.path]
-        const expectedConsoleErrors = knownConsoleErrors[row.id]
+        const expectedConsoleErrors =
+          knownConsoleErrors[row.id] ??
+          (prefix.length > 0 ? knownConsoleErrorsBelowRoot[row.id] : undefined)
         const consoleError = vi
           .spyOn(console, 'error')
           .mockImplementation(() => {})
@@ -2529,4 +2554,8 @@ function span(key: string, text: string, marks: Array<string> = []) {
 
 function pastTheEnd(path: string) {
   return `Cannot apply an "insert" operation at path ${path} because the destination is past the end of the node.`
+}
+
+function lastSegmentIsAField(path: string) {
+  return `Cannot apply an "insert" operation at path ${path} because the last segment is a field name.`
 }

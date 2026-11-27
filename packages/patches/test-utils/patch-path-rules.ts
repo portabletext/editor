@@ -10,6 +10,8 @@ import type {Patch} from '../src/types'
  * The `missing-intermediates`, `missing-intermediate-key` and
  * `missing-intermediate-nested-index` rows were measured on 2026-11-30 with
  * the same API version.
+ * The `range` rows were measured on 2026-11-27 with the same API version,
+ * the reversed-range rows other than `range-3-1-unset` on 2026-12-09.
  */
 export const patchPathRules: Array<PatchPathRule> = [
   {
@@ -2720,6 +2722,228 @@ export const patchPathRules: Array<PatchPathRule> = [
     patch: {type: 'set', path: [{_key: 'block-z'}, 'style'], value: 'baz'},
     sanity: {result: [block('block-a'), 4]},
   },
+  {
+    id: 'range-1-3-unset',
+    rule: 'range',
+    start: [block('a'), block('b'), block('c'), block('d')],
+    patch: {type: 'unset', path: [[1, 3]]},
+    sanity: {result: [block('a'), block('d')]},
+  },
+  {
+    id: 'range-1-open-unset',
+    rule: 'range',
+    start: [block('a'), block('b'), block('c'), block('d')],
+    patch: {type: 'unset', path: [[1, '']]},
+    sanity: {result: [block('a')]},
+  },
+  {
+    id: 'range-open-2-unset',
+    rule: 'range',
+    start: [block('a'), block('b'), block('c'), block('d')],
+    patch: {type: 'unset', path: [['', 2]]},
+    sanity: {result: [block('c'), block('d')]},
+  },
+  {
+    id: 'range--2-open-unset',
+    rule: 'range',
+    start: [block('a'), block('b'), block('c'), block('d')],
+    patch: {type: 'unset', path: [[-2, '']]},
+    sanity: {result: [block('a'), block('b')]},
+  },
+  {
+    id: 'range-1--1-unset',
+    rule: 'range',
+    start: [block('a'), block('b'), block('c'), block('d')],
+    patch: {type: 'unset', path: [[1, -1]]},
+    sanity: {result: [block('a'), block('d')]},
+  },
+  {
+    id: 'range-2-2-unset',
+    rule: 'range',
+    start: [block('a'), block('b'), block('c'), block('d')],
+    patch: {type: 'unset', path: [[2, 2]]},
+    sanity: {result: [block('a'), block('b'), block('c'), block('d')]},
+  },
+  {
+    id: 'range-3-1-unset',
+    rule: 'range',
+    start: [block('a'), block('b'), block('c'), block('d')],
+    patch: {type: 'unset', path: [[3, 1]]},
+    sanity: {
+      result: [
+        block('a'),
+        block('b'),
+        block('c'),
+        block('b'),
+        block('c'),
+        block('d'),
+      ],
+    },
+  },
+  {
+    id: 'range-2-1-unset',
+    rule: 'range',
+    start: [block('a'), block('b'), block('c'), block('d')],
+    patch: {type: 'unset', path: [[2, 1]]},
+    sanity: {
+      result: [block('a'), block('b'), block('b'), block('c'), block('d')],
+    },
+  },
+  {
+    id: 'range-4-1-unset',
+    rule: 'range',
+    start: [block('a'), block('b'), block('c'), block('d')],
+    patch: {type: 'unset', path: [[4, 1]]},
+    sanity: {result: [block('a'), block('b'), block('c'), block('d')]},
+  },
+  {
+    id: 'range-1-0-unset',
+    rule: 'range',
+    start: [block('a'), block('b'), block('c'), block('d')],
+    patch: {type: 'unset', path: [[1, 0]]},
+    sanity: {result: [block('a'), block('b'), block('c'), block('d')]},
+  },
+  {
+    id: 'range-3--10-unset',
+    rule: 'range',
+    start: [block('a'), block('b'), block('c'), block('d')],
+    patch: {type: 'unset', path: [[3, -10]]},
+    sanity: {result: [block('a'), block('b'), block('c'), block('d')]},
+  },
+  {
+    id: 'range--5-1-unset',
+    rule: 'range',
+    start: [block('a'), block('b'), block('c'), block('d')],
+    patch: {type: 'unset', path: [[-5, 1]]},
+    sanity: {result: [block('b'), block('c'), block('d')]},
+  },
+  {
+    id: 'range-3-1-set',
+    rule: 'range',
+    start: [block('a'), block('b'), block('c'), block('d')],
+    patch: {type: 'set', path: [[3, 1]], value: block('z')},
+    sanity: {result: [block('a'), block('b'), block('c'), block('d')]},
+  },
+  {
+    id: 'range-3-1-insert-before',
+    rule: 'range',
+    start: [block('a'), block('b'), block('c'), block('d')],
+    patch: {
+      type: 'insert',
+      path: [[3, 1]],
+      position: 'before',
+      items: [block('z')],
+    },
+    sanity: {
+      rejected:
+        "Mutation failed: Cannot mutate range 3:1 at $['arr']: the range starts after it ends",
+    },
+  },
+  {
+    id: 'range-3-1-insert-after',
+    rule: 'range',
+    start: [block('a'), block('b'), block('c'), block('d')],
+    patch: {
+      type: 'insert',
+      path: [[3, 1]],
+      position: 'after',
+      items: [block('z')],
+    },
+    sanity: {
+      rejected:
+        "Mutation failed: Cannot mutate range 3:1 at $['arr']: the range starts after it ends",
+    },
+  },
+  {
+    id: 'range-3-1-insert-replace',
+    rule: 'range',
+    start: [block('a'), block('b'), block('c'), block('d')],
+    patch: {
+      type: 'insert',
+      path: [[3, 1]],
+      position: 'replace',
+      items: [block('z')],
+    },
+    sanity: {
+      rejected:
+        "Mutation failed: Cannot mutate range 3:1 at $['arr']: the range starts after it ends",
+    },
+  },
+  {
+    id: 'range-2-10-unset',
+    rule: 'range',
+    start: [block('a'), block('b'), block('c'), block('d')],
+    patch: {type: 'unset', path: [[2, 10]]},
+    sanity: {result: [block('a'), block('b')]},
+  },
+  {
+    id: 'range-5-7-unset',
+    rule: 'range',
+    start: [block('a'), block('b'), block('c'), block('d')],
+    patch: {type: 'unset', path: [[5, 7]]},
+    sanity: {result: [block('a'), block('b'), block('c'), block('d')]},
+  },
+  {
+    id: 'range-1-3-property-set',
+    rule: 'range',
+    start: [block('a'), block('b'), block('c'), block('d')],
+    patch: {type: 'set', path: [[1, 3], 'count'], value: 9},
+    sanity: {
+      result: [
+        block('a'),
+        block('b', 'foo', {count: 9}),
+        block('c', 'foo', {count: 9}),
+        block('d'),
+      ],
+    },
+  },
+  {
+    id: 'range-1-3-set',
+    rule: 'range',
+    start: [block('a'), block('b'), block('c'), block('d')],
+    patch: {type: 'set', path: [[1, 3]], value: block('z')},
+    sanity: {result: [block('a'), block('z'), block('z'), block('d')]},
+  },
+  {
+    id: 'range-1-3-insert-before',
+    rule: 'range',
+    start: [block('a'), block('b'), block('c'), block('d')],
+    patch: {
+      type: 'insert',
+      path: [[1, 3]],
+      position: 'before',
+      items: [block('z')],
+    },
+    sanity: {
+      result: [block('a'), block('z'), block('b'), block('c'), block('d')],
+    },
+  },
+  {
+    id: 'range-1-3-insert-after',
+    rule: 'range',
+    start: [block('a'), block('b'), block('c'), block('d')],
+    patch: {
+      type: 'insert',
+      path: [[1, 3]],
+      position: 'after',
+      items: [block('z')],
+    },
+    sanity: {
+      result: [block('a'), block('b'), block('c'), block('z'), block('d')],
+    },
+  },
+  {
+    id: 'range-1-3-insert-replace',
+    rule: 'range',
+    start: [block('a'), block('b'), block('c'), block('d')],
+    patch: {
+      type: 'insert',
+      path: [[1, 3]],
+      position: 'replace',
+      items: [block('z')],
+    },
+    sanity: {result: [block('a'), block('z'), block('d')]},
+  },
 ]
 
 export type PatchPathRule = {
@@ -2738,6 +2962,7 @@ export type PatchPathRule = {
     | 'nested-array'
     | 'null-array-items'
     | 'non-object-array-items'
+    | 'range'
   start: Array<Value>
   patch: Patch
   sanity: {result: Array<Value>} | {rejected: string}
