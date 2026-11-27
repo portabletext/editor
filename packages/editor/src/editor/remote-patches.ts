@@ -114,13 +114,6 @@ export function setupRemotePatches({
  * node its path resolves to.
  */
 function keyPatchPath(editor: PortableTextEditorEngine, patch: Patch): Patch {
-  if (patch.type === 'insert' && patch.position === 'replace') {
-    // `applyPatch` inserts `replace` items before the reference without
-    // removing it, so a keyed reference would make undo drop operations on
-    // a node that is still there.
-    return patch
-  }
-
   return {
     ...patch,
     path: toKeyedPatchPath(editor.snapshot.context.value, patch.path),

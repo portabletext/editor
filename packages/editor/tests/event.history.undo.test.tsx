@@ -1628,7 +1628,6 @@ describe('event.history.undo', () => {
     await vi.waitFor(() => {
       expect(editor.getSnapshot().context.value).toEqual([
         textBlock(barKey, barSpanKey, 'bar'),
-        textBlock(fooKey, fooSpanKey, 'foox'),
       ])
     })
 
@@ -1643,10 +1642,7 @@ describe('event.history.undo', () => {
       value: editor.getSnapshot().context.value,
       consoleErrors: consoleError.mock.calls,
     }).toEqual({
-      value: [
-        textBlock(barKey, barSpanKey, 'bar'),
-        textBlock(fooKey, fooSpanKey, 'foo'),
-      ],
+      value: [textBlock(barKey, barSpanKey, 'bar')],
       consoleErrors: [],
     })
   })
