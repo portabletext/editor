@@ -18,15 +18,9 @@ import {isRecord} from '../src/utils/asserters'
 import {isKeyedSegment} from '../src/utils/util.is-keyed-segment'
 
 const knownDifferences = new Set<PatchPathRule['id']>([
-  'index--1-insert-replace',
-  'index--2-insert-replace',
-  'index-0-insert-replace',
-  'index-2-insert-replace',
   'index-3-insert-before',
   'index-3-insert-after',
   'index-3-insert-replace',
-  'insert-replace-1',
-  'insert-replace-3',
   'present-null-setIfMissing',
   'primitive-null-deep-setIfMissing',
   'path-number-explicit-unset',
