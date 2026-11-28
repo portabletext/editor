@@ -105,15 +105,10 @@ export function createInternalEditor(config: EditorConfig): {
       }
     },
     registerNode: (nodeConfig) => {
-      editorActor.send({
-        type: 'register',
-        node: nodeConfig.node,
-      })
+      const registration = {node: nodeConfig.node}
+      editorActor.send({type: 'register', registration})
       return () => {
-        editorActor.send({
-          type: 'unregister',
-          node: nodeConfig.node,
-        })
+        editorActor.send({type: 'unregister', registration})
       }
     },
     registerDecorations: (decorationsConfig) => {
