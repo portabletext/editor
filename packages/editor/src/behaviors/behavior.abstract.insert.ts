@@ -2,12 +2,14 @@ import {isTextBlockNode} from '@portabletext/schema'
 import type {EditorSnapshot} from '../editor/editor-snapshot'
 import type {Path} from '../engine/interfaces/path'
 import {siblingPath} from '../engine/path/sibling-path'
+import {parseBlockAtDestination} from '../internal-utils/parse-block-at-destination'
 import {serializePath} from '../paths/serialize-path'
 import {isSelectionExpanded} from '../selectors'
 import {getFocusBlock} from '../selectors/selector.get-focus-block'
 import {getFocusInlineObject} from '../selectors/selector.get-focus-inline-object'
 import {getFocusTextBlock} from '../selectors/selector.get-focus-text-block'
 import {getLastBlock} from '../selectors/selector.get-last-block'
+import {getSelectionStartPoint} from '../selectors/selector.get-selection-start-point'
 import {isSelectionCollapsed} from '../selectors/selector.is-selection-collapsed'
 import type {PickFromUnion} from '../type-utils'
 import {getBlockEndPoint} from '../utils/util.get-block-end-point'
@@ -15,7 +17,7 @@ import {getBlockStartPoint} from '../utils/util.get-block-start-point'
 import {isEmptyTextBlock} from '../utils/util.is-empty-text-block'
 import {isEqualSelectionPoints} from '../utils/util.is-equal-selection-points'
 import {sliceTextBlock} from '../utils/util.slice-text-block'
-import {raise, type BehaviorAction} from './behavior.types.action'
+import {forward, raise, type BehaviorAction} from './behavior.types.action'
 import {defineBehavior} from './behavior.types.behavior'
 import type {SyntheticBehaviorEvent} from './behavior.types.event'
 
@@ -62,6 +64,48 @@ function newBlockPath(referencePath: Path, key: string): Path {
 }
 
 export const abstractInsertBehaviors = [
+  defineBehavior({
+    on: 'insert.block',
+    guard: ({snapshot, event}) =>
+      !isTextBlockNode(snapshot.context, event.block) &&
+      event.placement === 'auto' &&
+      event.at === undefined &&
+      isSelectionExpanded(snapshot) &&
+      isAcceptedAtSelectionStart(snapshot, event.block),
+    actions: [({event}) => [raise({type: 'delete'}), forward(event)]],
+  }),
+
+  defineBehavior({
+    on: 'insert.blocks',
+    guard: ({snapshot, event}) => {
+      if (
+        event.blocks.length <= 1 ||
+        event.placement !== 'auto' ||
+        event.at !== undefined ||
+        !isSelectionExpanded(snapshot)
+      ) {
+        return false
+      }
+
+      return {
+        someBlockAccepted: event.blocks.some((block) =>
+          isAcceptedAtSelectionStart(snapshot, block),
+        ),
+      }
+    },
+    actions: [
+      ({event}, {someBlockAccepted}) => {
+        if (!someBlockAccepted) {
+          // Nothing would be inserted, and the planner would still delete
+          // the selection when it puts the focus block's tail back.
+          return []
+        }
+
+        return [raise({type: 'delete'}), forward(event)]
+      },
+    ],
+  }),
+
   defineBehavior({
     on: 'insert.blocks',
     guard: ({event}) => {
@@ -686,4 +730,31 @@ function raiseSequentialInserts(
   }
 
   return {actions, firstBlockPath, lastBlockPath}
+}
+
+/**
+ * Whether `insert.block` would accept `block` once `delete` has collapsed
+ * the selection to its start. The insert parses the block against the
+ * schema at its destination and does nothing when the block is rejected, so
+ * deleting first would lose the selected content for nothing.
+ */
+function isAcceptedAtSelectionStart(
+  snapshot: EditorSnapshot,
+  block: unknown,
+): boolean {
+  const selectionStartPoint = getSelectionStartPoint(snapshot)
+
+  if (!selectionStartPoint) {
+    return false
+  }
+
+  return (
+    parseBlockAtDestination({
+      snapshot,
+      block,
+      destinationPath: selectionStartPoint.path,
+      // Only the verdict is used, so don't advance the editor's key sequence.
+      keyGenerator: () => '',
+    }) !== undefined
+  )
 }
