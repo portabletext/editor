@@ -45,6 +45,38 @@ export function isTypeAlreadyRegistered(
   attempting: RegistrationKind,
   type: string,
 ): boolean {
+  const conflict = findRegistrationConflict(maps, attempting, type)
+  if (conflict === 'same kind') {
+    console.warn(
+      `registerNode: type "${type}" is already registered as a ${attempting}. Registration skipped.`,
+    )
+    return true
+  }
+  if (conflict) {
+    console.warn(
+      `registerNode: type "${type}" is already registered as a ${conflict}. A type must be exactly one of: container, textBlock, span, or co-registered as blockObject+inlineObject.`,
+    )
+    return true
+  }
+  return false
+}
+
+/**
+ * Silent counterpart of {@link isTypeAlreadyRegistered}: returns
+ * `'same kind'` or the conflicting kind, or `undefined` when the
+ * registration may proceed.
+ */
+export function findRegistrationConflict(
+  maps: {
+    containers: ReadonlyMap<string, unknown>
+    blockObjects: ReadonlyMap<string, unknown>
+    inlineObjects: ReadonlyMap<string, unknown>
+    spans: ReadonlyMap<string, unknown>
+    textBlocks: ReadonlyMap<string, unknown>
+  },
+  attempting: RegistrationKind,
+  type: string,
+): RegistrationKind | 'same kind' | undefined {
   const claimedAs = (kind: RegistrationKind): boolean => {
     switch (kind) {
       case 'container':
@@ -65,16 +97,13 @@ export function isTypeAlreadyRegistered(
   // (same `_type` may be both a blockObject AND an inlineObject); it
   // does not relax the same-kind duplicate rule.
   if (claimedAs(attempting)) {
-    console.warn(
-      `registerNode: type "${type}" is already registered as a ${attempting}. Registration skipped.`,
-    )
-    return true
+    return 'same kind'
   }
 
   // The '*' sentinel is a kind-specific catch-all, not a real `_type`,
   // so cross-kind exclusivity does not apply.
   if (type === '*') {
-    return false
+    return undefined
   }
 
   // Cross-kind exclusivity. blockObject and inlineObject can co-exist
@@ -112,12 +141,9 @@ export function isTypeAlreadyRegistered(
       continue
     }
     if (claimedAs(otherKind)) {
-      console.warn(
-        `registerNode: type "${type}" is already registered as a ${otherKind}. A type must be exactly one of: container, textBlock, span, or co-registered as blockObject+inlineObject.`,
-      )
-      return true
+      return otherKind
     }
   }
 
-  return false
+  return undefined
 }

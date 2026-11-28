@@ -22,13 +22,14 @@ import {normalize} from '../engine/editor/normalize'
 import {debug} from '../internal-utils/debug'
 import type {EventPosition} from '../internal-utils/event-position'
 import {sortByPriority} from '../priority/priority.sort'
-import type {RegistrableNode} from '../renderers/renderer.types'
 import type {EditorSelection} from '../types/editor'
 import type {PortableTextEditorEngine} from '../types/editor-engine'
 import type {EditorSchema} from './editor-schema'
 import {
+  promoteNextRegistration,
   registerNodeOnEngine,
   unregisterNodeOnEngine,
+  type NodeRegistration,
 } from './register-node-on-engine'
 import type {EditorEmittedEvent} from './relay'
 
@@ -125,11 +126,11 @@ type InternalEditorEvent =
   | {type: 'drop'}
   | {
       type: 'register'
-      node: RegistrableNode
+      registration: NodeRegistration
     }
   | {
       type: 'unregister'
-      node: RegistrableNode
+      registration: NodeRegistration
     }
   | {type: 'add editor engine'; editor: PortableTextEditorEngine}
 
@@ -192,7 +193,22 @@ export const editorMachine = setup({
       initialConverters: Array<Converter>
       keyGenerator: () => string
       pendingIncomingPatchesEvents: Array<InternalApplyEvent>
-      pendingRegistrations: Array<RegistrableNode>
+      pendingRegistrations: Array<NodeRegistration>
+      /**
+       * Every mounted registration in mount order, including those the
+       * engine skipped as duplicates, so the next one can take over
+       * when the active one unmounts.
+       */
+      registrations: Array<NodeRegistration>
+      /**
+       * The members of `registrations` whose node is on the engine.
+       */
+      activeRegistrations: Set<NodeRegistration>
+      /**
+       * Types whose active registration unmounted and whose next
+       * registration is promoted in a microtask.
+       */
+      pendingPromotions: Set<string>
       schema: EditorSchema
       initialReadOnly: boolean
       initialValue: Array<PortableTextBlock> | undefined
@@ -240,33 +256,63 @@ export const editorMachine = setup({
     }),
     'register': ({context, event}) => {
       assertEvent(event, 'register')
+      context.registrations.push(event.registration)
       if (!context.editorEngine) {
         // Engine isn't attached yet (a child plugin's useEffect ran
         // before EditorProvider's). Buffer the registration; it will
         // be drained by `attach maps to editor engine` once the engine
         // is attached.
-        context.pendingRegistrations.push(event.node)
+        context.pendingRegistrations.push(event.registration)
         return
       }
       const engine = context.editorEngine
       withChange(engine, {type: 'registration'}, () => {
-        registerNodeOnEngine(engine, event.node)
+        if (registerNodeOnEngine(engine, event.registration.node)) {
+          context.activeRegistrations.add(event.registration)
+        }
       })
     },
-    'unregister': ({context, event}) => {
+    'unregister': ({context, event, self}) => {
       assertEvent(event, 'unregister')
+      removeItem(context.registrations, event.registration)
       if (!context.editorEngine) {
-        // Engine isn't attached yet; drop any matching pending
-        // registration (cleanup path on unmount-before-attach).
-        const index = context.pendingRegistrations.indexOf(event.node)
-        if (index >= 0) {
-          context.pendingRegistrations.splice(index, 1)
-        }
+        // Engine isn't attached yet; drop the pending registration
+        // (cleanup path on unmount-before-attach).
+        removeItem(context.pendingRegistrations, event.registration)
+        return
+      }
+      if (!context.activeRegistrations.delete(event.registration)) {
+        // A skipped registration: the active one stays.
         return
       }
       const engine = context.editorEngine
+      const type = event.registration.node.type
       withChange(engine, {type: 'registration'}, () => {
-        unregisterNodeOnEngine(engine, event.node)
+        unregisterNodeOnEngine(engine, event.registration.node)
+      })
+      if (context.pendingPromotions.has(type)) {
+        return
+      }
+      context.pendingPromotions.add(type)
+      // React runs a passive effect's cleanup and its next setup in one
+      // synchronous flush, so a plugin that re-renders with new `nodes`
+      // unregisters and registers again before this runs and keeps the
+      // type instead of handing it to the next registration.
+      queueMicrotask(() => {
+        const snapshot = self.getSnapshot()
+        snapshot.context.pendingPromotions.delete(type)
+        const currentEngine = snapshot.context.editorEngine
+        if (snapshot.status !== 'active' || !currentEngine) {
+          return
+        }
+        withChange(currentEngine, {type: 'registration'}, () => {
+          promoteNextRegistration(
+            currentEngine,
+            snapshot.context.registrations,
+            snapshot.context.activeRegistrations,
+            type,
+          )
+        })
       })
     },
     'attach maps to editor engine': ({context}) => {
@@ -279,8 +325,10 @@ export const editorMachine = setup({
       }
       const engine = context.editorEngine
       withChange(engine, {type: 'registration'}, () => {
-        for (const node of context.pendingRegistrations) {
-          registerNodeOnEngine(engine, node)
+        for (const registration of context.pendingRegistrations) {
+          if (registerNodeOnEngine(engine, registration.node)) {
+            context.activeRegistrations.add(registration)
+          }
         }
         context.pendingRegistrations.length = 0
         normalize(engine, {force: true})
@@ -431,6 +479,9 @@ export const editorMachine = setup({
     keyGenerator: input.keyGenerator,
     pendingIncomingPatchesEvents: [],
     pendingRegistrations: [],
+    registrations: [],
+    activeRegistrations: new Set(),
+    pendingPromotions: new Set(),
     schema: input.schema,
     initialReadOnly: input.readOnly ?? false,
     initialValue: input.initialValue,
@@ -720,3 +771,10 @@ export const editorMachine = setup({
     },
   },
 })
+
+function removeItem<TItem>(items: Array<TItem>, item: TItem): void {
+  const index = items.indexOf(item)
+  if (index >= 0) {
+    items.splice(index, 1)
+  }
+}
