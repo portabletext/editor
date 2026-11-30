@@ -932,6 +932,159 @@ describe(getNodes.name, () => {
     })
   })
 
+  describe('from/to range when `blockIndexMap` predates an insert', () => {
+    test('blocks inserted before the `to` block are in range', () => {
+      const keyGenerator = createTestKeyGenerator()
+      const fooBlock = {
+        _type: 'block',
+        _key: keyGenerator(),
+        children: [
+          {_type: 'span', _key: keyGenerator(), text: 'foo', marks: []},
+        ],
+        markDefs: [],
+        style: 'normal',
+      }
+      const barBlock = {
+        _type: 'block',
+        _key: keyGenerator(),
+        children: [
+          {_type: 'span', _key: keyGenerator(), text: 'bar', marks: []},
+        ],
+        markDefs: [],
+        style: 'normal',
+      }
+      const bazBlock = {
+        _type: 'block',
+        _key: keyGenerator(),
+        children: [
+          {_type: 'span', _key: keyGenerator(), text: 'baz', marks: []},
+        ],
+        markDefs: [],
+        style: 'normal',
+      }
+      const snapshotBeforeInsert = createTestSnapshot({
+        context: {value: [fooBlock]},
+      })
+      const snapshotAfterInsert = createTestSnapshot({
+        context: {value: [barBlock, bazBlock, fooBlock]},
+      })
+      const snapshot = {
+        context: snapshotAfterInsert.context,
+        blockIndexMap: snapshotBeforeInsert.blockIndexMap,
+      }
+
+      const nodes = [
+        ...getNodes(snapshot, {
+          from: [{_key: 'k2'}],
+          to: [{_key: 'k0'}],
+        }),
+      ]
+
+      expect(nodes).toEqual([
+        {node: barBlock, path: [{_key: 'k2'}]},
+        {
+          node: barBlock.children[0],
+          path: [{_key: 'k2'}, 'children', {_key: 'k3'}],
+        },
+        {node: bazBlock, path: [{_key: 'k4'}]},
+        {
+          node: bazBlock.children[0],
+          path: [{_key: 'k4'}, 'children', {_key: 'k5'}],
+        },
+        {node: fooBlock, path: [{_key: 'k0'}]},
+      ])
+    })
+
+    test('blocks inserted before the `to` block in a callout are in range', () => {
+      const keyGenerator = createTestKeyGenerator()
+      const fooBlock = {
+        _type: 'block',
+        _key: keyGenerator(),
+        children: [
+          {_type: 'span', _key: keyGenerator(), text: 'foo', marks: []},
+        ],
+        markDefs: [],
+        style: 'normal',
+      }
+      const barBlock = {
+        _type: 'block',
+        _key: keyGenerator(),
+        children: [
+          {_type: 'span', _key: keyGenerator(), text: 'bar', marks: []},
+        ],
+        markDefs: [],
+        style: 'normal',
+      }
+      const bazBlock = {
+        _type: 'block',
+        _key: keyGenerator(),
+        children: [
+          {_type: 'span', _key: keyGenerator(), text: 'baz', marks: []},
+        ],
+        markDefs: [],
+        style: 'normal',
+      }
+      const calloutKey = keyGenerator()
+      const snapshotBeforeInsert = createTestSnapshot({
+        context: {
+          schema: depthsSchema,
+          containers: depthsContainers,
+          value: [{_type: 'callout', _key: calloutKey, content: [fooBlock]}],
+        },
+      })
+      const callout = {
+        _type: 'callout',
+        _key: calloutKey,
+        content: [barBlock, bazBlock, fooBlock],
+      }
+      const snapshotAfterInsert = createTestSnapshot({
+        context: {
+          schema: depthsSchema,
+          containers: depthsContainers,
+          value: [callout],
+        },
+      })
+      const snapshot = {
+        context: snapshotAfterInsert.context,
+        blockIndexMap: snapshotBeforeInsert.blockIndexMap,
+      }
+
+      const nodes = [
+        ...getNodes(snapshot, {
+          from: [{_key: 'k6'}, 'content', {_key: 'k2'}],
+          to: [{_key: 'k6'}, 'content', {_key: 'k0'}],
+        }),
+      ]
+
+      expect(nodes).toEqual([
+        {node: callout, path: [{_key: 'k6'}]},
+        {node: barBlock, path: [{_key: 'k6'}, 'content', {_key: 'k2'}]},
+        {
+          node: barBlock.children[0],
+          path: [
+            {_key: 'k6'},
+            'content',
+            {_key: 'k2'},
+            'children',
+            {_key: 'k3'},
+          ],
+        },
+        {node: bazBlock, path: [{_key: 'k6'}, 'content', {_key: 'k4'}]},
+        {
+          node: bazBlock.children[0],
+          path: [
+            {_key: 'k6'},
+            'content',
+            {_key: 'k4'},
+            'children',
+            {_key: 'k5'},
+          ],
+        },
+        {node: fooBlock, path: [{_key: 'k6'}, 'content', {_key: 'k0'}]},
+      ])
+    })
+  })
+
   describe(getNodeDescendants.name, () => {
     test('container with value field includes field name in paths', () => {
       const accordionSpan = {_key: 's1', _type: 'span', text: 'details'}

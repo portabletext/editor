@@ -12,7 +12,7 @@ import {isNonArrayObject} from '../utils/is-non-array-object'
 import {getChildren, getNodeChildren} from './get-children'
 import {resolveChildEntryIndex} from './resolve-child-entry-index'
 import type {TraversalSnapshot} from './traversal-snapshot'
-import {walkedNode, walkPath} from './walk-path'
+import {walkPath} from './walk-path'
 
 /**
  * Get the descendant nodes of the node at a given path.
@@ -52,7 +52,7 @@ export function* getNodes(
     return
   }
 
-  yield* getNodesInRange(snapshot, at, {from, to, match, reverse})
+  yield* getNodesInRange(snapshot, [], at, {from, to, match, reverse})
 }
 
 // `null` when the bound names nothing, which empties the range.
@@ -153,8 +153,8 @@ function* getNodesSimple(
 /**
  * Compare two keyed paths in DFS pre-order. Returns -1, 0, or 1.
  *
- * Walks both paths in parallel; at the first divergence, consults
- * `blockIndexMap` for the sibling indices and compares them.
+ * Walks both paths in parallel; at the first divergence, resolves both
+ * sibling indices in the child entries of the shared prefix.
  *
  * Deliberately not `comparePaths` (`engine/path/compare-paths.ts`):
  * that compare treats an ancestor/descendant pair as equal (0), while
@@ -164,13 +164,10 @@ function* getNodesSimple(
  */
 function comparePathsInTree(
   snapshot: TraversalSnapshot,
+  siblingsByPrefixLength: SiblingsByPrefixLength,
   pathA: Path,
   pathB: Path,
 ): -1 | 0 | 1 {
-  // Walk both full paths in parallel; at the first divergent keyed
-  // segment, consult blockIndexMap for the sibling indices. The map is
-  // keyed by serialized paths that include both keyed and field-name
-  // segments, so we keep the full path prefix as we descend.
   const minLength = Math.min(pathA.length, pathB.length)
   const prefix: Path = []
 
@@ -195,8 +192,15 @@ function comparePathsInTree(
       continue
     }
 
-    const indexA = siblingIndex(snapshot, [...prefix, segA])
-    const indexB = siblingIndex(snapshot, [...prefix, segB])
+    // `pathA` is the entry being visited, so the prefix is one of its
+    // ancestor levels, whose children are on the current recursion stack
+    // unless the level is above `at`.
+    const siblings = (siblingsByPrefixLength[prefix.length] ??= getChildren(
+      snapshot,
+      prefix.slice(0, -1),
+    ))
+    const indexA = siblingIndex(snapshot, siblings, prefix, segA)
+    const indexB = siblingIndex(snapshot, siblings, prefix, segB)
     if (indexA < indexB) {
       return -1
     }
@@ -218,13 +222,33 @@ function comparePathsInTree(
   return 0
 }
 
-function siblingIndex(snapshot: TraversalSnapshot, path: Path): number {
-  return (
-    snapshot.blockIndexMap.get(serializePath(path)) ??
-    walkedNode(walkPath(snapshot, path))?.index ??
-    -1
+function siblingIndex(
+  snapshot: TraversalSnapshot,
+  siblings: Array<{node: Node; path: Path}>,
+  prefix: Path,
+  segment: {_key: string},
+): number {
+  // The map can be from an earlier value than the one traversed, so a hit
+  // only counts when the value holds the key at that index.
+  const mappedIndex = snapshot.blockIndexMap.get(
+    serializePath([...prefix, segment]),
   )
+
+  if (
+    mappedIndex !== undefined &&
+    siblings[mappedIndex]?.node._key === segment._key
+  ) {
+    return mappedIndex
+  }
+
+  return siblings.findIndex((sibling) => sibling.node._key === segment._key)
 }
+
+/**
+ * The child entries resolved during one range traversal, indexed by the
+ * length of the path prefix they share (`0` for the root's children).
+ */
+type SiblingsByPrefixLength = Array<Array<{node: Node; path: Path}> | undefined>
 
 /**
  * Range-bounded recursive DFS traversal.
@@ -234,6 +258,7 @@ function siblingIndex(snapshot: TraversalSnapshot, path: Path): number {
  */
 function* getNodesInRange(
   snapshot: TraversalSnapshot,
+  siblingsByPrefixLength: SiblingsByPrefixLength,
   path: Path,
   options: {
     from?: Path
@@ -245,6 +270,9 @@ function* getNodesInRange(
   const {from, to, match, reverse = false} = options
 
   const children = getChildren(snapshot, path)
+  // The children's paths share `path` and its child field, or nothing at
+  // the root.
+  siblingsByPrefixLength[path.length === 0 ? 0 : path.length + 1] = children
 
   // Seek instead of scan: only the children between the boundaries'
   // branches at this level can intersect [from, to], so resolve those
@@ -262,21 +290,43 @@ function* getNodesInRange(
   const entries = reverse ? window.reverse() : window
 
   for (const entry of entries) {
-    if (canStopTraversal(snapshot, entry.path, from, to, reverse)) {
+    if (
+      canStopTraversal(
+        snapshot,
+        siblingsByPrefixLength,
+        entry.path,
+        from,
+        to,
+        reverse,
+      )
+    ) {
       return
     }
 
-    if (!couldContainInRangeNodes(snapshot, entry.path, from, to)) {
+    if (
+      !couldContainInRangeNodes(
+        snapshot,
+        siblingsByPrefixLength,
+        entry.path,
+        from,
+        to,
+      )
+    ) {
       continue
     }
 
-    if (isInRange(snapshot, entry.path, from, to)) {
+    if (isInRange(snapshot, siblingsByPrefixLength, entry.path, from, to)) {
       if (!match || match(entry.node, entry.path)) {
         yield entry
       }
     }
 
-    yield* getNodesInRange(snapshot, entry.path, options)
+    yield* getNodesInRange(
+      snapshot,
+      siblingsByPrefixLength,
+      entry.path,
+      options,
+    )
   }
 }
 
@@ -323,20 +373,24 @@ function boundaryChildIndex(
  */
 function isInRange(
   snapshot: TraversalSnapshot,
+  siblingsByPrefixLength: SiblingsByPrefixLength,
   nodePath: Path,
   from: Path | undefined,
   to: Path | undefined,
 ): boolean {
   if (
     from !== undefined &&
-    comparePathsInTree(snapshot, nodePath, from) === -1
+    comparePathsInTree(snapshot, siblingsByPrefixLength, nodePath, from) === -1
   ) {
     if (!isAncestorPath(nodePath, from)) {
       return false
     }
   }
 
-  if (to !== undefined && comparePathsInTree(snapshot, nodePath, to) === 1) {
+  if (
+    to !== undefined &&
+    comparePathsInTree(snapshot, siblingsByPrefixLength, nodePath, to) === 1
+  ) {
     if (!isAncestorPath(nodePath, to)) {
       return false
     }
@@ -351,11 +405,12 @@ function isInRange(
  */
 function couldContainInRangeNodes(
   snapshot: TraversalSnapshot,
+  siblingsByPrefixLength: SiblingsByPrefixLength,
   nodePath: Path,
   from: Path | undefined,
   to: Path | undefined,
 ): boolean {
-  if (isInRange(snapshot, nodePath, from, to)) {
+  if (isInRange(snapshot, siblingsByPrefixLength, nodePath, from, to)) {
     return true
   }
 
@@ -375,6 +430,7 @@ function couldContainInRangeNodes(
  */
 function canStopTraversal(
   snapshot: TraversalSnapshot,
+  siblingsByPrefixLength: SiblingsByPrefixLength,
   nodePath: Path,
   from: Path | undefined,
   to: Path | undefined,
@@ -386,8 +442,8 @@ function canStopTraversal(
     }
 
     return (
-      comparePathsInTree(snapshot, nodePath, from) === -1 &&
-      !isAncestorPath(nodePath, from)
+      comparePathsInTree(snapshot, siblingsByPrefixLength, nodePath, from) ===
+        -1 && !isAncestorPath(nodePath, from)
     )
   }
 
@@ -395,5 +451,7 @@ function canStopTraversal(
     return false
   }
 
-  return comparePathsInTree(snapshot, nodePath, to) === 1
+  return (
+    comparePathsInTree(snapshot, siblingsByPrefixLength, nodePath, to) === 1
+  )
 }
