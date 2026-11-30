@@ -38,7 +38,6 @@ describe('DOM structure', () => {
           ' data-pt-inline="span">',
           '<span data-pt-marks="true">',
           '<span data-pt-zero-width="true" data-pt-line-break="true">',
-          '﻿',
           '<br>',
           '</span>',
           '</span>',

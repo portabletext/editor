@@ -7,7 +7,7 @@ import {
 } from '@portabletext/schema'
 import {forwardRef, memo, useRef, useState} from 'react'
 import {getNodes} from '../../../traversal/get-nodes'
-import {IS_ANDROID, IS_IOS} from '../../dom/utils/environment'
+import {IS_ANDROID} from '../../dom/utils/environment'
 import {end as editorEnd} from '../../editor/end'
 import {start as editorStart} from '../../editor/start'
 import type {Editor} from '../../interfaces/editor'
@@ -68,9 +68,8 @@ const EngineString = (props: {
   const parentPath = getParentPath(path)
   const leafText = leaf.text ?? ''
 
-  // COMPAT: If this is the last text node in an empty block, render a zero-
-  // width space that will convert into a line break when copying and pasting
-  // to support expected plain text.
+  // COMPAT: If this is the last text node in an empty block, render a line
+  // break so the browser gives the empty line height and a caret position.
   if (
     leafText === '' &&
     isTextBlock({schema: editor.snapshot.context.schema}, parent) &&
@@ -248,14 +247,14 @@ const ZeroWidthString = (props: {isLineBreak?: boolean}) => {
     ...(isLineBreak ? {'data-pt-line-break': true as const} : {}),
   }
 
-  // Android and iOS leave the \uFEFF out of an empty line. Their keyboards
-  // read it as text before the caret and turn off first-word capitalisation.
+  // An empty line renders only a <br>. A \uFEFF before it reads as text
+  // before the caret, so mobile keyboards turn off first-word capitalisation.
   // IME input can then delete this span's markup, so `RestoreDOM` puts it back
   // before React commits, and `toSelectionPoint` maps a bare block to its
   // empty span.
   return (
     <span {...attributes}>
-      {!(IS_ANDROID || IS_IOS) || !isLineBreak ? '\uFEFF' : null}
+      {isLineBreak ? null : '\uFEFF'}
       {isLineBreak ? <br /> : null}
     </span>
   )
