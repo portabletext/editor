@@ -560,4 +560,49 @@ describe('Undo/Redo Collaboration (hand-coded)', () => {
       )
     })
   })
+
+  test('Scenario: Editor A undoes typing into the placeholder after B added a block', async () => {
+    const {editor, locator, editorB, locatorB} = await createTestEditors()
+
+    await userEvent.click(locator)
+    await userEvent.type(locator, 'foo')
+
+    await vi.waitFor(
+      () => {
+        expect(getTersePt(editorB.getSnapshot().context)).toEqual(['foo'])
+      },
+      {timeout: remoteSyncTimeout},
+    )
+
+    await userEvent.click(locatorB)
+    const selectionB = getSelectionAfterText(
+      editorB.getSnapshot().context,
+      'foo',
+    )
+    editorB.send({type: 'select', at: selectionB})
+    await vi.waitFor(() => {
+      expect(editorB.getSnapshot().context.selection).toEqual(selectionB)
+    })
+    await userEvent.keyboard('{Enter}')
+    await userEvent.type(locatorB, 'bar')
+
+    await vi.waitFor(
+      () => {
+        expect(getTersePt(editor.getSnapshot().context)).toEqual(['foo', 'bar'])
+      },
+      {timeout: remoteSyncTimeout},
+    )
+
+    editor.send({type: 'history.undo'})
+
+    await vi.waitFor(
+      () => {
+        expect(getTersePt(editor.getSnapshot().context)).toEqual(['', 'bar'])
+        expect(editorB.getSnapshot().context.value).toEqual(
+          editor.getSnapshot().context.value,
+        )
+      },
+      {timeout: remoteSyncTimeout},
+    )
+  })
 })

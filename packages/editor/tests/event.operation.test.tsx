@@ -683,14 +683,14 @@ test('Scenario: A key fix for an applied block is delivered after the placeholde
   await vi.waitFor(() => {
     expect(operations).toEqual([
       {
+        type: 'unset',
+        path: [{_key: 'k0'}],
+      },
+      {
         type: 'insert',
         path: [0],
         position: 'before',
         node: dupBlock,
-      },
-      {
-        type: 'unset',
-        path: [{_key: 'k0'}],
       },
       {
         type: 'set',

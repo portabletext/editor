@@ -832,11 +832,22 @@ describe('event.patches', () => {
   })
 
   test('Scenario: `unset` lonely block', async () => {
-    let foreignValue: Array<PortableTextBlock> | undefined
     const patches: Array<Patch> = []
     const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    let foreignValue: Array<PortableTextBlock> | undefined = [
+      {
+        _type: 'block',
+        _key: blockKey,
+        children: [{_type: 'span', _key: spanKey, text: '', marks: []}],
+        markDefs: [],
+        style: 'normal',
+      },
+    ]
     const {editor} = await createTestEditor({
       keyGenerator,
+      initialValue: foreignValue,
       schemaDefinition: defineSchema({
         block: {fields: [{name: 'foo', type: 'string'}]},
       }),
@@ -857,26 +868,27 @@ describe('event.patches', () => {
 
     editor.send({
       type: 'apply',
-      patches: [{type: 'unset', origin: 'remote', path: [{_key: 'k0'}]}],
+      patches: [{type: 'unset', origin: 'remote', path: [{_key: blockKey}]}],
     })
+    foreignValue = applyAll(foreignValue, [unset([{_key: blockKey}])])
 
     await vi.waitFor(() => {
       expect(editor.getSnapshot().context.value).toEqual([
         {
-          _key: 'k2',
+          _key: 'k4',
           _type: 'block',
-          children: [{_type: 'span', _key: 'k3', text: '', marks: []}],
+          children: [{_type: 'span', _key: 'k5', text: '', marks: []}],
           markDefs: [],
           style: 'normal',
         },
       ])
-      expect(foreignValue).toEqual(undefined)
+      expect(foreignValue).toEqual([])
       expect(patches).toEqual([])
     })
 
     editor.send({
       type: 'block.set',
-      at: [{_key: 'k2'}],
+      at: [{_key: 'k4'}],
       props: {
         foo: 'bar',
       },
@@ -885,9 +897,9 @@ describe('event.patches', () => {
     await vi.waitFor(() => {
       const expectedValue = [
         {
-          _key: 'k2',
+          _key: 'k4',
           _type: 'block',
-          children: [{_type: 'span', _key: 'k3', text: '', marks: []}],
+          children: [{_type: 'span', _key: 'k5', text: '', marks: []}],
           markDefs: [],
           style: 'normal',
           foo: 'bar',
@@ -901,9 +913,9 @@ describe('event.patches', () => {
         insert(
           [
             {
-              _key: 'k2',
+              _key: 'k4',
               _type: 'block',
-              children: [{_type: 'span', _key: 'k3', text: '', marks: []}],
+              children: [{_type: 'span', _key: 'k5', text: '', marks: []}],
               markDefs: [],
               style: 'normal',
             },
@@ -911,7 +923,7 @@ describe('event.patches', () => {
           'before',
           [0],
         ),
-        set('bar', [{_key: 'k2'}, 'foo']),
+        set('bar', [{_key: 'k4'}, 'foo']),
       ])
     })
   })
@@ -2815,9 +2827,7 @@ describe('event.patches', () => {
     }
 
     test('Scenario: Adding and removing text to an empty editor', async () => {
-      const {editor} = await createTestEditor({
-        schemaDefinition: defineSchema({}),
-      })
+      const {editor, blockKey, spanKey} = await createEditor('')
 
       editor.send({
         type: 'apply',
@@ -2825,7 +2835,7 @@ describe('event.patches', () => {
           {
             type: 'diffMatchPatch',
             origin: 'remote',
-            path: [{_key: 'k0'}, 'children', {_key: 'k1'}, 'text'],
+            path: [{_key: blockKey}, 'children', {_key: spanKey}, 'text'],
             value: '@@ -0,0 +1 @@\n+e\n',
           },
         ],
@@ -2835,8 +2845,8 @@ describe('event.patches', () => {
         expect(editor.getSnapshot().context.value).toEqual([
           {
             _type: 'block',
-            _key: 'k0',
-            children: [{_type: 'span', _key: 'k1', text: 'e', marks: []}],
+            _key: blockKey,
+            children: [{_type: 'span', _key: spanKey, text: 'e', marks: []}],
             markDefs: [],
             style: 'normal',
           },
@@ -2849,7 +2859,7 @@ describe('event.patches', () => {
           {
             type: 'diffMatchPatch',
             origin: 'remote',
-            path: [{_key: 'k0'}, 'children', {_key: 'k1'}, 'text'],
+            path: [{_key: blockKey}, 'children', {_key: spanKey}, 'text'],
             value: '@@ -1 +0,0 @@\n-e\n',
           },
         ],
@@ -2859,8 +2869,8 @@ describe('event.patches', () => {
         expect(editor.getSnapshot().context.value).toEqual([
           {
             _type: 'block',
-            _key: 'k0',
-            children: [{_type: 'span', _key: 'k1', text: '', marks: []}],
+            _key: blockKey,
+            children: [{_type: 'span', _key: spanKey, text: '', marks: []}],
             markDefs: [],
             style: 'normal',
           },
@@ -4882,12 +4892,22 @@ describe('event.patches', () => {
 
   test('Scenario: `set` text block with new `children`', async () => {
     const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
     const {editor} = await createTestEditor({
       keyGenerator,
+      initialValue: [
+        {
+          _type: 'block',
+          _key: blockKey,
+          children: [{_type: 'span', _key: spanKey, text: '', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+      ],
       schemaDefinition: defineSchema({}),
     })
 
-    const blockKey = 'k0'
     const newSpanKey = keyGenerator()
 
     await vi.waitFor(() => {
@@ -4895,7 +4915,7 @@ describe('event.patches', () => {
         {
           _type: 'block',
           _key: blockKey,
-          children: [{_type: 'span', _key: 'k1', text: '', marks: []}],
+          children: [{_type: 'span', _key: spanKey, text: '', marks: []}],
           markDefs: [],
           style: 'normal',
         },
@@ -4937,12 +4957,22 @@ describe('event.patches', () => {
 
   test('Scenario: `set` `children` array directly on text block', async () => {
     const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
     const {editor} = await createTestEditor({
       keyGenerator,
+      initialValue: [
+        {
+          _type: 'block',
+          _key: blockKey,
+          children: [{_type: 'span', _key: spanKey, text: '', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+      ],
       schemaDefinition: defineSchema({}),
     })
 
-    const blockKey = 'k0'
     const newSpanKey = keyGenerator()
 
     await vi.waitFor(() => {
@@ -4950,7 +4980,7 @@ describe('event.patches', () => {
         {
           _type: 'block',
           _key: blockKey,
-          children: [{_type: 'span', _key: 'k1', text: '', marks: []}],
+          children: [{_type: 'span', _key: spanKey, text: '', marks: []}],
           markDefs: [],
           style: 'normal',
         },
@@ -4985,8 +5015,19 @@ describe('event.patches', () => {
   test('Scenario: `set` `children` with lone inline object normalizes surrounding spans', async () => {
     const patches: Array<Patch> = []
     const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
     const {editor} = await createTestEditor({
       keyGenerator,
+      initialValue: [
+        {
+          _type: 'block',
+          _key: blockKey,
+          children: [{_type: 'span', _key: spanKey, text: '', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+      ],
       schemaDefinition: defineSchema({
         inlineObjects: [
           {name: 'stock-ticker', fields: [{name: 'symbol', type: 'string'}]},
@@ -5006,7 +5047,6 @@ describe('event.patches', () => {
       ),
     })
 
-    const blockKey = 'k0'
     const inlineKey = keyGenerator()
 
     await vi.waitFor(() => {
@@ -5014,7 +5054,7 @@ describe('event.patches', () => {
         {
           _type: 'block',
           _key: blockKey,
-          children: [{_type: 'span', _key: 'k1', text: '', marks: []}],
+          children: [{_type: 'span', _key: spanKey, text: '', marks: []}],
           markDefs: [],
           style: 'normal',
         },
@@ -5039,9 +5079,9 @@ describe('event.patches', () => {
           _type: 'block',
           _key: blockKey,
           children: [
-            {_type: 'span', _key: 'k3', text: '', marks: []},
+            {_type: 'span', _key: 'k5', text: '', marks: []},
             {_type: 'stock-ticker', _key: inlineKey, symbol: 'AAPL'},
-            {_type: 'span', _key: 'k4', text: '', marks: []},
+            {_type: 'span', _key: 'k6', text: '', marks: []},
           ],
           markDefs: [],
           style: 'normal',
@@ -5049,13 +5089,13 @@ describe('event.patches', () => {
       ])
       expect(patches).toEqual([
         setIfMissing([], [{_key: blockKey}, 'children']),
-        insert([{_type: 'span', _key: 'k3', text: '', marks: []}], 'before', [
+        insert([{_type: 'span', _key: 'k5', text: '', marks: []}], 'before', [
           {_key: blockKey},
           'children',
           {_key: inlineKey},
         ]),
         setIfMissing([], [{_key: blockKey}, 'children']),
-        insert([{_type: 'span', _key: 'k4', text: '', marks: []}], 'after', [
+        insert([{_type: 'span', _key: 'k6', text: '', marks: []}], 'after', [
           {_key: blockKey},
           'children',
           {_key: inlineKey},
@@ -5067,8 +5107,21 @@ describe('event.patches', () => {
   test('Scenario: `set` `children` with span missing `text` normalizes text', async () => {
     const patches: Array<Patch> = []
     const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const initialSpanKey = keyGenerator()
     const {editor} = await createTestEditor({
       keyGenerator,
+      initialValue: [
+        {
+          _type: 'block',
+          _key: blockKey,
+          children: [
+            {_type: 'span', _key: initialSpanKey, text: '', marks: []},
+          ],
+          markDefs: [],
+          style: 'normal',
+        },
+      ],
       schemaDefinition: defineSchema({}),
       children: (
         <EventListenerPlugin
@@ -5084,7 +5137,6 @@ describe('event.patches', () => {
       ),
     })
 
-    const blockKey = 'k0'
     const spanKey = keyGenerator()
 
     await vi.waitFor(() => {
@@ -5092,7 +5144,9 @@ describe('event.patches', () => {
         {
           _type: 'block',
           _key: blockKey,
-          children: [{_type: 'span', _key: 'k1', text: '', marks: []}],
+          children: [
+            {_type: 'span', _key: initialSpanKey, text: '', marks: []},
+          ],
           markDefs: [],
           style: 'normal',
         },

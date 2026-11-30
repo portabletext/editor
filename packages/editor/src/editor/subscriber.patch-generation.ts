@@ -87,7 +87,6 @@ function addFieldLifecyclePatchesToEngine(
   const {patches, state} = addFieldLifecyclePatches(
     {
       placeholderKey: placeholderKeyBefore,
-      lastSyncedValue: editor.lastSyncedValue,
       valueUnsetEmitted: editor.valueUnsetEmitted,
     },
     {
@@ -113,7 +112,6 @@ function addFieldLifecyclePatchesToEngine(
     editor.placeholderKey = state.placeholderKey
   }
   forgetRemovedPlaceholder(editor)
-  editor.lastSyncedValue = state.lastSyncedValue
   editor.valueUnsetEmitted = state.valueUnsetEmitted
 
   return patches

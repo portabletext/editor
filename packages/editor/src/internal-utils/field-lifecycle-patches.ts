@@ -2,12 +2,10 @@ import {insert, setIfMissing, unset, type Patch} from '@portabletext/patches'
 import type {PortableTextBlock} from '@portabletext/schema'
 import type {EditorSchema} from '../editor/editor-schema'
 import type {EngineOperation} from '../engine/interfaces/operation'
-import {isEqualValues} from './equality'
 import {isEqualToEmptyEditor} from './values'
 
 type FieldLifecycleState = {
   placeholderKey: string | undefined
-  lastSyncedValue: Array<PortableTextBlock> | undefined
   valueUnsetEmitted: boolean
 }
 
@@ -32,7 +30,6 @@ export function addFieldLifecyclePatches(
   const {operation, beforeValue, afterValue} = edit
   const {schema, initialValue} = context
   let placeholderKey = state.placeholderKey
-  let lastSyncedValue = state.lastSyncedValue
   let valueUnsetEmitted = state.valueUnsetEmitted
   let patches = edit.patches
 
@@ -52,14 +49,6 @@ export function addFieldLifecyclePatches(
       ...patches,
     ]
     placeholderKey = undefined
-
-    if (isEqualToEmptyEditor(initialValue, afterValue, schema)) {
-      // `insertPatch` in `applyPatch.ts` tells the placeholder from a block
-      // the host holds by this record. The host now holds this one.
-      lastSyncedValue = afterValue
-    } else if (isEqualValues({schema}, lastSyncedValue, beforeValue)) {
-      lastSyncedValue = undefined
-    }
   }
 
   const isInsertIntoEmptyValue =
@@ -68,8 +57,7 @@ export function addFieldLifecyclePatches(
   const becameEmptyParagraph =
     !isInsertIntoEmptyValue &&
     isEqualToEmptyEditor(initialValue, afterValue, schema) &&
-    !isEqualToEmptyEditor(initialValue, beforeValue, schema) &&
-    !isEqualValues({schema}, lastSyncedValue, afterValue)
+    !isEqualToEmptyEditor(initialValue, beforeValue, schema)
   const becameEmpty =
     beforeValue.length > 0 && afterValue.length === 0 && !isRootUnset
 
@@ -112,16 +100,5 @@ export function addFieldLifecyclePatches(
     }
   }
 
-  if (
-    operation.type === 'insert' &&
-    operation.path.length === 1 &&
-    beforeValue.length === 0 &&
-    isEqualToEmptyEditor(initialValue, afterValue, schema)
-  ) {
-    // The `insert` hands the block to the host. Without the record,
-    // `insertPatch` would take it for the placeholder.
-    lastSyncedValue = afterValue
-  }
-
-  return {patches, state: {placeholderKey, lastSyncedValue, valueUnsetEmitted}}
+  return {patches, state: {placeholderKey, valueUnsetEmitted}}
 }

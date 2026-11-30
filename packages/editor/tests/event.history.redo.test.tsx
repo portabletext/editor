@@ -8,10 +8,21 @@ import {createTestEditor} from '../src/test/vitest'
 describe('event.history.redo', () => {
   test('Scenario: Redo after remote patches', async () => {
     const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
 
     const {editor, locator} = await createTestEditor({
       keyGenerator,
       schemaDefinition: defineSchema({}),
+      initialValue: [
+        {
+          _type: 'block',
+          _key: blockKey,
+          children: [{_type: 'span', _key: spanKey, text: '', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+      ],
     })
 
     await userEvent.click(locator)
@@ -29,7 +40,7 @@ describe('event.history.redo', () => {
       patches: [
         {
           type: 'diffMatchPatch',
-          path: [{_key: 'k0'}, 'children', {_key: 'k1'}, 'text'],
+          path: [{_key: blockKey}, 'children', {_key: spanKey}, 'text'],
           value: '@@ -0,0 +1,5 @@\n+world\n',
           origin: 'remote',
         },

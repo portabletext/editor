@@ -1,13 +1,16 @@
 import type {Patch} from '@portabletext/patches'
+import type {PortableTextBlock} from '@portabletext/schema'
 import {withRemoteChanges} from '../engine-plugins/engine-plugin.remote-changes'
 import {pluginWithoutHistory} from '../engine-plugins/engine-plugin.without-history'
 import {withoutPatching} from '../engine-plugins/engine-plugin.without-patching'
 import {withChange} from '../engine/core/change'
 import {normalize, withoutNormalizing} from '../engine/editor/normalize'
+import {applySelect} from '../internal-utils/apply-selection'
 import {createApplyPatch} from '../internal-utils/applyPatch'
 import {debug} from '../internal-utils/debug'
 import {toKeyedPatchPath} from '../internal-utils/operation-to-patches'
 import {safeStringify} from '../internal-utils/safe-json'
+import type {EditorSelection} from '../types/editor'
 import type {PortableTextEditorEngine} from '../types/editor-engine'
 import type {EditorActor} from './editor-machine'
 
@@ -39,9 +42,17 @@ export function setupRemotePatches({
 
     withChange(editor, {type: 'remote patches'}, () => {
       withRemoteChanges(editor, () => {
+        const firstEntryIndex = editor.change?.entries.length ?? 0
+        const remotePatchCount = editor.remotePatches.length
+        let placeholder: UnsentPlaceholder | undefined
+
         withoutNormalizing(editor, () => {
           withoutPatching(editor, () => {
             pluginWithoutHistory(editor, () => {
+              // The host does not hold this editor's unsent placeholder, so
+              // the patches apply to the empty value the host has.
+              placeholder = removeUnsentPlaceholder(editor)
+
               for (const patch of patches) {
                 try {
                   const recordedPatch = keyPatchPath(editor, patch)
@@ -71,9 +82,23 @@ export function setupRemotePatches({
                   )
                 }
               }
+
+              if (
+                placeholder !== undefined &&
+                editor.snapshot.context.value.length === 0
+              ) {
+                // An empty field before and after is no change, so the
+                // placeholder comes back as it was, before normalization
+                // would replace it, and the batch leaves no trace.
+                restorePlaceholder(editor, placeholder)
+                dropChangeEntries(editor, firstEntryIndex)
+                editor.remotePatches.splice(remotePatchCount)
+                changed = false
+              }
             })
           })
         })
+
         if (changed) {
           normalize(editor)
           editor.onChange()
@@ -117,5 +142,62 @@ function keyPatchPath(editor: PortableTextEditorEngine, patch: Patch): Patch {
   return {
     ...patch,
     path: toKeyedPatchPath(editor.snapshot.context.value, patch.path),
+  }
+}
+
+type UnsentPlaceholder = {
+  block: PortableTextBlock
+  selection: EditorSelection
+}
+
+function removeUnsentPlaceholder(
+  editor: PortableTextEditorEngine,
+): UnsentPlaceholder | undefined {
+  const placeholderKey = editor.placeholderKey
+
+  if (placeholderKey === undefined) {
+    return undefined
+  }
+
+  const block = editor.snapshot.context.value.find(
+    (block) => block._key === placeholderKey,
+  )
+
+  if (block === undefined) {
+    return undefined
+  }
+
+  const selection = editor.snapshot.context.selection
+  editor.apply({type: 'unset', path: [{_key: placeholderKey}]})
+
+  return {block, selection}
+}
+
+function restorePlaceholder(
+  editor: PortableTextEditorEngine,
+  placeholder: UnsentPlaceholder,
+) {
+  editor.apply({
+    type: 'insert',
+    path: [0],
+    node: placeholder.block,
+    position: 'before',
+  })
+  editor.placeholderKey = placeholder.block._key
+
+  if (placeholder.selection) {
+    applySelect(editor, placeholder.selection)
+  }
+}
+
+function dropChangeEntries(editor: PortableTextEditorEngine, from: number) {
+  const change = editor.change
+
+  if (change === undefined) {
+    return
+  }
+
+  for (const entry of change.entries.splice(from)) {
+    change.entryByEvent.delete(entry.event)
   }
 }

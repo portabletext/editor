@@ -11,7 +11,7 @@ import {type PortableTextBlock} from '@portabletext/schema'
 import {createTestKeyGenerator} from '@portabletext/test'
 import {describe, expect, test, vi} from 'vitest'
 import {userEvent} from 'vitest/browser'
-import {defineSchema} from '../src'
+import {defineSchema, type ChangeEvent} from '../src'
 import {createPlaceholderBlock} from '../src/internal-utils/create-placeholder-block'
 import {EventListenerPlugin} from '../src/plugins'
 import {createTestEditor} from '../src/test/vitest'
@@ -141,7 +141,7 @@ describe(createPlaceholderBlock.name, () => {
   })
 
   describe('Placeholder removed by incoming patch', () => {
-    test('Scenario: Placeholder removed by incoming patch with no foreign value', async () => {
+    test('Scenario: Placeholder removed by incoming patch after the editor sent it', async () => {
       let foreignValue: Array<PortableTextBlock> | undefined
       const patches: Array<Patch> = []
       const keyGenerator = createTestKeyGenerator()
@@ -162,17 +162,26 @@ describe(createPlaceholderBlock.name, () => {
           />
         ),
       })
+      const placeholderBlock = {
+        _type: 'block',
+        _key: 'k0',
+        children: [{_type: 'span', _key: 'k1', text: '', marks: []}],
+        markDefs: [],
+        style: 'normal',
+      }
 
+      editor.send({type: 'set', at: [{_key: 'k0'}, 'style'], value: 'normal'})
+
+      await vi.waitFor(() => {
+        expect(foreignValue).toEqual([placeholderBlock])
+      })
+
+      const unsetPatch = unset([{_key: 'k0'}])
       editor.send({
         type: 'apply',
-        patches: [
-          {
-            type: 'unset',
-            origin: 'remote',
-            path: [{_key: 'k0'}],
-          },
-        ],
+        patches: [{...unsetPatch, origin: 'remote'}],
       })
+      foreignValue = applyAll(foreignValue, [unsetPatch])
 
       await vi.waitFor(() => {
         expect(editor.getSnapshot().context.value).toEqual([
@@ -184,8 +193,12 @@ describe(createPlaceholderBlock.name, () => {
             style: 'normal',
           },
         ])
-        expect(foreignValue).toEqual(undefined)
-        expect(patches).toEqual([])
+        expect(foreignValue).toEqual([])
+        expect(patches).toEqual([
+          setIfMissing([], []),
+          insert([placeholderBlock], 'before', [0]),
+          set('normal', [{_key: 'k0'}, 'style']),
+        ])
       })
     })
 
@@ -1064,6 +1077,81 @@ describe(createPlaceholderBlock.name, () => {
     ])
   })
 
+  test('Scenario: Deleting back to an empty paragraph this editor sent while it was pristine', async () => {
+    let foreignValue: Array<PortableTextBlock> | undefined
+    const patches: Array<Patch> = []
+    const {editor, locator} = await createTestEditor({
+      keyGenerator: createTestKeyGenerator(),
+      children: (
+        <EventListenerPlugin
+          on={(event) => {
+            if (event.type === 'change' && event.origin === 'local') {
+              for (const changePatch of event.patches) {
+                const {origin: _, ...patch} = changePatch
+                patches.push(patch)
+                foreignValue = applyAll(foreignValue, [patch])
+              }
+            }
+          }}
+        />
+      ),
+    })
+
+    const placeholder = {
+      _type: 'block',
+      _key: 'k0',
+      children: [{_type: 'span', _key: 'k1', text: '', marks: []}],
+      markDefs: [],
+      style: 'normal',
+    }
+
+    editor.send({type: 'set', at: [{_key: 'k0'}, 'style'], value: 'normal'})
+
+    await vi.waitFor(() => {
+      expect(foreignValue).toEqual([placeholder])
+    })
+
+    await userEvent.click(locator)
+    await userEvent.type(locator, 'f')
+
+    await vi.waitFor(() => {
+      expect(foreignValue).toEqual([
+        {
+          _type: 'block',
+          _key: 'k0',
+          children: [{_type: 'span', _key: 'k1', text: 'f', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+      ])
+    })
+
+    await userEvent.keyboard('{Backspace}')
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([placeholder])
+      expect(foreignValue).toEqual(undefined)
+      expect(patches).toEqual([
+        setIfMissing([], []),
+        insert([placeholder], 'before', [0]),
+        set('normal', [{_key: 'k0'}, 'style']),
+        diffMatchPatch('', 'f', [
+          {_key: 'k0'},
+          'children',
+          {_key: 'k1'},
+          'text',
+        ]),
+        diffMatchPatch('f', '', [
+          {_key: 'k0'},
+          'children',
+          {_key: 'k1'},
+          'text',
+        ]),
+        unset([]),
+      ])
+    })
+  })
+
   test("Scenario: Typing into a collaborator's empty paragraph in an empty field", async () => {
     const keyGenerator = createTestKeyGenerator()
     const blockKey = keyGenerator()
@@ -1134,6 +1222,496 @@ describe(createPlaceholderBlock.name, () => {
           {_key: spanKey},
           'text',
         ]),
+      ])
+    })
+  })
+
+  test('Scenario: A collaborator adds a block after their empty paragraph in an empty field', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const emptyBlockKey = keyGenerator()
+    const emptySpanKey = keyGenerator()
+    const fooBlockKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    let foreignValue: Array<PortableTextBlock> | undefined
+    const patches: Array<Patch> = []
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      children: (
+        <EventListenerPlugin
+          on={(event) => {
+            if (event.type === 'change' && event.origin === 'local') {
+              for (const changePatch of event.patches) {
+                const {origin: _, ...patch} = changePatch
+                patches.push(patch)
+                foreignValue = applyAll(foreignValue, [patch])
+              }
+            }
+          }}
+        />
+      ),
+    })
+
+    const emptyParagraph = {
+      _type: 'block',
+      _key: emptyBlockKey,
+      children: [{_type: 'span', _key: emptySpanKey, text: '', marks: []}],
+      markDefs: [],
+      style: 'normal',
+    }
+    const fooBlock = {
+      _type: 'block',
+      _key: fooBlockKey,
+      children: [{_type: 'span', _key: fooSpanKey, text: 'foo', marks: []}],
+      markDefs: [],
+      style: 'normal',
+    }
+    const firstPatches = [
+      setIfMissing([], []),
+      insert([emptyParagraph], 'before', [0]),
+    ]
+    foreignValue = applyAll(foreignValue, firstPatches)
+    editor.send({
+      type: 'apply',
+      patches: firstPatches.map((patch) => ({...patch, origin: 'remote'})),
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([emptyParagraph])
+    })
+
+    const secondPatch = insert([fooBlock], 'after', [0])
+    foreignValue = applyAll(foreignValue, [secondPatch])
+    editor.send({
+      type: 'apply',
+      patches: [{...secondPatch, origin: 'remote'}],
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        emptyParagraph,
+        fooBlock,
+      ])
+      expect(foreignValue).toEqual([emptyParagraph, fooBlock])
+      expect(patches).toEqual([])
+    })
+  })
+
+  test('Scenario: A collaborator filling an empty field emits only their remote change and adds no undo step', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const changes: Array<ChangeEvent> = []
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      children: (
+        <EventListenerPlugin
+          on={(event) => {
+            if (event.type === 'change') {
+              changes.push(event)
+            }
+          }}
+        />
+      ),
+    })
+    const fooBlock = {
+      _type: 'block',
+      _key: keyGenerator(),
+      children: [{_type: 'span', _key: keyGenerator(), text: 'foo', marks: []}],
+      markDefs: [],
+      style: 'normal',
+    }
+
+    editor.send({
+      type: 'apply',
+      patches: [
+        {...setIfMissing([], []), origin: 'remote'},
+        {...insert([fooBlock], 'before', [0]), origin: 'remote'},
+      ],
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([fooBlock])
+      expect(changes).toEqual([
+        {
+          type: 'change',
+          origin: 'remote',
+          operations: [
+            {type: 'unset', path: [{_key: 'k0'}]},
+            {type: 'set', path: [], value: []},
+            {type: 'insert', path: [0], node: fooBlock, position: 'before'},
+          ],
+        },
+      ])
+    })
+
+    editor.send({type: 'history.undo'})
+
+    expect(editor.getSnapshot().context.value).toEqual([fooBlock])
+    expect(changes).toHaveLength(1)
+  })
+
+  test("Scenario: A collaborator's patches that leave an empty field empty keep the placeholder and the caret and emit nothing", async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const changes: Array<ChangeEvent> = []
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      children: (
+        <EventListenerPlugin
+          on={(event) => {
+            if (event.type === 'change') {
+              changes.push(event)
+            }
+          }}
+        />
+      ),
+    })
+    const placeholderBlock = {
+      _type: 'block',
+      _key: 'k0',
+      children: [{_type: 'span', _key: 'k1', text: '', marks: []}],
+      markDefs: [],
+      style: 'normal',
+    }
+    const caret = {
+      anchor: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 0},
+      focus: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 0},
+      backward: false,
+    }
+
+    await userEvent.click(locator)
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.selection).toEqual(caret)
+    })
+
+    const fooBlockKey = keyGenerator()
+    editor.send({
+      type: 'apply',
+      patches: [
+        {...setIfMissing([], []), origin: 'remote'},
+        {
+          ...insert(
+            [
+              {
+                _type: 'block',
+                _key: fooBlockKey,
+                children: [
+                  {_type: 'span', _key: keyGenerator(), text: 'foo', marks: []},
+                ],
+                markDefs: [],
+                style: 'normal',
+              },
+            ],
+            'before',
+            [0],
+          ),
+          origin: 'remote',
+        },
+        {...unset([{_key: fooBlockKey}]), origin: 'remote'},
+      ],
+    })
+
+    expect(editor.getSnapshot().context.value).toEqual([placeholderBlock])
+    expect(editor.getSnapshot().context.selection).toEqual(caret)
+    expect(changes).toEqual([])
+
+    await userEvent.type(locator, 'f')
+
+    await vi.waitFor(() => {
+      expect(changes).toEqual([
+        {
+          type: 'change',
+          origin: 'local',
+          operations: [
+            {
+              type: 'insert.text',
+              path: [{_key: 'k0'}, 'children', {_key: 'k1'}],
+              offset: 0,
+              text: 'f',
+            },
+          ],
+          patches: [
+            {...setIfMissing([], []), origin: 'local'},
+            {...insert([placeholderBlock], 'before', [0]), origin: 'local'},
+            {
+              ...diffMatchPatch('', 'f', [
+                {_key: 'k0'},
+                'children',
+                {_key: 'k1'},
+                'text',
+              ]),
+              origin: 'local',
+            },
+          ],
+        },
+      ])
+    })
+  })
+
+  test('Scenario: A collaborator unsetting the field after the placeholder was sent gives a new placeholder that the next edit sends', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    let foreignValue: Array<PortableTextBlock> | undefined
+    const patches: Array<Patch> = []
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      children: (
+        <EventListenerPlugin
+          on={(event) => {
+            if (event.type === 'change' && event.origin === 'local') {
+              for (const changePatch of event.patches) {
+                const {origin: _, ...patch} = changePatch
+                patches.push(patch)
+                foreignValue = applyAll(foreignValue, [patch])
+              }
+            }
+          }}
+        />
+      ),
+    })
+
+    await userEvent.click(locator)
+    await userEvent.type(locator, 'f')
+
+    await vi.waitFor(() => {
+      expect(foreignValue).toEqual([
+        {
+          _type: 'block',
+          _key: 'k0',
+          children: [{_type: 'span', _key: 'k1', text: 'f', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+      ])
+    })
+
+    foreignValue = undefined
+    editor.send({type: 'apply', patches: [{...unset([]), origin: 'remote'}]})
+    patches.splice(0)
+
+    const newPlaceholderBlock = {
+      _type: 'block',
+      _key: 'k2',
+      children: [{_type: 'span', _key: 'k3', text: '', marks: []}],
+      markDefs: [],
+      style: 'normal',
+    }
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([newPlaceholderBlock])
+    })
+
+    await userEvent.click(locator)
+    await userEvent.type(locator, 'b')
+
+    await vi.waitFor(() => {
+      const expectedValue = [
+        {
+          _type: 'block',
+          _key: 'k2',
+          children: [{_type: 'span', _key: 'k3', text: 'b', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+      ]
+      expect(editor.getSnapshot().context.value).toEqual(expectedValue)
+      expect(foreignValue).toEqual(expectedValue)
+      expect(patches).toEqual([
+        setIfMissing([], []),
+        insert([newPlaceholderBlock], 'before', [0]),
+        diffMatchPatch('', 'b', [
+          {_key: 'k2'},
+          'children',
+          {_key: 'k3'},
+          'text',
+        ]),
+      ])
+    })
+  })
+
+  test("Scenario: A collaborator inserts a block with the placeholder's key and then sets a property on it", async () => {
+    const keyGenerator = createTestKeyGenerator()
+    let foreignValue: Array<PortableTextBlock> | undefined
+    const patches: Array<Patch> = []
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: defineSchema({
+        styles: [{name: 'normal'}, {name: 'h1'}],
+      }),
+      children: (
+        <EventListenerPlugin
+          on={(event) => {
+            if (event.type === 'change' && event.origin === 'local') {
+              for (const changePatch of event.patches) {
+                const {origin: _, ...patch} = changePatch
+                patches.push(patch)
+                foreignValue = applyAll(foreignValue, [patch])
+              }
+            }
+          }}
+        />
+      ),
+    })
+
+    const remotePatches = [
+      setIfMissing([], []),
+      insert(
+        [
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [{_type: 'span', _key: 'k2', text: 'foo', marks: []}],
+            markDefs: [],
+            style: 'normal',
+          },
+        ],
+        'before',
+        [0],
+      ),
+      set('h1', [{_key: 'k0'}, 'style']),
+    ]
+    foreignValue = applyAll(foreignValue, remotePatches)
+    editor.send({
+      type: 'apply',
+      patches: remotePatches.map((patch) => ({...patch, origin: 'remote'})),
+    })
+
+    const expectedValue = [
+      {
+        _type: 'block',
+        _key: 'k0',
+        children: [{_type: 'span', _key: 'k2', text: 'foo', marks: []}],
+        markDefs: [],
+        style: 'h1',
+      },
+    ]
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual(expectedValue)
+    })
+    expect(foreignValue).toEqual(expectedValue)
+    expect(patches).toEqual([])
+  })
+
+  test("Scenario: A collaborator inserts a block and then replaces it with a block with the placeholder's key and sets a property on it", async () => {
+    const keyGenerator = createTestKeyGenerator()
+    let foreignValue: Array<PortableTextBlock> | undefined
+    const patches: Array<Patch> = []
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: defineSchema({
+        styles: [{name: 'normal'}, {name: 'h1'}],
+      }),
+      children: (
+        <EventListenerPlugin
+          on={(event) => {
+            if (event.type === 'change' && event.origin === 'local') {
+              for (const changePatch of event.patches) {
+                const {origin: _, ...patch} = changePatch
+                patches.push(patch)
+                foreignValue = applyAll(foreignValue, [patch])
+              }
+            }
+          }}
+        />
+      ),
+    })
+
+    const fooBlockKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const fooBlock = {
+      _type: 'block',
+      _key: fooBlockKey,
+      children: [{_type: 'span', _key: fooSpanKey, text: 'foo', marks: []}],
+      markDefs: [],
+      style: 'normal',
+    }
+    const remotePatches = [
+      setIfMissing([], []),
+      insert([fooBlock], 'before', [0]),
+      set({...fooBlock, _key: 'k0'}, [{_key: fooBlockKey}]),
+      set('h1', [{_key: 'k0'}, 'style']),
+    ]
+    foreignValue = applyAll(foreignValue, remotePatches)
+    editor.send({
+      type: 'apply',
+      patches: remotePatches.map((patch) => ({...patch, origin: 'remote'})),
+    })
+
+    const expectedValue = [
+      {
+        _type: 'block',
+        _key: 'k0',
+        children: [{_type: 'span', _key: 'k3', text: 'foo', marks: []}],
+        markDefs: [],
+        style: 'h1',
+      },
+    ]
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual(expectedValue)
+    })
+    expect(foreignValue).toEqual(expectedValue)
+    expect(patches).toEqual([])
+  })
+
+  test("Scenario: A collaborator's patch addressing the placeholder's key in an empty field leaves the placeholder unchanged and emits nothing", async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const changes: Array<ChangeEvent> = []
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: defineSchema({
+        styles: [{name: 'normal'}, {name: 'h1'}],
+      }),
+      children: (
+        <EventListenerPlugin
+          on={(event) => {
+            if (event.type === 'change') {
+              changes.push(event)
+            }
+          }}
+        />
+      ),
+    })
+    const placeholderBlock = {
+      _type: 'block',
+      _key: 'k0',
+      children: [{_type: 'span', _key: 'k1', text: '', marks: []}],
+      markDefs: [],
+      style: 'normal',
+    }
+
+    editor.send({
+      type: 'apply',
+      patches: [{...set('h1', [{_key: 'k0'}, 'style']), origin: 'remote'}],
+    })
+
+    expect(editor.getSnapshot().context.value).toEqual([placeholderBlock])
+    expect(changes).toEqual([])
+
+    await userEvent.click(locator)
+    await userEvent.type(locator, 'f')
+
+    await vi.waitFor(() => {
+      expect(changes).toEqual([
+        {
+          type: 'change',
+          origin: 'local',
+          operations: [
+            {
+              type: 'insert.text',
+              path: [{_key: 'k0'}, 'children', {_key: 'k1'}],
+              offset: 0,
+              text: 'f',
+            },
+          ],
+          patches: [
+            {...setIfMissing([], []), origin: 'local'},
+            {...insert([placeholderBlock], 'before', [0]), origin: 'local'},
+            {
+              ...diffMatchPatch('', 'f', [
+                {_key: 'k0'},
+                'children',
+                {_key: 'k1'},
+                'text',
+              ]),
+              origin: 'local',
+            },
+          ],
+        },
       ])
     })
   })
