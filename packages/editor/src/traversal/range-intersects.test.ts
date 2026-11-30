@@ -213,6 +213,225 @@ describe(rangeIntersects.name, () => {
       expect(rangeIntersects(snapshot, range, target)).toBe(false)
     })
   })
+
+  describe('Missing nodes', () => {
+    test('a path naming no node intersects nothing', () => {
+      const range = {
+        anchor: {
+          path: [
+            {_key: testbed.textBlock1._key},
+            'children',
+            {_key: testbed.span1._key},
+          ],
+          offset: 0,
+        },
+        focus: {
+          path: [
+            {_key: testbed.textBlock2._key},
+            'children',
+            {_key: testbed.span3._key},
+          ],
+          offset: 0,
+        },
+      }
+      expect(
+        rangeIntersects(snapshot, range, [{_key: `${testbed.image._key}zz`}]),
+      ).toBe(false)
+    })
+
+    test('a point naming no node intersects nothing', () => {
+      const range = {
+        anchor: {
+          path: [
+            {_key: testbed.textBlock1._key},
+            'children',
+            {_key: testbed.span1._key},
+          ],
+          offset: 0,
+        },
+        focus: {
+          path: [
+            {_key: testbed.textBlock2._key},
+            'children',
+            {_key: testbed.span3._key},
+          ],
+          offset: 0,
+        },
+      }
+      expect(
+        rangeIntersects(snapshot, range, {
+          path: [
+            {_key: `${testbed.image._key}zz`},
+            'children',
+            {_key: 'missing'},
+          ],
+          offset: 0,
+        }),
+      ).toBe(false)
+    })
+
+    test('a range with an endpoint naming no node intersects nothing', () => {
+      const range = {
+        anchor: {
+          path: [
+            {_key: testbed.textBlock1._key},
+            'children',
+            {_key: testbed.span1._key},
+          ],
+          offset: 0,
+        },
+        focus: {path: [{_key: 'missing'}], offset: 0},
+      }
+      expect(
+        rangeIntersects(snapshot, range, [{_key: testbed.textBlock1._key}]),
+      ).toBe(false)
+    })
+
+    test('an index past the end intersects nothing', () => {
+      const range = {
+        anchor: {path: [0], offset: 0},
+        focus: {path: [4], offset: 0},
+      }
+      expect(rangeIntersects(snapshot, range, [5])).toBe(false)
+      expect(rangeIntersects(snapshot, range, [-6])).toBe(false)
+    })
+  })
+
+  describe('Data paths', () => {
+    test('a path ending in data intersects where the node that owns it does', () => {
+      const range = {
+        anchor: {
+          path: [
+            {_key: testbed.textBlock1._key},
+            'children',
+            {_key: testbed.span1._key},
+          ],
+          offset: 0,
+        },
+        focus: {
+          path: [
+            {_key: testbed.textBlock2._key},
+            'children',
+            {_key: testbed.span3._key},
+          ],
+          offset: 0,
+        },
+      }
+      expect(
+        rangeIntersects(snapshot, range, [
+          {_key: testbed.textBlock1._key},
+          'style',
+        ]),
+      ).toBe(true)
+      expect(
+        rangeIntersects(snapshot, range, [
+          {_key: testbed.textBlock1._key},
+          'markDefs',
+          {_key: testbed.link1._key},
+        ]),
+      ).toBe(true)
+      expect(
+        rangeIntersects(snapshot, range, [
+          {_key: testbed.textBlock1._key},
+          'markDefs',
+          {_key: 'missing'},
+        ]),
+      ).toBe(true)
+      expect(
+        rangeIntersects(snapshot, range, [
+          {_key: testbed.textBlock1._key},
+          'children',
+          {_key: testbed.span1._key},
+          'marks',
+          0,
+        ]),
+      ).toBe(true)
+    })
+
+    test('a path ending in data outside the range does not intersect it', () => {
+      const point = {
+        path: [
+          {_key: testbed.textBlock2._key},
+          'children',
+          {_key: testbed.span3._key},
+        ],
+        offset: 0,
+      }
+      const range = {anchor: point, focus: point}
+      expect(
+        rangeIntersects(snapshot, range, [
+          {_key: testbed.textBlock1._key},
+          'markDefs',
+          {_key: testbed.link1._key},
+        ]),
+      ).toBe(false)
+      expect(
+        rangeIntersects(snapshot, range, [
+          {_key: testbed.codeBlock._key},
+          'markDefs',
+          {_key: 'missing'},
+        ]),
+      ).toBe(false)
+    })
+
+    test('the empty path intersects nothing', () => {
+      const range = {
+        anchor: {path: [0], offset: 0},
+        focus: {path: [4], offset: 0},
+      }
+      expect(rangeIntersects(snapshot, range, [])).toBe(false)
+    })
+  })
+
+  describe('Indexed paths', () => {
+    test('a negative index counts from the end', () => {
+      const range = {
+        anchor: {path: [0], offset: 0},
+        focus: {path: [2], offset: 0},
+      }
+      expect(rangeIntersects(snapshot, range, [-4])).toBe(true)
+      expect(rangeIntersects(snapshot, range, [-1])).toBe(false)
+    })
+
+    test('a range with indexed edges orders them by position', () => {
+      const range = {
+        anchor: {path: [-1], offset: 0},
+        focus: {path: [{_key: testbed.image._key}], offset: 0},
+      }
+      expect(
+        rangeIntersects(snapshot, range, [{_key: testbed.textBlock1._key}]),
+      ).toBe(false)
+      expect(
+        rangeIntersects(snapshot, range, [{_key: testbed.codeBlock._key}]),
+      ).toBe(true)
+    })
+
+    test('a keyed target inside an indexed range', () => {
+      const range = {
+        anchor: {path: [0, 'children', 0], offset: 0},
+        focus: {path: [2, 'children', 0], offset: 0},
+      }
+      expect(
+        rangeIntersects(snapshot, range, [{_key: testbed.image._key}]),
+      ).toBe(true)
+      expect(
+        rangeIntersects(snapshot, range, [{_key: testbed.table._key}]),
+      ).toBe(false)
+    })
+
+    test('an indexed range target against a keyed range', () => {
+      const range = {
+        anchor: {path: [{_key: testbed.textBlock1._key}], offset: 0},
+        focus: {path: [{_key: testbed.table._key}], offset: 0},
+      }
+      expect(
+        rangeIntersects(snapshot, range, {
+          anchor: {path: [1], offset: 0},
+          focus: {path: [-2], offset: 0},
+        }),
+      ).toBe(true)
+    })
+  })
 })
 
 const depthsSchema = compileSchema(textBlockDepthsSchemaDefinition)

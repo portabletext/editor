@@ -1,14 +1,13 @@
-import {comparePaths} from '../engine/path/compare-paths'
-import {isAfterPoint} from '../engine/point/is-after-point'
-import {isBeforePoint} from '../engine/point/is-before-point'
 import {isPoint} from '../engine/point/is-point'
-import {isRange} from '../engine/range/is-range'
-import {rangeEdges} from '../engine/range/range-edges'
 import type {EditorSelection, EditorSelectionPoint} from '../types/editor'
 import type {Path} from '../types/paths'
-import {comparePoints} from './compare-points'
+import {
+  compareResolvedPoints,
+  comparePositions,
+  resolvePoint,
+  type ResolvedPoint,
+} from './compare-points'
 import type {TraversalSnapshot} from './traversal-snapshot'
-import {walkPath} from './walk-path'
 
 /**
  * Returns true if `range` and the supplied `target` intersect. The target
@@ -24,8 +23,11 @@ import {walkPath} from './walk-path'
  * Pass `snapshot.context.selection` as `range` to ask the question against
  * the editor's current selection.
  *
- * Returns `false` when either `range` or `target` is `null`, or carries a
- * path that cannot address anything (two node segments side by side).
+ * A path that ends in data, such as an annotation in a text block's
+ * `markDefs`, means the node that owns the data.
+ *
+ * Returns `false` when either `range` or `target` is `null`, or when any
+ * of their paths names no node.
  *
  * @public
  */
@@ -38,45 +40,79 @@ export function rangeIntersects(
     return false
   }
 
-  const paths = [
-    range.anchor.path,
-    range.focus.path,
-    ...(Array.isArray(target)
-      ? [target]
-      : isPoint(target)
-        ? [target.path]
-        : [target.anchor.path, target.focus.path]),
-  ]
+  const rangeEdges = orderedEdges(snapshot, range)
 
-  if (paths.some((path) => walkPath(snapshot, path).status === 'invalid')) {
+  if (!rangeEdges) {
     return false
   }
 
-  const root = {value: snapshot.context.value}
+  const [start, end] = rangeEdges
 
-  if (isRange(target)) {
-    if (
-      rangeIntersects(snapshot, range, target.anchor) ||
-      rangeIntersects(snapshot, range, target.focus)
-    ) {
-      return true
+  if (Array.isArray(target)) {
+    const targetPosition = resolvePoint(snapshot, {
+      path: target,
+      offset: 0,
+    })?.position
+
+    if (!targetPosition) {
+      return false
     }
-    const [rs, re] = rangeEdges(range, root)
-    const [ts, te] = rangeEdges(target, root)
-    return isBeforePoint(rs, ts, root) && isAfterPoint(re, te, root)
-  }
 
-  const [start, end] = rangeEdges(range, root)
-  let isAfterStart = false
-  let isBeforeEnd = false
+    return (
+      comparePositions(targetPosition, start.position) >= 0 &&
+      comparePositions(targetPosition, end.position) <= 0
+    )
+  }
 
   if (isPoint(target)) {
-    isAfterStart = comparePoints(snapshot, target, start) >= 0
-    isBeforeEnd = comparePoints(snapshot, target, end) <= 0
-  } else {
-    isAfterStart = comparePaths(target, start.path, root) >= 0
-    isBeforeEnd = comparePaths(target, end.path, root) <= 0
+    const point = resolvePoint(snapshot, target)
+
+    return point !== undefined && pointInside(point, start, end)
   }
 
-  return isAfterStart && isBeforeEnd
+  const targetEdges = orderedEdges(snapshot, target)
+
+  if (!targetEdges) {
+    return false
+  }
+
+  const [targetStart, targetEnd] = targetEdges
+
+  return (
+    pointInside(targetStart, start, end) ||
+    pointInside(targetEnd, start, end) ||
+    (compareResolvedPoints(start, targetStart) === -1 &&
+      compareResolvedPoints(end, targetEnd) === 1)
+  )
+}
+
+/**
+ * `range`'s edges resolved and in document order, or `undefined` when
+ * either edge names no node.
+ */
+function orderedEdges(
+  snapshot: TraversalSnapshot,
+  range: NonNullable<EditorSelection>,
+): [ResolvedPoint, ResolvedPoint] | undefined {
+  const anchor = resolvePoint(snapshot, range.anchor)
+  const focus = resolvePoint(snapshot, range.focus)
+
+  if (!anchor || !focus) {
+    return undefined
+  }
+
+  return compareResolvedPoints(anchor, focus) === 1
+    ? [focus, anchor]
+    : [anchor, focus]
+}
+
+function pointInside(
+  point: ResolvedPoint,
+  start: ResolvedPoint,
+  end: ResolvedPoint,
+): boolean {
+  return (
+    compareResolvedPoints(point, start) >= 0 &&
+    compareResolvedPoints(point, end) <= 0
+  )
 }
