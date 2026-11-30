@@ -219,8 +219,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/keyboard-shortcuts
       '@portabletext/markdown':
-        specifier: ^2.9.6
-        version: 2.9.6
+        specifier: ^2.9.7
+        version: 2.9.7
       '@portabletext/patches':
         specifier: workspace:*
         version: link:../../packages/patches
@@ -463,8 +463,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/keyboard-shortcuts
       '@portabletext/markdown':
-        specifier: ^2.9.6
-        version: 2.9.6
+        specifier: ^2.9.7
+        version: 2.9.7
       '@portabletext/patches':
         specifier: workspace:*
         version: link:../../packages/patches
@@ -3933,20 +3933,20 @@ packages:
   '@marijn/find-cluster-break@1.0.4':
     resolution: {integrity: sha512-Wy0V7+SGUjnF9/TkiM1hKVDPj7jKXduPNboMVtHTA8dySMURWqfg/JZ9E2Sq8JgSJmkl7k7Qe9FLeMSrSraWmQ==}
 
-  '@mdit/helper@1.1.1':
-    resolution: {integrity: sha512-Rrl14ZjFerzfAqCt0zxAWbPgRpsumgm9iBLrCVE05WS8dM6v/LnF1ppPFVnRz1F7fAaxn0kTFOlYwzcY+kRsHQ==}
+  '@mdit/helper@1.2.1':
+    resolution: {integrity: sha512-OS++ECXryTqYD3IQFngmYI5Eag8ZftewAmsFnZ8EqBV+YpoTNVFubb9fFgQDkxdNdDT/oh5wtEzcj1Tu1/BLSQ==}
     engines: {node: '>=22'}
     peerDependencies:
-      markdown-it: ^15.0.1
+      markdown-it: ^15.0.3
     peerDependenciesMeta:
       markdown-it:
         optional: true
 
-  '@mdit/plugin-alert@2.0.1':
-    resolution: {integrity: sha512-aWAjNZWQlXfCYUmTJvE+uWV0XZSz7SFcrI8N9Iq78XDZ3E/lEZo2apf9V5Nlbtc8cbda16fM9kx11GYwZlCSzw==}
+  '@mdit/plugin-alert@2.2.0':
+    resolution: {integrity: sha512-EHZy2aSJ5MUUhARQyidDRDHFXzvuQGWWY0IeT2Fibp01XqXgs/4jqXXbog69zGBT99hnRONFVzpXY6KiHVuhdA==}
     engines: {node: '>=22'}
     peerDependencies:
-      markdown-it: ^15.0.1
+      markdown-it: ^15.0.3
     peerDependenciesMeta:
       markdown-it:
         optional: true
@@ -4763,8 +4763,8 @@ packages:
   '@polka/url@1.0.0-next.29':
     resolution: {integrity: sha512-wwQAWhWSuHaag8c4q/KN/vCoeOJYshAIvMQwD4GpSb3OiZklFfvAgmj0VCBBImRpuF/aFgIRzllXlVX93Jevww==}
 
-  '@portabletext/markdown@2.9.6':
-    resolution: {integrity: sha512-o5mpsbMbnF2csz+izCumvIbuzYkhQh7laSWGcKpfaHHUWj7EcalmzigeRBX5a1hepiKJ147YxD38m4C4KN9IGw==}
+  '@portabletext/markdown@2.9.7':
+    resolution: {integrity: sha512-4jeD9IEokdFZVJ8bYEdHHEPgG142hha/XSUS4uoJ00I6U4zV6VlzdRJrQ8Q/FeXkF2iB67Cp00CYPKila2T60w==}
     engines: {node: '>=22.12'}
 
   '@portabletext/react@8.0.1':
@@ -14564,13 +14564,13 @@ snapshots:
 
   '@marijn/find-cluster-break@1.0.4': {}
 
-  '@mdit/helper@1.1.1(markdown-it@15.0.3)':
+  '@mdit/helper@1.2.1(markdown-it@15.0.3)':
     optionalDependencies:
       markdown-it: 15.0.3
 
-  '@mdit/plugin-alert@2.0.1(markdown-it@15.0.3)':
+  '@mdit/plugin-alert@2.2.0(markdown-it@15.0.3)':
     dependencies:
-      '@mdit/helper': 1.1.1(markdown-it@15.0.3)
+      '@mdit/helper': 1.2.1(markdown-it@15.0.3)
     optionalDependencies:
       markdown-it: 15.0.3
 
@@ -15169,11 +15169,11 @@ snapshots:
 
   '@polka/url@1.0.0-next.29': {}
 
-  '@portabletext/markdown@2.9.6':
+  '@portabletext/markdown@2.9.7':
     dependencies:
-      '@mdit/plugin-alert': 2.0.1(markdown-it@15.0.3)
+      '@mdit/plugin-alert': 2.2.0(markdown-it@15.0.3)
       '@portabletext/schema': link:packages/schema
-      '@portabletext/toolkit': 6.0.0
+      '@portabletext/toolkit': 6.1.1
       '@sanity/diff-match-patch': 3.2.1
       linkify-it: 6.1.0
       markdown-it: 15.0.3
