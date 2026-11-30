@@ -1,6 +1,6 @@
 import {defineSchema} from '@portabletext/schema'
 import {createTestKeyGenerator, toTextspec} from '@portabletext/test'
-import {describe, expect, test} from 'vitest'
+import {describe, expect, test, vi} from 'vitest'
 import {userEvent} from 'vitest/browser'
 import {IS_MAC} from '../src/internal-utils/is-hotkey'
 import {NodePlugin} from '../src/plugins/plugin.node'
@@ -1058,5 +1058,186 @@ describe('cross-container range delete: deep structures', () => {
       ),
     )
     expect(cellTexts).toEqual(['', '', '', '', '', ''])
+  })
+
+  test("Scenario: Delete over a range across three callouts in a panel clears the middle callout with a placeholder in the callout's own style", async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const panelKey = keyGenerator()
+    const c0 = keyGenerator()
+    const b0 = keyGenerator()
+    const s0 = keyGenerator()
+    const c1 = keyGenerator()
+    const b1 = keyGenerator()
+    const s1 = keyGenerator()
+    const c2 = keyGenerator()
+    const b2 = keyGenerator()
+    const s2 = keyGenerator()
+    const spanPath = (callout: string, block: string, span: string) => [
+      {_key: panelKey},
+      'callouts',
+      {_key: callout},
+      'content',
+      {_key: block},
+      'children',
+      {_key: span},
+    ]
+
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: defineSchema({
+        styles: [{name: 'normal'}],
+        blockObjects: [
+          {
+            name: 'panel',
+            fields: [
+              {
+                name: 'callouts',
+                type: 'array',
+                of: [
+                  {
+                    type: 'object',
+                    name: 'callout',
+                    fields: [
+                      {
+                        name: 'content',
+                        type: 'array',
+                        of: [{type: 'block', styles: [{name: 'monospace'}]}],
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+      initialValue: [
+        {
+          _type: 'panel',
+          _key: panelKey,
+          callouts: [
+            {
+              _type: 'callout',
+              _key: c0,
+              content: [
+                {
+                  _type: 'block',
+                  _key: b0,
+                  style: 'monospace',
+                  markDefs: [],
+                  children: [{_type: 'span', _key: s0, text: 'foo', marks: []}],
+                },
+              ],
+            },
+            {
+              _type: 'callout',
+              _key: c1,
+              content: [
+                {
+                  _type: 'block',
+                  _key: b1,
+                  style: 'monospace',
+                  markDefs: [],
+                  children: [{_type: 'span', _key: s1, text: 'bar', marks: []}],
+                },
+              ],
+            },
+            {
+              _type: 'callout',
+              _key: c2,
+              content: [
+                {
+                  _type: 'block',
+                  _key: b2,
+                  style: 'monospace',
+                  markDefs: [],
+                  children: [{_type: 'span', _key: s2, text: 'baz', marks: []}],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+      children: (
+        <NodePlugin
+          nodes={[
+            defineContainer({
+              type: 'panel',
+              arrayField: 'callouts',
+              render: ({attributes, children}) => (
+                <div {...attributes}>{children}</div>
+              ),
+            }),
+            defineContainer({
+              type: 'callout',
+              arrayField: 'content',
+              render: ({attributes, children}) => (
+                <div {...attributes}>{children}</div>
+              ),
+            }),
+          ]}
+        />
+      ),
+    })
+
+    editor.send({type: 'focus'})
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {path: spanPath(c0, b0, s0), offset: 1},
+        focus: {path: spanPath(c2, b2, s2), offset: 2},
+      },
+    })
+    await userEvent.keyboard('{Delete}')
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'panel',
+          _key: panelKey,
+          callouts: [
+            {
+              _type: 'callout',
+              _key: c0,
+              content: [
+                {
+                  _type: 'block',
+                  _key: b0,
+                  style: 'monospace',
+                  markDefs: [],
+                  children: [{_type: 'span', _key: s0, text: 'f', marks: []}],
+                },
+              ],
+            },
+            {
+              _type: 'callout',
+              _key: c1,
+              content: [
+                {
+                  _type: 'block',
+                  _key: 'k12',
+                  style: 'monospace',
+                  markDefs: [],
+                  children: [{_type: 'span', _key: 'k13', text: '', marks: []}],
+                },
+              ],
+            },
+            {
+              _type: 'callout',
+              _key: c2,
+              content: [
+                {
+                  _type: 'block',
+                  _key: b2,
+                  style: 'monospace',
+                  markDefs: [],
+                  children: [{_type: 'span', _key: s2, text: 'z', marks: []}],
+                },
+              ],
+            },
+          ],
+        },
+      ])
+    })
   })
 })

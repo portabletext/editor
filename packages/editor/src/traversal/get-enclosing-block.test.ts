@@ -1,3 +1,4 @@
+import {createTestKeyGenerator} from '@portabletext/test'
 import {describe, expect, test} from 'vitest'
 import {getEnclosingBlock} from './get-enclosing-block'
 import {createNodeTraversalTestbed} from './node-traversal-testbed'
@@ -47,6 +48,83 @@ describe(getEnclosingBlock.name, () => {
       'content',
       {_key: 'k14'},
     ])
+  })
+
+  test('a missing span returns undefined', () => {
+    const missingKey = createTestKeyGenerator('missing-')()
+
+    expect(
+      getEnclosingBlock(testbed.snapshot, [
+        {_key: testbed.textBlock1._key},
+        'children',
+        {_key: missingKey},
+      ]),
+    ).toEqual(undefined)
+  })
+
+  test("a missing span returns undefined with mode: 'highest'", () => {
+    const missingKey = createTestKeyGenerator('missing-')()
+
+    expect(
+      getEnclosingBlock(
+        testbed.snapshot,
+        [{_key: testbed.textBlock1._key}, 'children', {_key: missingKey}],
+        {mode: 'highest'},
+      ),
+    ).toEqual(undefined)
+  })
+
+  test('an annotation returns its text block', () => {
+    expect(
+      getEnclosingBlock(testbed.snapshot, [
+        {_key: testbed.textBlock1._key},
+        'markDefs',
+        {_key: testbed.link1._key},
+      ]),
+    ).toEqual({
+      node: testbed.textBlock1,
+      path: [{_key: testbed.textBlock1._key}],
+    })
+  })
+
+  test('data below an annotation returns its text block', () => {
+    const keyGenerator = createTestKeyGenerator('data-')
+
+    expect(
+      getEnclosingBlock(testbed.snapshot, [
+        {_key: testbed.textBlock1._key},
+        'markDefs',
+        {_key: testbed.link1._key},
+        'details',
+        {_key: keyGenerator()},
+        'items',
+        {_key: keyGenerator()},
+      ]),
+    ).toEqual({
+      node: testbed.textBlock1,
+      path: [{_key: testbed.textBlock1._key}],
+    })
+  })
+
+  test('an annotation on a text block in a cell returns that text block', () => {
+    const missingKey = createTestKeyGenerator('missing-')()
+    const cellBlockPath = [
+      {_key: testbed.table._key},
+      'rows',
+      {_key: testbed.row1._key},
+      'cells',
+      {_key: testbed.cell1._key},
+      'content',
+      {_key: testbed.cellBlock1._key},
+    ]
+
+    expect(
+      getEnclosingBlock(testbed.snapshot, [
+        ...cellBlockPath,
+        'markDefs',
+        {_key: missingKey},
+      ]),
+    ).toEqual({node: testbed.cellBlock1, path: cellBlockPath})
   })
 
   describe('with match', () => {

@@ -1,4 +1,5 @@
 import {compileSchema} from '@portabletext/schema'
+import {createTestKeyGenerator} from '@portabletext/test'
 import {describe, expect, test} from 'vitest'
 import {createTestSnapshot} from '../../test-utils/create-test-snapshot'
 import {
@@ -183,6 +184,62 @@ describe(getAncestors.name, () => {
       [{_key: 'k26'}, 'rows', {_key: 'k21'}, 'cells', {_key: 'k17'}],
       [{_key: 'k26'}, 'rows', {_key: 'k21'}],
       [{_key: 'k26'}],
+    ])
+  })
+
+  test('a missing span has no ancestors', () => {
+    const missingKey = createTestKeyGenerator('missing-')()
+
+    expect(
+      getAncestors(testbed.snapshot, [
+        {_key: testbed.textBlock1._key},
+        'children',
+        {_key: missingKey},
+      ]),
+    ).toEqual([])
+  })
+
+  test('an annotation on a top-level text block has no ancestors', () => {
+    expect(
+      getAncestors(testbed.snapshot, [
+        {_key: testbed.textBlock1._key},
+        'markDefs',
+        {_key: testbed.link1._key},
+      ]),
+    ).toEqual([])
+  })
+
+  test('an annotation on a text block in a cell has the ancestors of the text block', () => {
+    const missingKey = createTestKeyGenerator('missing-')()
+
+    expect(
+      getAncestors(testbed.snapshot, [
+        {_key: testbed.table._key},
+        'rows',
+        {_key: testbed.row1._key},
+        'cells',
+        {_key: testbed.cell1._key},
+        'content',
+        {_key: testbed.cellBlock1._key},
+        'markDefs',
+        {_key: missingKey},
+      ]),
+    ).toEqual([
+      {
+        node: testbed.cell1,
+        path: [
+          {_key: testbed.table._key},
+          'rows',
+          {_key: testbed.row1._key},
+          'cells',
+          {_key: testbed.cell1._key},
+        ],
+      },
+      {
+        node: testbed.row1,
+        path: [{_key: testbed.table._key}, 'rows', {_key: testbed.row1._key}],
+      },
+      {node: testbed.table, path: [{_key: testbed.table._key}]},
     ])
   })
 })

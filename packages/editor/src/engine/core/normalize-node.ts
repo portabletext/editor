@@ -146,7 +146,7 @@ export const normalizeNode: WithEditorFirstArg<Editor['normalizeNode']> = (
         return {
           field,
           placeholderStyle: () =>
-            resolvePlaceholderStyle(editor.snapshot, [...path, field.name, 0]),
+            resolvePlaceholderStyle(editor.snapshot, field),
         }
       },
     }) ??

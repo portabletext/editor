@@ -1,13 +1,17 @@
 import type {PortableTextBlock} from '@portabletext/schema'
 import type {Path} from '../engine/interfaces/path'
 import type {TraversalSnapshot} from './traversal-snapshot'
-import {walkParent} from './walk-path'
+import {ancestorNodes, walkPath} from './walk-path'
 
 /**
  * Get the parent of a node at a given path.
  *
  * A parent has children, so it is always a `PortableTextBlock` (text block
  * or object node).
+ *
+ * Returns `undefined` when the path names no node. A path that ends in
+ * data, such as an annotation in a text block's `markDefs`, means the node
+ * that owns the data.
  *
  * When `match` is provided and the parent does not satisfy it, returns
  * `undefined`.
@@ -38,7 +42,7 @@ export function getParent(
     match?: (node: PortableTextBlock, path: Path) => boolean
   },
 ): {node: PortableTextBlock; path: Path} | undefined {
-  const entry = walkParent(snapshot, path)
+  const entry = ancestorNodes(walkPath(snapshot, path))?.at(-1)
 
   if (!entry) {
     return undefined

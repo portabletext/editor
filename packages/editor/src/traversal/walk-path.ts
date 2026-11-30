@@ -400,30 +400,20 @@ export function hasNodeSegmentFrom(path: Path, index: number): boolean {
 
 /**
  * The walked nodes above the node `path` addresses, root first, or
- * `undefined` when the walk never reached the array that node would sit in.
+ * `undefined` when `path` names no node.
  *
- * The node itself is the last node when the path ends at it. A node inside
- * a data path (an annotation in `markDefs`) sits below the last node. A
- * missing node sits below the nodes walked before it.
+ * A path that ends in data (a field name, an annotation in `markDefs`)
+ * addresses the node that owns the data.
  */
 export function ancestorNodes<TParent>(
   walk: PathWalk<TParent>,
-  path: Path,
 ): Array<WalkedNode<TParent>> | undefined {
   switch (walk.status) {
     case 'invalid':
-      return undefined
     case 'missing':
-      return hasNodeSegmentFrom(path, walk.segmentIndex + 1)
-        ? undefined
-        : walk.nodes
-    case 'found': {
-      const restNodeSegments = walk.rest.filter(isNodeSegment).length
-      if (restNodeSegments === 0) {
-        return walk.nodes.slice(0, -1)
-      }
-      return restNodeSegments === 1 ? walk.nodes : undefined
-    }
+      return undefined
+    case 'found':
+      return walk.nodes.slice(0, -1)
   }
 }
 

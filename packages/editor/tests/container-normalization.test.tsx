@@ -1354,6 +1354,50 @@ describe('container normalization', () => {
     })
   })
 
+  test("Scenario: An empty container field normalizes to a placeholder block in the field's own style", async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: defineSchema({
+        styles: [{name: 'normal'}, {name: 'h1'}],
+        blockObjects: [
+          {
+            name: 'callout',
+            fields: [
+              {
+                name: 'content',
+                type: 'array',
+                of: [{type: 'block', styles: [{name: 'monospace'}]}],
+              },
+            ],
+          },
+        ],
+      }),
+      initialValue: [{_type: 'callout', _key: calloutKey, content: []}],
+      children: <NodePlugin nodes={calloutContainers} />,
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: calloutKey,
+          content: [
+            {
+              _type: 'block',
+              _key: 'k3',
+              children: [{_type: 'span', _key: 'k4', text: '', marks: []}],
+              markDefs: [],
+              style: 'monospace',
+            },
+          ],
+        },
+      ])
+    })
+  })
+
   test('Scenario: A recursive type declared inline with an empty child array two levels deep normalizes to a placeholder block', async () => {
     const keyGenerator = createTestKeyGenerator()
     const sectionKey = keyGenerator()
