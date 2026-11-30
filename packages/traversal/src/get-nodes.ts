@@ -21,6 +21,8 @@ import {walkPath} from './walk-path'
  *
  * When `at` is provided, traverses descendants of the node at that path
  * instead of the root.
+ *
+ * @public
  */
 export function* getNodes(
   snapshot: TraversalSnapshot,

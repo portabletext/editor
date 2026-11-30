@@ -7,6 +7,8 @@ import type {Node} from './node'
  *
  * Mirrors the shape of `EditorSnapshot`: ambient state lives under
  * `context`, the optional `indexMap` perf cache sits as a sibling.
+ *
+ * @public
  */
 export type TraversalSnapshot = {
   context: {
