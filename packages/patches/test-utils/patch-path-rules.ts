@@ -7,6 +7,9 @@ import type {Patch} from '../src/types'
  * and either the array Sanity produced or the message it rejected the
  * mutation with. Sanity's outcome is the same with the array at the root, in
  * a container, in a container in a container and in a block object's field.
+ * The `missing-intermediates`, `missing-intermediate-key` and
+ * `missing-intermediate-nested-index` rows were measured on 2026-11-30 with
+ * the same API version.
  */
 export const patchPathRules: Array<PatchPathRule> = [
   {
@@ -1496,6 +1499,96 @@ export const patchPathRules: Array<PatchPathRule> = [
     sanity: {
       rejected:
         'Mutation failed: Cannot increment "body[0].analysis.status" because it is not present',
+    },
+  },
+  {
+    id: 'missing-intermediates-set',
+    rule: 'missing-intermediate',
+    start: [block('block-a'), block('block-b', 'bar'), block('block-c', 'baz')],
+    patch: {type: 'set', path: [0, 'first', 'second', 'status'], value: 'baz'},
+    sanity: {
+      result: [
+        block('block-a', 'foo', {first: {second: {status: 'baz'}}}),
+        block('block-b', 'bar'),
+        block('block-c', 'baz'),
+      ],
+    },
+  },
+  {
+    id: 'missing-intermediate-key-set',
+    rule: 'missing-intermediate',
+    start: [block('block-a'), block('block-b', 'bar'), block('block-c', 'baz')],
+    patch: {type: 'set', path: [0, 'analysis', {_key: 'foo'}], value: 'baz'},
+    sanity: {
+      result: [
+        block('block-a'),
+        block('block-b', 'bar'),
+        block('block-c', 'baz'),
+      ],
+    },
+  },
+  {
+    id: 'missing-intermediate-nested-index-set',
+    rule: 'missing-intermediate',
+    start: [block('block-a'), block('block-b', 'bar'), block('block-c', 'baz')],
+    patch: {type: 'set', path: [0, 'analysis', 'status', 0], value: 'baz'},
+    sanity: {
+      result: [
+        block('block-a'),
+        block('block-b', 'bar'),
+        block('block-c', 'baz'),
+      ],
+    },
+  },
+  {
+    id: 'missing-intermediates-setIfMissing',
+    rule: 'missing-intermediate',
+    start: [block('block-a'), block('block-b', 'bar'), block('block-c', 'baz')],
+    patch: {
+      type: 'setIfMissing',
+      path: [0, 'first', 'second', 'status'],
+      value: 'baz',
+    },
+    sanity: {
+      result: [
+        block('block-a', 'foo', {first: {second: {status: 'baz'}}}),
+        block('block-b', 'bar'),
+        block('block-c', 'baz'),
+      ],
+    },
+  },
+  {
+    id: 'missing-intermediate-key-setIfMissing',
+    rule: 'missing-intermediate',
+    start: [block('block-a'), block('block-b', 'bar'), block('block-c', 'baz')],
+    patch: {
+      type: 'setIfMissing',
+      path: [0, 'analysis', {_key: 'foo'}],
+      value: 'baz',
+    },
+    sanity: {
+      result: [
+        block('block-a'),
+        block('block-b', 'bar'),
+        block('block-c', 'baz'),
+      ],
+    },
+  },
+  {
+    id: 'missing-intermediate-nested-index-setIfMissing',
+    rule: 'missing-intermediate',
+    start: [block('block-a'), block('block-b', 'bar'), block('block-c', 'baz')],
+    patch: {
+      type: 'setIfMissing',
+      path: [0, 'analysis', 'status', 0],
+      value: 'baz',
+    },
+    sanity: {
+      result: [
+        block('block-a'),
+        block('block-b', 'bar'),
+        block('block-c', 'baz'),
+      ],
     },
   },
   {

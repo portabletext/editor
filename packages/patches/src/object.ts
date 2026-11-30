@@ -55,8 +55,17 @@ export function applyPatchToObject(
   }
 
   if (!(head in nextValue) && tail.length > 0) {
-    // The field does not exist on the object so we can just return the object
-    // as is
+    // Sanity creates the missing field as an object when `set` or
+    // `setIfMissing` goes through it and the rest of the path is field names.
+    // A path that goes on into an array, or any other patch, leaves the object
+    // unchanged.
+    if (
+      (patch.type === 'set' || patch.type === 'setIfMissing') &&
+      tail.every((segment) => typeof segment === 'string')
+    ) {
+      nextValue[head] = applyPatch({}, {...patch, path: tail}) as JSONValue
+    }
+
     return nextValue
   }
 
