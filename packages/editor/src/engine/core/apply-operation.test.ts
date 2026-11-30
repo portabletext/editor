@@ -253,7 +253,7 @@ describe(applyOperation.name, () => {
       ])
     })
 
-    test('a path through a missing field on the root block changes nothing instead of creating the field', () => {
+    test('a path through a missing field on the root block creates the field', () => {
       const keyGenerator = createTestKeyGenerator()
       const blockKey = keyGenerator()
       const spanKey = keyGenerator()
@@ -276,8 +276,20 @@ describe(applyOperation.name, () => {
         }),
       )
 
+      const block = textBlock({blockKey, spanKey, markDefKey, href: 'foo'})
+
       expect(editor.snapshot.context.value).toEqual([
-        textBlock({blockKey, spanKey, markDefKey, href: 'foo'}),
+        {
+          ...block,
+          markDefs: [
+            {
+              _key: markDefKey,
+              _type: 'link',
+              href: 'foo',
+              meta: {title: 'bar'},
+            },
+          ],
+        },
       ])
     })
 

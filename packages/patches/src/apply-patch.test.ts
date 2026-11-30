@@ -321,7 +321,7 @@ describe(applyPatch.name, () => {
         ])
       })
 
-      test('string at unknown nested path', () => {
+      test('string at unknown nested path creates the missing object', () => {
         const object = {
           asset: {
             _type: 'reference',
@@ -339,7 +339,7 @@ describe(applyPatch.name, () => {
             path: ['_analysis', 'status'],
             value: 'completed',
           }),
-        ).toEqual(object)
+        ).toEqual({...object, _analysis: {status: 'completed'}})
       })
 
       test('object at unknown object path', () => {

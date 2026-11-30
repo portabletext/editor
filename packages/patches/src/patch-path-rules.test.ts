@@ -23,8 +23,6 @@ const knownDifferences = new Set<PatchPathRule['id']>([
   'duplicate-inc',
   'duplicate-dec',
   'duplicate-dmp',
-  'missing-intermediate-set',
-  'missing-intermediate-setIfMissing',
   'missing-intermediate-inc',
   'missing-intermediate-dec',
   'present-null-setIfMissing',
