@@ -542,11 +542,10 @@ function clearContainerContents(
       removeNodeAt(editor, firstChild.path)
       firstChild = getFirstChild(editor.snapshot, containerPath)
     }
-    const placeholderPath: Path = [...containerPath, fieldName, 0]
     editor.apply({
       type: 'insert',
-      path: placeholderPath,
-      node: createPlaceholderBlock(editor.snapshot, placeholderPath),
+      path: [...containerPath, fieldName, 0],
+      node: createPlaceholderBlock(editor.snapshot, container.field),
       position: 'before',
     })
     return

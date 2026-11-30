@@ -1,7 +1,7 @@
 import type {PortableTextBlock} from '@portabletext/schema'
 import type {Path} from '../engine/interfaces/path'
 import type {TraversalSnapshot} from './traversal-snapshot'
-import {ancestorNodes, walkPath} from './walk-path'
+import {ancestorNodes, walkPath, type PathWalk} from './walk-path'
 
 /**
  * Get all ancestors of the node at a given path, from nearest to furthest.
@@ -14,7 +14,9 @@ import {ancestorNodes, walkPath} from './walk-path'
  * [{_key:'t1'}]
  * ```
  *
- * The ancestors of a missing target are the nodes walked before it.
+ * A path that names no node has no ancestors. A path that ends in data,
+ * such as an annotation in a text block's `markDefs`, means the node that
+ * owns the data.
  *
  * Every ancestor is a `PortableTextBlock`: only text blocks and object
  * nodes can contain children.
@@ -25,7 +27,17 @@ export function getAncestors(
   snapshot: TraversalSnapshot,
   path: Path,
 ): Array<{node: PortableTextBlock; path: Path}> {
-  const ancestors = ancestorNodes(walkPath(snapshot, path), path)
+  return ancestorEntries(walkPath(snapshot, path))
+}
+
+/**
+ * The ancestors of a walk's target, nearest first, as `getAncestors`
+ * returns them.
+ */
+export function ancestorEntries(
+  walk: PathWalk,
+): Array<{node: PortableTextBlock; path: Path}> {
+  const ancestors = ancestorNodes(walk)
 
   if (!ancestors || ancestors.some((node) => node.children === undefined)) {
     return []

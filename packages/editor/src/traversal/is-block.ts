@@ -18,7 +18,7 @@ export function isBlock(snapshot: TraversalSnapshot, path: Path): boolean {
     return false
   }
 
-  const parent = ancestorNodes(walk, path)?.at(-1)
+  const parent = ancestorNodes(walk)?.at(-1)
 
   if (!parent) {
     return true

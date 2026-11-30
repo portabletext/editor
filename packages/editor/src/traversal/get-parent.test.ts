@@ -1,4 +1,5 @@
 import {compileSchema} from '@portabletext/schema'
+import {createTestKeyGenerator} from '@portabletext/test'
 import {describe, expect, test} from 'vitest'
 import {createTestSnapshot} from '../../test-utils/create-test-snapshot'
 import {
@@ -104,6 +105,63 @@ describe(getParent.name, () => {
 
   test('empty path returns undefined', () => {
     expect(getParent(testbed.snapshot, [])).toBeUndefined()
+  })
+
+  test('a missing span returns undefined', () => {
+    const missingKey = createTestKeyGenerator('missing-')()
+
+    expect(
+      getParent(testbed.snapshot, [
+        {_key: testbed.textBlock1._key},
+        'children',
+        {_key: missingKey},
+      ]),
+    ).toEqual(undefined)
+  })
+
+  test('an index past the end returns undefined', () => {
+    expect(getParent(testbed.snapshot, [0, 'children', 99])).toEqual(undefined)
+  })
+
+  test('a negative index past the start returns undefined', () => {
+    expect(getParent(testbed.snapshot, [0, 'children', -4])).toEqual(undefined)
+  })
+
+  test('an annotation on a top-level text block returns undefined', () => {
+    expect(
+      getParent(testbed.snapshot, [
+        {_key: testbed.textBlock1._key},
+        'markDefs',
+        {_key: testbed.link1._key},
+      ]),
+    ).toEqual(undefined)
+  })
+
+  test('an annotation on a text block in a cell returns the cell', () => {
+    const missingKey = createTestKeyGenerator('missing-')()
+
+    expect(
+      getParent(testbed.snapshot, [
+        {_key: testbed.table._key},
+        'rows',
+        {_key: testbed.row1._key},
+        'cells',
+        {_key: testbed.cell1._key},
+        'content',
+        {_key: testbed.cellBlock1._key},
+        'markDefs',
+        {_key: missingKey},
+      ]),
+    ).toEqual({
+      node: testbed.cell1,
+      path: [
+        {_key: testbed.table._key},
+        'rows',
+        {_key: testbed.row1._key},
+        'cells',
+        {_key: testbed.cell1._key},
+      ],
+    })
   })
 })
 
