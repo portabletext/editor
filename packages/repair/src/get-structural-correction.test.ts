@@ -89,6 +89,36 @@ describe(getStructuralCorrection.name, () => {
     })
   })
 
+  test('adds the span type to a child of a text block', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const childKey = keyGenerator()
+    const node = {_key: childKey, text: 'foo'}
+    expect(
+      getStructuralCorrection(
+        {schema, keyGenerator},
+        {
+          node,
+          path: [{_key: blockKey}, 'children', {_key: childKey}],
+          parent: {
+            node: {_type: schema.block.name, _key: blockKey, children: [node]},
+            path: [{_key: blockKey}],
+          },
+          siblings: () => [node],
+        },
+      ),
+    ).toEqual({
+      type: 'missing-type',
+      patches: [
+        {
+          type: 'set',
+          path: [{_key: blockKey}, 'children', {_key: childKey}, '_type'],
+          value: schema.span.name,
+        },
+      ],
+    })
+  })
+
   test.each([undefined, ''])('replaces an unusable key %s', (key) => {
     expect(
       getStructuralCorrection(
