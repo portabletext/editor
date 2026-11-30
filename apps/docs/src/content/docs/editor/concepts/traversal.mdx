@@ -72,7 +72,7 @@ Reach for a typed lookup like `getSpan` or `getTextBlock` when the node also has
 
 ## Points and ranges
 
-`comparePoints` orders two `EditorSelectionPoint`s by document position, returning `-1`, `0`, or `1`. `pathContains` asks whether one path's subtree contains another, comparing path shape alone with no snapshot and no notion of selection. `rangeIntersects` asks whether an `EditorSelection` overlaps a path, a point, or another selection.
+`comparePoints` orders two `EditorSelectionPoint`s by document position, returning `-1`, `0`, or `1`, or `undefined` when either point names no node. A key and an index that name the same node are the same position, and a path that ends in data (such as an annotation in `markDefs`) means the node that owns it. `pathContains` asks whether one path's subtree contains another, comparing path shape alone with no snapshot and no notion of selection. `rangeIntersects` asks whether an `EditorSelection` overlaps a path, a point, or another selection.
 
 A behavior guard that only wants to run when the selection sits inside a specific subtree reaches for `rangeIntersects` with the selection on the snapshot:
 
