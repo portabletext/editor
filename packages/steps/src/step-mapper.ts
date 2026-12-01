@@ -9,7 +9,8 @@ export type StepPath = Array<string | number | KeyedSegment>
 
 /**
  * A position in a Portable Text document: a path plus a UTF-16 offset.
- * `path` may use keys, indices or field names.
+ * `path` addresses nodes the way steps do: a unique non-empty `_key` when
+ * the node has one, otherwise its index. Field names address object fields.
  * @public
  */
 export type Point = {path: Path; offset: number}
