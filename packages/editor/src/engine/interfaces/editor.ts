@@ -57,7 +57,7 @@ export interface BaseEditor {
     operation,
   }: {
     iteration: number
-    initialDirtyPathsLength: number
+    maxDirtyPathsLength: number
     dirtyPaths: Path[]
     operation?: EngineOperation
   }) => boolean

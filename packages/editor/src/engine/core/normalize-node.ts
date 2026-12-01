@@ -18,7 +18,7 @@ import {
   resolvePlaceholderStyle,
 } from '../../internal-utils/create-placeholder-block'
 import {debug} from '../../internal-utils/debug'
-import {nodeSegment} from '../../paths/node-segment'
+import {hasUsableKey, nodeSegment} from '../../paths/node-segment'
 import {serializePath} from '../../paths/serialize-path'
 import {resolveContainerAt} from '../../schema/resolve-container-at'
 import {resolveContainerByPath} from '../../schema/resolve-container-by-path'
@@ -54,8 +54,12 @@ export const normalizeNode: WithEditorFirstArg<Editor['normalizeNode']> = (
   // Only non-object entries are corrected here. This pass gives repair no
   // siblings, so a correction for an object entry could use the wrong
   // generated keys. Objects are corrected on their own visit instead.
+  const keyless: Array<StructuralEntry> = []
   for (const child of getStructuralEntries(editor, node, path, kind)) {
     if (isNonArrayObject(child.node)) {
+      if (child.keysChildren && !hasUsableKey(child.node['_key'])) {
+        keyless.push(child)
+      }
       continue
     }
     const correction = getStructuralCorrection(structuralContext, {
@@ -68,6 +72,24 @@ export const normalizeNode: WithEditorFirstArg<Editor['normalizeNode']> = (
     }
   }
   if (corrected) {
+    return
+  }
+  if (keyless.length > 0) {
+    // Inserted keyless children are dirtied through this parent only, since
+    // they have no stable name. Keys are drawn from the first sibling to the
+    // last, before any of their descendants are normalized, so sibling keys
+    // follow the siblings' order rather than the order they were inserted
+    // in. The sets are applied last child first (the order `keyless` is
+    // collected in): dirty paths are visited last in, first out, so the first
+    // child's subtree is then keyed before the next child's.
+    const keys = keyless.map(() => structuralContext.keyGenerator()).reverse()
+    for (const [index, child] of keyless.entries()) {
+      const key = keys[index]!
+      applyStructuralCorrection(editor, {
+        type: 'missing-key',
+        patches: [{type: 'set', path: [...child.path, '_key'], value: key}],
+      })
+    }
     return
   }
 
@@ -191,29 +213,47 @@ export const normalizeNode: WithEditorFirstArg<Editor['normalizeNode']> = (
   }
 }
 
+type StructuralEntry = {
+  node: unknown
+  path: Path
+  parent: {node: unknown; path: Path}
+  keysChildren: boolean
+}
+
 function* getStructuralEntries(
   editor: Editor,
   node: unknown,
   path: Path,
   kind: NodeKind | undefined,
-) {
+): Generator<StructuralEntry> {
   const arrays: Array<{
     value: unknown[]
     path: Path
+    keysChildren: boolean
   }> = []
   if (isEditor(node)) {
-    arrays.push({value: node.snapshot.context.value, path: []})
+    arrays.push({
+      value: node.snapshot.context.value,
+      path: [],
+      keysChildren: true,
+    })
   } else if (
     kind === 'text block' &&
     isTextBlock(editor.snapshot.context, node)
   ) {
     if (Array.isArray(node.children)) {
-      arrays.push({value: node.children, path: [...path, 'children']})
+      arrays.push({
+        value: node.children,
+        path: [...path, 'children'],
+        keysChildren: true,
+      })
     }
     if (Array.isArray(node.markDefs)) {
+      // Annotations are never keyed by the normalizer.
       arrays.push({
         value: node.markDefs,
         path: [...path, 'markDefs'],
+        keysChildren: false,
       })
     }
   } else if (isObject(editor.snapshot, node)) {
@@ -225,15 +265,25 @@ function* getStructuralEntries(
     if (container && 'field' in container) {
       const value = node[container.field.name]
       if (Array.isArray(value)) {
-        arrays.push({value, path: [...path, container.field.name]})
+        arrays.push({
+          value,
+          path: [...path, container.field.name],
+          keysChildren: true,
+        })
       }
     }
   }
   for (const array of arrays) {
-    if (array.value.every(isNonArrayObject)) {
-      // An array of only objects has nothing to remove. Each object is
-      // normalized on its own visit, and annotations only ever get a
-      // `non-object` correction.
+    if (
+      array.value.every(
+        (child) =>
+          isNonArrayObject(child) &&
+          (!array.keysChildren || hasUsableKey(child['_key'])),
+      )
+    ) {
+      // An array of only keyed objects has nothing to remove or key. Each
+      // object is normalized on its own visit, and annotations only ever
+      // get a `non-object` correction.
       continue
     }
     for (let index = array.value.length - 1; index >= 0; index--) {
@@ -242,6 +292,7 @@ function* getStructuralEntries(
         node: child,
         path: [...array.path, nodeSegment(child, index)],
         parent: {node, path},
+        keysChildren: array.keysChildren,
       }
     }
   }

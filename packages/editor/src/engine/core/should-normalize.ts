@@ -3,9 +3,9 @@ import type {WithEditorFirstArg} from '../utils/types'
 
 export const shouldNormalize: WithEditorFirstArg<Editor['shouldNormalize']> = (
   _editor,
-  {iteration, initialDirtyPathsLength},
+  {iteration, maxDirtyPathsLength},
 ) => {
-  const maxIterations = initialDirtyPathsLength * 42 // HACK: better way?
+  const maxIterations = maxDirtyPathsLength * 42 // HACK: better way?
 
   if (iteration > maxIterations) {
     throw new Error(

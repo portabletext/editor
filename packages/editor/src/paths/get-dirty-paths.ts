@@ -172,11 +172,41 @@ export function getDirtyPaths(
       let dirtyPath = nodePath
 
       // When _key changes, use the new key in the dirty path
-      if (propertyName === '_key' && typeof op.value === 'string') {
+      let keyedNode: Node | undefined
+      if (propertyName === '_key' && hasUsableKey(op.value)) {
         const lastSegment = dirtyPath[dirtyPath.length - 1]
         if (isKeyedSegment(lastSegment)) {
           dirtyPath = [...dirtyPath.slice(0, -1), {_key: op.value}]
+        } else if (typeof lastSegment === 'number') {
+          // A keyless node gets its first key. It was never dirtied by
+          // name, so dirty it and its subtree now.
+          keyedNode = walkedNode(
+            walkPath({context, blockIndexMap: new Map()}, nodePath),
+          )?.node
+          dirtyPath = [...dirtyPath.slice(0, -1), {_key: op.value}]
         }
+      }
+
+      if (keyedNode) {
+        // The node's own path goes last so it is visited before its
+        // subtree, and keys its keyless children in document order.
+        const levels = pathLevels(parentPath(dirtyPath))
+        const parentRegistration = resolveContainerAt(
+          context.containers,
+          context.value,
+          parentPath(dirtyPath),
+        )
+        collectDescendantPaths(
+          context,
+          keyedNode,
+          dirtyPath,
+          levels,
+          parentRegistration && 'field' in parentRegistration
+            ? parentRegistration
+            : undefined,
+        )
+        levels.push(dirtyPath)
+        return levels
       }
 
       const levels = pathLevels(dirtyPath)
@@ -301,6 +331,14 @@ export function getDirtyPaths(
       const levels = pathLevels(path)
       if (!isNonArrayObject(node)) {
         return levels
+      }
+
+      if (!hasUsableKey(node._key)) {
+        // A keyless node has no stable name until it is keyed, and a later
+        // operation in the same batch can shift its index. A numeric
+        // reference path can already name the inserted node, so only the
+        // parent is dirtied, and normalizing the parent keys it.
+        return pathLevels(parentPath(path))
       }
 
       const nodePath = [...path]

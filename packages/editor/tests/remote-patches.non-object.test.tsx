@@ -917,6 +917,211 @@ test('Scenario: a shifted keyless block gets the same key with and without a non
   ])
 })
 
+test('Scenario: a remote batch of keyless blocks keys every block and span', async () => {
+  const keyGenerator = createTestKeyGenerator()
+  const blockKey = keyGenerator()
+  const spanKey = keyGenerator()
+  const changes: ChangeEvent[] = []
+  let replica = [block(blockKey, spanKey, 'foo')]
+  const {editor} = await createTestEditor({
+    keyGenerator,
+    initialValue: replica,
+    children: (
+      <EventListenerPlugin
+        on={(event) => {
+          if (event.type === 'change') {
+            changes.push(event)
+            if ('patches' in event) {
+              replica = applyAll(replica, event.patches)
+            }
+          }
+        }}
+      />
+    ),
+  })
+  const patches = [
+    {
+      type: 'insert',
+      path: [{_key: blockKey}],
+      position: 'after',
+      items: [
+        {
+          _type: 'block',
+          style: 'normal',
+          markDefs: [],
+          children: [{_type: 'span', text: 'bar', marks: []}],
+        },
+        {
+          _type: 'block',
+          style: 'normal',
+          markDefs: [],
+          children: [{_type: 'span', text: 'baz', marks: []}],
+        },
+        {
+          _type: 'block',
+          style: 'normal',
+          markDefs: [],
+          children: [{_type: 'span', text: 'foo', marks: []}],
+        },
+      ],
+    },
+  ] satisfies Patch[]
+  replica = applyAll(replica, patches)
+  editor.send({type: 'apply', patches})
+  expect(editor.getSnapshot().context.value).toEqual([
+    block('k0', 'k1', 'foo'),
+    block('k4', 'k7', 'bar'),
+    block('k5', 'k8', 'baz'),
+    block('k6', 'k9', 'foo'),
+  ])
+  await vi.waitFor(() =>
+    expect(replica).toEqual([
+      block('k0', 'k1', 'foo'),
+      block('k4', 'k7', 'bar'),
+      block('k5', 'k8', 'baz'),
+      block('k6', 'k9', 'foo'),
+    ]),
+  )
+  expect(changes).toEqual([
+    {
+      type: 'change',
+      origin: 'remote',
+      operations: [
+        {
+          type: 'insert',
+          path: [{_key: 'k0'}],
+          node: {
+            _type: 'block',
+            style: 'normal',
+            markDefs: [],
+            children: [{_type: 'span', text: 'bar', marks: []}],
+          },
+          position: 'after',
+        },
+        {
+          type: 'insert',
+          path: [2],
+          node: {
+            _type: 'block',
+            style: 'normal',
+            markDefs: [],
+            children: [{_type: 'span', text: 'baz', marks: []}],
+          },
+          position: 'before',
+        },
+        {
+          type: 'insert',
+          path: [3],
+          node: {
+            _type: 'block',
+            style: 'normal',
+            markDefs: [],
+            children: [{_type: 'span', text: 'foo', marks: []}],
+          },
+          position: 'before',
+        },
+      ],
+    },
+    {
+      type: 'change',
+      origin: 'local',
+      operations: [
+        {
+          type: 'set',
+          path: [3, '_key'],
+          value: 'k6',
+          inverse: {type: 'unset', path: [3, '_key']},
+        },
+        {
+          type: 'set',
+          path: [2, '_key'],
+          value: 'k5',
+          inverse: {type: 'unset', path: [2, '_key']},
+        },
+        {
+          type: 'set',
+          path: [1, '_key'],
+          value: 'k4',
+          inverse: {type: 'unset', path: [1, '_key']},
+        },
+        {
+          type: 'set',
+          path: [{_key: 'k4'}, 'children', 0, '_key'],
+          value: 'k7',
+          inverse: {type: 'unset', path: [{_key: 'k4'}, 'children', 0, '_key']},
+        },
+        {
+          type: 'set',
+          path: [{_key: 'k5'}, 'children', 0, '_key'],
+          value: 'k8',
+          inverse: {type: 'unset', path: [{_key: 'k5'}, 'children', 0, '_key']},
+        },
+        {
+          type: 'set',
+          path: [{_key: 'k6'}, 'children', 0, '_key'],
+          value: 'k9',
+          inverse: {type: 'unset', path: [{_key: 'k6'}, 'children', 0, '_key']},
+        },
+      ],
+      patches: [
+        {type: 'set', path: [3, '_key'], value: 'k6', origin: 'local'},
+        {type: 'set', path: [2, '_key'], value: 'k5', origin: 'local'},
+        {type: 'set', path: [1, '_key'], value: 'k4', origin: 'local'},
+        {
+          type: 'set',
+          path: [{_key: 'k4'}, 'children', 0, '_key'],
+          value: 'k7',
+          origin: 'local',
+        },
+        {
+          type: 'set',
+          path: [{_key: 'k5'}, 'children', 0, '_key'],
+          value: 'k8',
+          origin: 'local',
+        },
+        {
+          type: 'set',
+          path: [{_key: 'k6'}, 'children', 0, '_key'],
+          value: 'k9',
+          origin: 'local',
+        },
+      ],
+    },
+  ])
+})
+
+test('Scenario: a remote batch of 100 keyless blocks keys every block', async () => {
+  const keyGenerator = createTestKeyGenerator()
+  const blockKey = keyGenerator()
+  const spanKey = keyGenerator()
+  const {editor} = await createTestEditor({
+    keyGenerator,
+    initialValue: [block(blockKey, spanKey, 'foo')],
+  })
+  editor.send({
+    type: 'apply',
+    patches: [
+      {
+        type: 'insert',
+        path: [{_key: blockKey}],
+        position: 'after',
+        items: Array.from({length: 100}, () => ({
+          _type: 'block',
+          style: 'normal',
+          markDefs: [],
+          children: [{_type: 'span', text: 'bar', marks: []}],
+        })),
+      },
+    ],
+  })
+  expect(editor.getSnapshot().context.value).toEqual([
+    block('k0', 'k1', 'foo'),
+    ...Array.from({length: 100}, (_, index) =>
+      block(`k${index + 4}`, `k${index + 104}`, 'bar'),
+    ),
+  ])
+})
+
 test('Scenario: removing the caret block matches a remote unset', async () => {
   const keyGenerator = createTestKeyGenerator()
   const blockKey = keyGenerator()

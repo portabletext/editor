@@ -1831,7 +1831,7 @@ describe('remote patches inside a callout at a negative index address the item c
             },
             {
               _type: 'block',
-              _key: 'k4',
+              _key: 'k3',
               style: 'normal',
               markDefs: [],
               children: [
@@ -1840,7 +1840,7 @@ describe('remote patches inside a callout at a negative index address the item c
             },
             {
               _type: 'block',
-              _key: 'k3',
+              _key: 'k4',
               style: 'normal',
               markDefs: [],
               children: [{_type: 'span', _key: 'quux-s', text: 'X', marks: []}],
