@@ -210,11 +210,7 @@ function deleteSameBlockRange(
     )
   }
 
-  const startEntry = getNode(editor.snapshot, start.path)
-  if (
-    startEntry &&
-    isLeafObject(editor.snapshot, startEntry.node, start.path)
-  ) {
+  if (isLeafObject(editor.snapshot, start.path)) {
     editor.apply({type: 'unset', path: start.path})
     return null
   }
@@ -235,7 +231,7 @@ function deleteSameBlockRange(
     return removed
   }
 
-  if (isLeafObject(editor.snapshot, adjustedEnd.node, adjustedEnd.path)) {
+  if (isLeafObject(editor.snapshot, adjustedEnd.path)) {
     editor.apply({type: 'unset', path: adjustedEnd.path})
     return removed
   }
@@ -258,14 +254,8 @@ function deleteSameParentCrossBlockRange(
   end: Point,
   removeEmptyStartBlock: boolean,
 ): void {
-  const startBlockNode = getNode(editor.snapshot, startBlockPath)
-  const endBlockNode = getNode(editor.snapshot, endBlockPath)
-  const startIsVoid =
-    startBlockNode != null &&
-    isLeafObject(editor.snapshot, startBlockNode.node, startBlockPath)
-  const endIsVoid =
-    endBlockNode != null &&
-    isLeafObject(editor.snapshot, endBlockNode.node, endBlockPath)
+  const startIsVoid = isLeafObject(editor.snapshot, startBlockPath)
+  const endIsVoid = isLeafObject(editor.snapshot, endBlockPath)
 
   // Trim the start block's tail (unless start is void or the range begins
   // at the block boundary).

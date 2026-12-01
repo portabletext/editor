@@ -130,11 +130,6 @@ export function* positions(
       }
     }
 
-    if (isLeafObject(editor.snapshot, node, nodePath)) {
-      yield {path: nodePath, offset: 0}
-      continue
-    }
-
     const isTextLeaf =
       isInline(editor.snapshot, nodePath) &&
       isSpan({schema: editor.snapshot.context.schema}, node)
@@ -146,8 +141,13 @@ export function* positions(
         isTextLeaf
       )
     ) {
+      if (isLeafObject(editor.snapshot, nodePath)) {
+        yield {path: nodePath, offset: 0}
+        continue
+      }
+
       // Editable containers aren't leaf positions — descend into them.
-      if (isEditableContainer(editor.snapshot, node, nodePath)) {
+      if (isEditableContainer(editor.snapshot, nodePath)) {
         continue
       }
       yield {path: nodePath, offset: 0}

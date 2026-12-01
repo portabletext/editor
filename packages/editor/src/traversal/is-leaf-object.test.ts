@@ -24,7 +24,7 @@ function registeredContainerFor(
 describe(isLeafObject.name, () => {
   const testbed = createNodeTraversalTestbed()
 
-  test('annotations and plain array objects keep their shape answer', () => {
+  test('an annotation is judged as the text block that owns it, and a plain array object as the object that owns it', () => {
     const keyGenerator = createTestKeyGenerator()
     const annotation = {_type: 'link', _key: keyGenerator()}
     const item = {_type: 'item', _key: keyGenerator()}
@@ -38,22 +38,18 @@ describe(isLeafObject.name, () => {
     const snapshot = createTestSnapshot({context: {value: [block, object]}})
 
     expect(
-      isLeafObject(snapshot, annotation, [
+      isLeafObject(snapshot, [
         {_key: block._key},
         'markDefs',
         {_key: annotation._key},
       ]),
-    ).toEqual(true)
+    ).toEqual(false)
     expect(
-      isLeafObject(snapshot, item, [
-        {_key: object._key},
-        'items',
-        {_key: item._key},
-      ]),
+      isLeafObject(snapshot, [{_key: object._key}, 'items', {_key: item._key}]),
     ).toEqual(true)
   })
 
-  test('annotations and plain array objects in a callout keep their shape answer', () => {
+  test('an annotation in a callout is judged as the text block that owns it, and a plain array object as the object that owns it', () => {
     const keyGenerator = createTestKeyGenerator()
     const annotation = {_type: 'link', _key: keyGenerator()}
     const item = {_type: 'item', _key: keyGenerator()}
@@ -102,16 +98,16 @@ describe(isLeafObject.name, () => {
       },
     })
     expect(
-      isLeafObject(snapshot, annotation, [
+      isLeafObject(snapshot, [
         {_key: callout._key},
         'content',
         {_key: block._key},
         'markDefs',
         {_key: annotation._key},
       ]),
-    ).toEqual(true)
+    ).toEqual(false)
     expect(
-      isLeafObject(snapshot, item, [
+      isLeafObject(snapshot, [
         {_key: callout._key},
         'content',
         {_key: object._key},
@@ -121,39 +117,53 @@ describe(isLeafObject.name, () => {
     ).toEqual(true)
   })
 
+  test('a path that names no node is not a leaf object', () => {
+    expect(isLeafObject(testbed.snapshot, [{_key: 'missing'}])).toEqual(false)
+    expect(isLeafObject(testbed.snapshot, [5])).toEqual(false)
+    expect(isLeafObject(testbed.snapshot, [-6])).toEqual(false)
+    expect(
+      isLeafObject(testbed.snapshot, [
+        {_key: 'k3'},
+        'children',
+        {_key: 'missing'},
+      ]),
+    ).toEqual(false)
+    expect(isLeafObject(testbed.snapshot, [])).toEqual(false)
+  })
+
+  test('a negative index counts from the end', () => {
+    expect(isLeafObject(testbed.snapshot, [-4])).toEqual(true)
+    expect(isLeafObject(testbed.snapshot, [-1])).toEqual(false)
+    expect(
+      isLeafObject(testbed.snapshot, [{_key: 'k3'}, 'children', -2]),
+    ).toEqual(true)
+  })
+
   describe('root-level nodes', () => {
     test('text block is not void', () => {
-      expect(
-        isLeafObject(testbed.snapshot, testbed.textBlock1, [{_key: 'k3'}]),
-      ).toBe(false)
+      expect(isLeafObject(testbed.snapshot, [{_key: 'k3'}])).toBe(false)
     })
 
     test('block object without container registration is void', () => {
-      expect(
-        isLeafObject(testbed.snapshot, testbed.image, [{_key: 'k4'}]),
-      ).toBe(true)
-      expect(
-        isLeafObject(testbed.snapshot, testbed.image, [{_key: 'k4'}, 'url']),
-      ).toEqual(true)
+      expect(isLeafObject(testbed.snapshot, [{_key: 'k4'}])).toBe(true)
+      expect(isLeafObject(testbed.snapshot, [{_key: 'k4'}, 'url'])).toEqual(
+        true,
+      )
     })
 
     test('block object with container registration is not void', () => {
-      expect(
-        isLeafObject(testbed.snapshot, testbed.table, [{_key: 'k26'}]),
-      ).toBe(false)
+      expect(isLeafObject(testbed.snapshot, [{_key: 'k26'}])).toBe(false)
     })
 
     test('code block with container registration is not void', () => {
-      expect(
-        isLeafObject(testbed.snapshot, testbed.codeBlock, [{_key: 'k11'}]),
-      ).toBe(false)
+      expect(isLeafObject(testbed.snapshot, [{_key: 'k11'}])).toBe(false)
     })
   })
 
   describe('inline objects', () => {
     test('inline object at root level is void', () => {
       expect(
-        isLeafObject(testbed.snapshot, testbed.stockTicker1, [
+        isLeafObject(testbed.snapshot, [
           {_key: 'k3'},
           'children',
           {_key: 'k1'},
@@ -163,7 +173,7 @@ describe(isLeafObject.name, () => {
 
     test('inline object inside container is void', () => {
       expect(
-        isLeafObject(testbed.snapshot, testbed.stockTicker2, [
+        isLeafObject(testbed.snapshot, [
           {_key: 'k26'},
           'rows',
           {_key: 'k21'},
@@ -181,17 +191,13 @@ describe(isLeafObject.name, () => {
   describe('nested container nodes', () => {
     test('row inside table is not void', () => {
       expect(
-        isLeafObject(testbed.snapshot, testbed.row1, [
-          {_key: 'k26'},
-          'rows',
-          {_key: 'k21'},
-        ]),
+        isLeafObject(testbed.snapshot, [{_key: 'k26'}, 'rows', {_key: 'k21'}]),
       ).toBe(false)
     })
 
     test('cell inside table row is not void', () => {
       expect(
-        isLeafObject(testbed.snapshot, testbed.cell1, [
+        isLeafObject(testbed.snapshot, [
           {_key: 'k26'},
           'rows',
           {_key: 'k21'},
@@ -205,7 +211,7 @@ describe(isLeafObject.name, () => {
   describe('text nodes inside containers', () => {
     test('text block inside container is not void', () => {
       expect(
-        isLeafObject(testbed.snapshot, testbed.cellBlock1, [
+        isLeafObject(testbed.snapshot, [
           {_key: 'k26'},
           'rows',
           {_key: 'k21'},
@@ -219,7 +225,7 @@ describe(isLeafObject.name, () => {
 
     test('span inside container is not void', () => {
       expect(
-        isLeafObject(testbed.snapshot, testbed.cellSpan1, [
+        isLeafObject(testbed.snapshot, [
           {_key: 'k26'},
           'rows',
           {_key: 'k21'},
@@ -235,11 +241,7 @@ describe(isLeafObject.name, () => {
 
     test('text block inside code block is not void', () => {
       expect(
-        isLeafObject(testbed.snapshot, testbed.codeLine1, [
-          {_key: 'k11'},
-          'code',
-          {_key: 'k8'},
-        ]),
+        isLeafObject(testbed.snapshot, [{_key: 'k11'}, 'code', {_key: 'k8'}]),
       ).toBe(false)
     })
   })
@@ -332,7 +334,7 @@ describe(isLeafObject.name, () => {
 
     test('image inside cell is void', () => {
       expect(
-        isLeafObject(context, image, [
+        isLeafObject(context, [
           {_key: 't1'},
           'rows',
           {_key: 'r1'},
@@ -346,7 +348,7 @@ describe(isLeafObject.name, () => {
 
     test('text block inside cell is not void', () => {
       expect(
-        isLeafObject(context, textBlock, [
+        isLeafObject(context, [
           {_key: 't1'},
           'rows',
           {_key: 'r1'},
@@ -403,12 +405,12 @@ describe(isLeafObject.name, () => {
     }
 
     test('gallery is not void', () => {
-      expect(isLeafObject(context, gallery, [{_key: 'g1'}])).toBe(false)
+      expect(isLeafObject(context, [{_key: 'g1'}])).toBe(false)
     })
 
     test('image inside gallery is void', () => {
       expect(
-        isLeafObject(context, image1, [{_key: 'g1'}, 'images', {_key: 'img1'}]),
+        isLeafObject(context, [{_key: 'g1'}, 'images', {_key: 'img1'}]),
       ).toBe(true)
     })
 
@@ -419,12 +421,10 @@ describe(isLeafObject.name, () => {
         context: {...context.context, value: [rootImage, gallery]},
       }
 
-      expect(
-        isLeafObject(contextWithRootImage, rootImage, [{_key: 'ri1'}]),
-      ).toBe(true)
+      expect(isLeafObject(contextWithRootImage, [{_key: 'ri1'}])).toBe(true)
 
       expect(
-        isLeafObject(contextWithRootImage, image1, [
+        isLeafObject(contextWithRootImage, [
           {_key: 'g1'},
           'images',
           {_key: 'img1'},
@@ -440,17 +440,11 @@ describe(isLeafObject.name, () => {
         context: {...testbed.snapshot.context, containers: new Map()},
       }
 
-      expect(isLeafObject(emptyContext, testbed.image, [{_key: 'k4'}])).toBe(
-        true,
-      )
+      expect(isLeafObject(emptyContext, [{_key: 'k4'}])).toBe(true)
 
-      expect(isLeafObject(emptyContext, testbed.table, [{_key: 'k26'}])).toBe(
-        true,
-      )
+      expect(isLeafObject(emptyContext, [{_key: 'k26'}])).toBe(true)
 
-      expect(
-        isLeafObject(emptyContext, testbed.codeBlock, [{_key: 'k11'}]),
-      ).toBe(true)
+      expect(isLeafObject(emptyContext, [{_key: 'k11'}])).toBe(true)
     })
 
     test('text blocks are never void regardless of container registration', () => {
@@ -459,9 +453,7 @@ describe(isLeafObject.name, () => {
         context: {...testbed.snapshot.context, containers: new Map()},
       }
 
-      expect(
-        isLeafObject(emptyContext, testbed.textBlock1, [{_key: 'k3'}]),
-      ).toBe(false)
+      expect(isLeafObject(emptyContext, [{_key: 'k3'}])).toBe(false)
     })
   })
 })
@@ -498,7 +490,7 @@ describe(`${isLeafObject.name} for the node that owns a data path`, () => {
 
   test('the text block that owns an annotation is not a leaf object', () => {
     expect(
-      isLeafObject(testbed.snapshot, testbed.textBlock1, [
+      isLeafObject(testbed.snapshot, [
         {_key: 'k3'},
         'markDefs',
         {_key: 'mark1'},
@@ -517,13 +509,13 @@ describe(`${isLeafObject.name} for the node that owns a data path`, () => {
     }
 
     expect(
-      isLeafObject(snapshot, table, [{_key: 'k26'}, 'notes', {_key: 'n0'}]),
+      isLeafObject(snapshot, [{_key: 'k26'}, 'notes', {_key: 'n0'}]),
     ).toEqual(false)
   })
 
   test('a container that is not registered and owns a data path is a leaf object', () => {
     expect(
-      isLeafObject(codeBlockNotRegistered, testbed.codeBlock, [
+      isLeafObject(codeBlockNotRegistered, [
         {_key: 'k11'},
         'code',
         {_key: 'k8'},
@@ -533,17 +525,13 @@ describe(`${isLeafObject.name} for the node that owns a data path`, () => {
 
   test('a cell that is not registered and owns a data path is a leaf object', () => {
     expect(
-      isLeafObject(cellNotRegistered, testbed.cell1, [
-        ...cellPath,
-        'content',
-        {_key: 'k14'},
-      ]),
+      isLeafObject(cellNotRegistered, [...cellPath, 'content', {_key: 'k14'}]),
     ).toEqual(true)
   })
 
   test('a text block in a cell that owns an annotation is not a leaf object', () => {
     expect(
-      isLeafObject(testbed.snapshot, testbed.cellBlock1, [
+      isLeafObject(testbed.snapshot, [
         ...cellPath,
         'content',
         {_key: 'k14'},
@@ -553,15 +541,15 @@ describe(`${isLeafObject.name} for the node that owns a data path`, () => {
     ).toEqual(false)
   })
 
-  test('a span inside a container that is not registered keeps its shape answer', () => {
+  test('a span inside a container that is not registered is judged as the container that owns it', () => {
     expect(
-      isLeafObject(codeBlockNotRegistered, testbed.codeSpan1, [
+      isLeafObject(codeBlockNotRegistered, [
         {_key: 'k11'},
         'code',
         {_key: 'k8'},
         'children',
         {_key: 'k7'},
       ]),
-    ).toEqual(false)
+    ).toEqual(true)
   })
 })

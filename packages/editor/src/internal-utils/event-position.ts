@@ -74,7 +74,7 @@ export function getEventPosition({
     eventBlockPath &&
     eventPositionBlock &&
     !eventSelection &&
-    isLeafObject(editorEngine.snapshot, eventNode, eventPath) &&
+    isLeafObject(editorEngine.snapshot, eventPath) &&
     eventPath.length > eventBlockPath.length
   ) {
     // An inline object produces no DOM caret selection on `dragstart`, so the
@@ -94,7 +94,7 @@ export function getEventPosition({
   if (
     eventPositionBlock &&
     !isEditor(eventNode) &&
-    isEditableContainer(editorEngine.snapshot, eventNode, eventPath) &&
+    isEditableContainer(editorEngine.snapshot, eventPath) &&
     (isDragEvent(event) || event.type === 'click')
   ) {
     // Point the selection at the container so downstream consumers resolve
@@ -194,7 +194,7 @@ export function getEventPosition({
     isEditor: isEditor(eventNode),
     isContainer: isEditor(eventNode)
       ? false
-      : isEditableContainer(editorEngine.snapshot, eventNode, eventPath),
+      : isEditableContainer(editorEngine.snapshot, eventPath),
     selection: eventSelection,
   }
 }
@@ -319,5 +319,5 @@ function isEventContainer(
   if (isEditor(eventNode)) {
     return true
   }
-  return isEditableContainer(editorEngine.snapshot, eventNode, eventPath)
+  return isEditableContainer(editorEngine.snapshot, eventPath)
 }

@@ -2,7 +2,6 @@ import {getDomNode} from '../../../dom-traversal/get-dom-node'
 import {getDomNodePath} from '../../../dom-traversal/get-dom-node-path'
 import {safeStringify} from '../../../internal-utils/safe-json'
 import {getAncestor} from '../../../traversal/get-ancestor'
-import {getNode} from '../../../traversal/get-node'
 import {hasNode} from '../../../traversal/has-node'
 import {isLeafObject} from '../../../traversal/is-leaf-object'
 import {path as editorPath} from '../../editor/path'
@@ -356,7 +355,6 @@ export const DOMEditor: DOMEditorInterface = {
   },
 
   toDOMPoint: (editor, point) => {
-    const nodeEntry = getNode(editor.snapshot, point.path)
     const el = getDomNode(editor, point.path)
 
     if (!el) {
@@ -365,10 +363,7 @@ export const DOMEditor: DOMEditorInterface = {
 
     let domPoint: DOMPoint | undefined
 
-    if (
-      nodeEntry &&
-      isLeafObject(editor.snapshot, nodeEntry.node, point.path)
-    ) {
+    if (isLeafObject(editor.snapshot, point.path)) {
       const spacer = el.querySelector('[data-pt-zero-width]')
       if (spacer) {
         const domText = spacer.childNodes[0]
@@ -390,17 +385,12 @@ export const DOMEditor: DOMEditorInterface = {
     // If we're inside an object node, force the offset to 0, otherwise the zero
     // width spacing character will result in an incorrect offset of 1
     const pointPath = editorPath(point)
-    const pointEntry = getNode(editor.snapshot, pointPath)
-    const pointObjectNode =
-      pointEntry && isLeafObject(editor.snapshot, pointEntry.node, pointPath)
-        ? pointEntry
-        : getAncestor(editor.snapshot, point.path, {
-            match: (node, ancestorPath) =>
-              isLeafObject(editor.snapshot, node, ancestorPath),
-          })
     if (
-      pointObjectNode &&
-      isLeafObject(editor.snapshot, pointObjectNode.node, pointObjectNode.path)
+      isLeafObject(editor.snapshot, pointPath) ||
+      getAncestor(editor.snapshot, point.path, {
+        match: (_node, ancestorPath) =>
+          isLeafObject(editor.snapshot, ancestorPath),
+      })
     ) {
       point = {path: point.path, offset: 0}
     }
@@ -769,12 +759,7 @@ export const DOMEditor: DOMEditorInterface = {
     // Truncate paths that resolve to the spacer's virtual text node.
     if (path.length > 1) {
       const parentPath = path.slice(0, -1)
-      const parentEntry = getNode(editor.snapshot, parentPath)
-
-      if (
-        parentEntry &&
-        isLeafObject(editor.snapshot, parentEntry.node, parentPath)
-      ) {
+      if (isLeafObject(editor.snapshot, parentPath)) {
         return {path: parentPath, offset: 0}
       }
     }

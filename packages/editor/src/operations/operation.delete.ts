@@ -137,7 +137,7 @@ export const deleteOperationImplementation: OperationImplementation<
       {
         match: (node, path) =>
           isObject(operation.editor.snapshot, node) &&
-          isEditableContainer(operation.editor.snapshot, node, path),
+          isEditableContainer(operation.editor.snapshot, path),
       },
     )
     const enclosingContainerChildren = enclosingContainer

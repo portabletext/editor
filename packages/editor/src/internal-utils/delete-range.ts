@@ -7,7 +7,6 @@ import {isCollapsedRange} from '../engine/range/is-collapsed-range'
 import {rangeEdges} from '../engine/range/range-edges'
 import {getAncestor} from '../traversal/get-ancestor'
 import {getEnclosingBlock} from '../traversal/get-enclosing-block'
-import {getNode} from '../traversal/get-node'
 import {isLeafObject} from '../traversal/is-leaf-object'
 import type {PortableTextEditorEngine} from '../types/editor-engine'
 import {applyDelete, type SelectionMode} from './delete-internal'
@@ -80,32 +79,28 @@ function resolveExplicitRange(
   let clampedStart = start
   let clampedEnd = end
 
-  const startEntry = getNode(editor.snapshot, start.path)
-  const startObjectNode =
-    startEntry && isLeafObject(editor.snapshot, startEntry.node, start.path)
-      ? startEntry
-      : getAncestor(editor.snapshot, start.path, {
-          match: (node, ancestorPath) =>
-            isLeafObject(editor.snapshot, node, ancestorPath),
-          mode: 'highest',
-        })
-  if (startObjectNode && startBlock) {
+  const startInLeafObject =
+    isLeafObject(editor.snapshot, start.path) ||
+    getAncestor(editor.snapshot, start.path, {
+      match: (_node, ancestorPath) =>
+        isLeafObject(editor.snapshot, ancestorPath),
+      mode: 'highest',
+    })
+  if (startInLeafObject && startBlock) {
     const beforePoint = before(editor, start)
     if (beforePoint && isAncestorPath(startBlock.path, beforePoint.path)) {
       clampedStart = beforePoint
     }
   }
 
-  const endEntry = getNode(editor.snapshot, end.path)
-  const endObjectNode =
-    endEntry && isLeafObject(editor.snapshot, endEntry.node, end.path)
-      ? endEntry
-      : getAncestor(editor.snapshot, end.path, {
-          match: (node, ancestorPath) =>
-            isLeafObject(editor.snapshot, node, ancestorPath),
-          mode: 'highest',
-        })
-  if (endObjectNode && endBlock) {
+  const endInLeafObject =
+    isLeafObject(editor.snapshot, end.path) ||
+    getAncestor(editor.snapshot, end.path, {
+      match: (_node, ancestorPath) =>
+        isLeafObject(editor.snapshot, ancestorPath),
+      mode: 'highest',
+    })
+  if (endInLeafObject && endBlock) {
     const afterPoint = after(editor, end)
     if (afterPoint && isAncestorPath(endBlock.path, afterPoint.path)) {
       clampedEnd = afterPoint

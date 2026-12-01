@@ -78,7 +78,7 @@ export function getSelectionState(
 
     if (
       (isBlock(snapshot, path) && isTextBlockNode(snapshot.context, node)) ||
-      isEditableContainer(snapshot, node, path)
+      isEditableContainer(snapshot, path)
     ) {
       selectedContainerPaths.add(serialized)
     } else {

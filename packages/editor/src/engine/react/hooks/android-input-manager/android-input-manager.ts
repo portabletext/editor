@@ -396,7 +396,7 @@ export function createAndroidInputManager({
       const leafResult =
         leafNodeEntry &&
         (isSpan({schema: editor.snapshot.context.schema}, leafNodeEntry.node) ||
-          isLeafObject(editor.snapshot, leafNodeEntry.node, start.path))
+          isLeafObject(editor.snapshot, start.path))
           ? leafNodeEntry
           : undefined
 
