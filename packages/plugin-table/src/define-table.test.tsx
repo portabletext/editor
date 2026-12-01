@@ -726,9 +726,9 @@ describe('Feature: members declared by the cell block', () => {
     })
 
     await vi.waitFor(() => {
-      const {schema, containers} = editor.getSnapshot().context
-      expect(getUnionSchema(schema, containers)).toEqual({
-        ...schema,
+      const snapshot = editor.getSnapshot()
+      expect(getUnionSchema(snapshot)).toEqual({
+        ...snapshot.context.schema,
         decorators: [
           {name: 'strong', value: 'strong'},
           {name: 'code', value: 'code'},

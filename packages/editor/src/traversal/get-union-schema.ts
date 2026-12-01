@@ -1,9 +1,9 @@
 import {getSubSchema, type Schema} from '@portabletext/schema'
 import type {
-  Containers,
   RegisteredContainer,
   RegisteredPositional,
 } from '../schema/resolve-containers'
+import type {TraversalSnapshot} from './traversal-snapshot'
 
 /**
  * Return a `Schema` that contains every named member declared anywhere
@@ -37,7 +37,8 @@ import type {
  *
  * @public
  */
-export function getUnionSchema(schema: Schema, containers: Containers): Schema {
+export function getUnionSchema(snapshot: TraversalSnapshot): Schema {
+  const {schema, containers} = snapshot.context
   const decorators = mergeByName(schema.decorators, [])
   const annotations = mergeByName(schema.annotations, [])
   const lists = mergeByName(schema.lists, [])
