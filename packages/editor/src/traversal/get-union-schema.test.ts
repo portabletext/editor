@@ -1,5 +1,6 @@
 import {compileSchema, defineSchema} from '@portabletext/schema'
 import {describe, expect, test} from 'vitest'
+import {createTestSnapshot} from '../../test-utils/create-test-snapshot'
 import {defineContainer, type Container} from '../renderers/renderer.types'
 import {resolveContainers} from '../schema/resolve-containers'
 import {getUnionSchema} from './get-union-schema'
@@ -15,7 +16,7 @@ describe(getUnionSchema.name, () => {
       }),
     )
 
-    const union = getUnionSchema(schema, new Map())
+    const union = getUnionSchema(createTestSnapshot({context: {schema}}))
 
     expect(union).toEqual(schema)
   })
@@ -74,7 +75,9 @@ describe(getUnionSchema.name, () => {
       }),
     ])
 
-    const union = getUnionSchema(schema, containers)
+    const union = getUnionSchema(
+      createTestSnapshot({context: {schema, containers}}),
+    )
 
     expect(union).toEqual({
       ...schema,
@@ -116,7 +119,7 @@ describe(getUnionSchema.name, () => {
       }),
     )
 
-    const union = getUnionSchema(schema, new Map())
+    const union = getUnionSchema(createTestSnapshot({context: {schema}}))
 
     expect(union).toEqual(schema)
   })
@@ -189,7 +192,9 @@ describe(getUnionSchema.name, () => {
       }),
     ])
 
-    const union = getUnionSchema(schema, containers)
+    const union = getUnionSchema(
+      createTestSnapshot({context: {schema, containers}}),
+    )
 
     expect(union).toEqual({
       ...schema,
@@ -289,7 +294,9 @@ describe(getUnionSchema.name, () => {
       }),
     ])
 
-    const union = getUnionSchema(schema, containers)
+    const union = getUnionSchema(
+      createTestSnapshot({context: {schema, containers}}),
+    )
 
     expect(union).toEqual({
       ...schema,
@@ -399,7 +406,9 @@ describe(getUnionSchema.name, () => {
       }),
     ])
 
-    const union = getUnionSchema(schema, containers)
+    const union = getUnionSchema(
+      createTestSnapshot({context: {schema, containers}}),
+    )
 
     expect(union).toEqual({
       ...schema,
@@ -478,7 +487,9 @@ describe(getUnionSchema.name, () => {
       }),
     ])
 
-    const union = getUnionSchema(schema, containers)
+    const union = getUnionSchema(
+      createTestSnapshot({context: {schema, containers}}),
+    )
 
     expect(union).toEqual({
       ...schema,

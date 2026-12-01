@@ -80,12 +80,7 @@ export function useToolbarSchema(props: {
   extendStyle?: ExtendStyleSchemaType
 }): ToolbarSchema {
   const editor = useEditor()
-  const union = useEditorSelector(
-    editor,
-    (snapshot) =>
-      getUnionSchema(snapshot.context.schema, snapshot.context.containers),
-    compareSchemas,
-  )
+  const union = useEditorSelector(editor, getUnionSchema, compareSchemas)
 
   return {
     decorators: union.decorators.map(

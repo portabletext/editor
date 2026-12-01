@@ -12,10 +12,9 @@ export const coreDecoratorBehaviors = {
       ) {
         return false
       }
-      return getUnionSchema(
-        snapshot.context.schema,
-        snapshot.context.containers,
-      ).decorators.some((d) => d.name === 'strong')
+      return getUnionSchema(snapshot).decorators.some(
+        (d) => d.name === 'strong',
+      )
     },
     actions: [() => [raise({type: 'decorator.toggle', decorator: 'strong'})]],
   }),
@@ -25,10 +24,7 @@ export const coreDecoratorBehaviors = {
       if (!defaultKeyboardShortcuts.decorators.em.guard(event.originEvent)) {
         return false
       }
-      return getUnionSchema(
-        snapshot.context.schema,
-        snapshot.context.containers,
-      ).decorators.some((d) => d.name === 'em')
+      return getUnionSchema(snapshot).decorators.some((d) => d.name === 'em')
     },
     actions: [() => [raise({type: 'decorator.toggle', decorator: 'em'})]],
   }),
@@ -40,10 +36,9 @@ export const coreDecoratorBehaviors = {
       ) {
         return false
       }
-      return getUnionSchema(
-        snapshot.context.schema,
-        snapshot.context.containers,
-      ).decorators.some((d) => d.name === 'underline')
+      return getUnionSchema(snapshot).decorators.some(
+        (d) => d.name === 'underline',
+      )
     },
     actions: [
       () => [raise({type: 'decorator.toggle', decorator: 'underline'})],
@@ -55,10 +50,7 @@ export const coreDecoratorBehaviors = {
       if (!defaultKeyboardShortcuts.decorators.code.guard(event.originEvent)) {
         return false
       }
-      return getUnionSchema(
-        snapshot.context.schema,
-        snapshot.context.containers,
-      ).decorators.some((d) => d.name === 'code')
+      return getUnionSchema(snapshot).decorators.some((d) => d.name === 'code')
     },
     actions: [() => [raise({type: 'decorator.toggle', decorator: 'code'})]],
   }),
