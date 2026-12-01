@@ -1,7 +1,7 @@
 import {applyAll, type Patch} from '@portabletext/patches'
 import {defineSchema} from '@portabletext/schema'
 import {createTestKeyGenerator, toTextspec} from '@portabletext/test'
-import {describe, expect, test, vi} from 'vitest'
+import {describe, expect, onTestFinished, test, vi} from 'vitest'
 import {userEvent} from 'vitest/browser'
 import {
   effect,
@@ -1373,6 +1373,282 @@ describe('event.history.undo', () => {
     ])
     expect(consoleError.mock.calls).toEqual([])
     consoleError.mockRestore()
+  })
+
+  test('Scenario: Undo after a collaborator removes the edited block by key and another block takes its key', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const fooKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const barKey = keyGenerator()
+    const barSpanKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      initialValue: [
+        textBlock(fooKey, fooSpanKey, 'foo'),
+        textBlock(barKey, barSpanKey, 'bar'),
+      ],
+    })
+    const fooEnd = {
+      path: [{_key: fooKey}, 'children', {_key: fooSpanKey}],
+      offset: 3,
+    }
+    const barEnd = {
+      path: [{_key: barKey}, 'children', {_key: barSpanKey}],
+      offset: 3,
+    }
+
+    editor.send({type: 'focus'})
+    editor.send({type: 'select', at: {anchor: fooEnd, focus: fooEnd}})
+    editor.send({type: 'insert.text', text: 'x'})
+    editor.send({type: 'select', at: {anchor: barEnd, focus: barEnd}})
+    editor.send({type: 'insert.text', text: 'y'})
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        textBlock(fooKey, fooSpanKey, 'foox'),
+        textBlock(barKey, barSpanKey, 'bary'),
+      ])
+    })
+
+    editor.send({
+      type: 'apply',
+      patches: [
+        {type: 'unset', path: [{_key: barKey}], origin: 'remote'},
+        {
+          type: 'insert',
+          path: [{_key: fooKey}],
+          position: 'after',
+          items: [textBlock(barKey, barSpanKey, 'bazqux')],
+          origin: 'remote',
+        },
+      ],
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        textBlock(fooKey, fooSpanKey, 'foox'),
+        textBlock(barKey, barSpanKey, 'bazqux'),
+      ])
+    })
+
+    const consoleError = vi.spyOn(console, 'error')
+    onTestFinished(() => {
+      consoleError.mockRestore()
+    })
+
+    editor.send({type: 'history.undo'})
+    editor.send({type: 'history.undo'})
+
+    expect({
+      value: editor.getSnapshot().context.value,
+      consoleErrors: consoleError.mock.calls,
+    }).toEqual({
+      value: [
+        textBlock(fooKey, fooSpanKey, 'foo'),
+        textBlock(barKey, barSpanKey, 'bazqux'),
+      ],
+      consoleErrors: [],
+    })
+  })
+
+  test('Scenario: Undo after a collaborator removes the edited block by index and another block takes its key', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const fooKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const barKey = keyGenerator()
+    const barSpanKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      initialValue: [
+        textBlock(fooKey, fooSpanKey, 'foo'),
+        textBlock(barKey, barSpanKey, 'bar'),
+      ],
+    })
+    const fooEnd = {
+      path: [{_key: fooKey}, 'children', {_key: fooSpanKey}],
+      offset: 3,
+    }
+    const barEnd = {
+      path: [{_key: barKey}, 'children', {_key: barSpanKey}],
+      offset: 3,
+    }
+
+    editor.send({type: 'focus'})
+    editor.send({type: 'select', at: {anchor: fooEnd, focus: fooEnd}})
+    editor.send({type: 'insert.text', text: 'x'})
+    editor.send({type: 'select', at: {anchor: barEnd, focus: barEnd}})
+    editor.send({type: 'insert.text', text: 'y'})
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        textBlock(fooKey, fooSpanKey, 'foox'),
+        textBlock(barKey, barSpanKey, 'bary'),
+      ])
+    })
+
+    editor.send({
+      type: 'apply',
+      patches: [
+        {type: 'unset', path: [1], origin: 'remote'},
+        {
+          type: 'insert',
+          path: [{_key: fooKey}],
+          position: 'after',
+          items: [textBlock(barKey, barSpanKey, 'bazqux')],
+          origin: 'remote',
+        },
+      ],
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        textBlock(fooKey, fooSpanKey, 'foox'),
+        textBlock(barKey, barSpanKey, 'bazqux'),
+      ])
+    })
+
+    const consoleError = vi.spyOn(console, 'error')
+    onTestFinished(() => {
+      consoleError.mockRestore()
+    })
+
+    editor.send({type: 'history.undo'})
+    editor.send({type: 'history.undo'})
+
+    expect({
+      value: editor.getSnapshot().context.value,
+      consoleErrors: consoleError.mock.calls,
+    }).toEqual({
+      value: [
+        textBlock(fooKey, fooSpanKey, 'foo'),
+        textBlock(barKey, barSpanKey, 'bazqux'),
+      ],
+      consoleErrors: [],
+    })
+  })
+
+  test('Scenario: Undo after a collaborator inserts a block with the edited block key and removes it by index', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const fooKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const barSpanKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      initialValue: [textBlock(fooKey, fooSpanKey, 'foo')],
+    })
+    const fooEnd = {
+      path: [{_key: fooKey}, 'children', {_key: fooSpanKey}],
+      offset: 3,
+    }
+
+    editor.send({type: 'focus'})
+    editor.send({type: 'select', at: {anchor: fooEnd, focus: fooEnd}})
+    editor.send({type: 'insert.text', text: 'x'})
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        textBlock(fooKey, fooSpanKey, 'foox'),
+      ])
+    })
+
+    editor.send({
+      type: 'apply',
+      patches: [
+        {
+          type: 'insert',
+          path: [0],
+          position: 'before',
+          items: [textBlock(fooKey, barSpanKey, 'bar')],
+          origin: 'remote',
+        },
+        {type: 'unset', path: [0], origin: 'remote'},
+      ],
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        textBlock(fooKey, fooSpanKey, 'foox'),
+      ])
+    })
+
+    const consoleError = vi.spyOn(console, 'error')
+    onTestFinished(() => {
+      consoleError.mockRestore()
+    })
+
+    editor.send({type: 'history.undo'})
+
+    expect({
+      value: editor.getSnapshot().context.value,
+      consoleErrors: consoleError.mock.calls,
+    }).toEqual({
+      value: [textBlock(fooKey, fooSpanKey, 'foo')],
+      consoleErrors: [],
+    })
+  })
+
+  test('Scenario: Undo after a collaborator inserts a block with `replace` at the edited block index', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const fooKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const barKey = keyGenerator()
+    const barSpanKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      initialValue: [textBlock(fooKey, fooSpanKey, 'foo')],
+    })
+    const fooEnd = {
+      path: [{_key: fooKey}, 'children', {_key: fooSpanKey}],
+      offset: 3,
+    }
+
+    editor.send({type: 'focus'})
+    editor.send({type: 'select', at: {anchor: fooEnd, focus: fooEnd}})
+    editor.send({type: 'insert.text', text: 'x'})
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        textBlock(fooKey, fooSpanKey, 'foox'),
+      ])
+    })
+
+    editor.send({
+      type: 'apply',
+      patches: [
+        {
+          type: 'insert',
+          path: [0],
+          position: 'replace',
+          items: [textBlock(barKey, barSpanKey, 'bar')],
+          origin: 'remote',
+        },
+      ],
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        textBlock(barKey, barSpanKey, 'bar'),
+        textBlock(fooKey, fooSpanKey, 'foox'),
+      ])
+    })
+
+    const consoleError = vi.spyOn(console, 'error')
+    onTestFinished(() => {
+      consoleError.mockRestore()
+    })
+
+    editor.send({type: 'history.undo'})
+
+    expect({
+      value: editor.getSnapshot().context.value,
+      consoleErrors: consoleError.mock.calls,
+    }).toEqual({
+      value: [
+        textBlock(barKey, barSpanKey, 'bar'),
+        textBlock(fooKey, fooSpanKey, 'foo'),
+      ],
+      consoleErrors: [],
+    })
   })
 
   test('Scenario: Undoing gallery deletion restores its children', async () => {

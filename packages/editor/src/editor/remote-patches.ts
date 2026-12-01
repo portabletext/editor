@@ -6,6 +6,7 @@ import {withChange} from '../engine/core/change'
 import {normalize, withoutNormalizing} from '../engine/editor/normalize'
 import {createApplyPatch} from '../internal-utils/applyPatch'
 import {debug} from '../internal-utils/debug'
+import {toKeyedPatchPath} from '../internal-utils/operation-to-patches'
 import {safeStringify} from '../internal-utils/safe-json'
 import type {PortableTextEditorEngine} from '../types/editor-engine'
 import type {EditorActor} from './editor-machine'
@@ -43,13 +44,17 @@ export function setupRemotePatches({
             pluginWithoutHistory(editor, () => {
               for (const patch of patches) {
                 try {
+                  const recordedPatch = keyPatchPath(editor, patch)
                   changed = applyPatch(editor, patch)
 
                   if (changed && !reset) {
                     if (patch.type === 'unset' && patch.path.length === 0) {
                       reset = true
                     } else {
-                      editor.remotePatches.push({patch, time: new Date()})
+                      editor.remotePatches.push({
+                        patch: recordedPatch,
+                        time: new Date(),
+                      })
                     }
                   }
 
@@ -100,4 +105,24 @@ export function setupRemotePatches({
       subscription.unsubscribe()
     }
   })
+}
+
+/**
+ * Undo and redo match recorded patches against keyed operation paths, so
+ * nodes the patch addresses by index are recorded by key wherever the key
+ * identifies them. Call it before `patch` applies: an `unset` removes the
+ * node its path resolves to.
+ */
+function keyPatchPath(editor: PortableTextEditorEngine, patch: Patch): Patch {
+  if (patch.type === 'insert' && patch.position === 'replace') {
+    // `applyPatch` inserts `replace` items before the reference without
+    // removing it, so a keyed reference would make undo drop operations on
+    // a node that is still there.
+    return patch
+  }
+
+  return {
+    ...patch,
+    path: toKeyedPatchPath(editor.snapshot.context.value, patch.path),
+  }
 }
