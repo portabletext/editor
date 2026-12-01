@@ -119,6 +119,12 @@ export const abstractSplitBehaviors = [
         block: focusTextBlock,
       })
 
+      const focusSubSchema = getPathSubSchema(snapshot, focusTextBlock.path)
+
+      if (!focusSubSchema) {
+        return false
+      }
+
       const newTextBlockSelection = {
         anchor: selectionStartPoint,
         focus: blockEndPoint,
@@ -133,7 +139,7 @@ export const abstractSplitBehaviors = [
         }),
         keyGenerator: snapshot.context.keyGenerator,
         profile: 'lenient',
-        schema: getPathSubSchema(snapshot, focusTextBlock.path),
+        schema: focusSubSchema,
       })
 
       if (!newTextBlock) {

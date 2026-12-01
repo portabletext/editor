@@ -23,6 +23,12 @@ export function createMarkdownLinkRule(config: {
     inlineObjects: {allow: ['text']},
     actions: [
       ({snapshot, event}) => {
+        const subSchema = getPathSubSchema(snapshot, event.focusBlock.path)
+
+        if (!subSchema) {
+          return []
+        }
+
         const newText = event.textBefore + event.textInserted
         let textLengthDelta = 0
         const actions: Array<BehaviorAction> = []
@@ -43,7 +49,7 @@ export function createMarkdownLinkRule(config: {
 
           const linkObject = config.linkObject({
             context: {
-              schema: getPathSubSchema(snapshot, event.focusBlock.path),
+              schema: subSchema,
               keyGenerator: snapshot.context.keyGenerator,
             },
             props: {href: hrefMatch.text},

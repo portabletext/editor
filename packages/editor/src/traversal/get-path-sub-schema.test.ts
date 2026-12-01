@@ -1,6 +1,8 @@
 import {compileSchema, defineSchema} from '@portabletext/schema'
+import {createTestKeyGenerator} from '@portabletext/test'
 import {describe, expect, test} from 'vitest'
 import {buildBlockIndexMap} from '../../test-utils/build-block-index-map'
+import {createTestSnapshot} from '../../test-utils/create-test-snapshot'
 import {defineContainer, type Container} from '../renderers/renderer.types'
 import {resolveContainers} from '../schema/resolve-containers'
 import {getPathSubSchema} from './get-path-sub-schema'
@@ -28,9 +30,9 @@ describe(getPathSubSchema.name, () => {
 
     const subSchema = getPathSubSchema(context, [{_key: 'b0'}])
 
-    expect(subSchema.decorators.map((d) => d.name)).toEqual(['strong', 'em'])
-    expect(subSchema.styles.map((s) => s.name)).toEqual(['normal', 'h1'])
-    expect(subSchema.annotations.map((a) => a.name)).toEqual(['link'])
+    expect(subSchema?.decorators.map((d) => d.name)).toEqual(['strong', 'em'])
+    expect(subSchema?.styles.map((s) => s.name)).toEqual(['normal', 'h1'])
+    expect(subSchema?.annotations.map((a) => a.name)).toEqual(['link'])
   })
 
   test('returns nested sub-schema inside a registered container', () => {
@@ -135,8 +137,129 @@ describe(getPathSubSchema.name, () => {
       {_key: 'b0'},
     ])
 
-    expect(subSchema.decorators.map((d) => d.name)).toEqual(['strong'])
+    expect(subSchema?.decorators.map((d) => d.name)).toEqual(['strong'])
   })
+  test('returns the root schema for the empty path', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const schema = compileSchema(defineSchema({decorators: [{name: 'strong'}]}))
+    const snapshot = createTestSnapshot({
+      context: {
+        schema,
+        keyGenerator,
+        value: [{_type: 'block', _key: keyGenerator(), children: []}],
+      },
+    })
+
+    expect(getPathSubSchema(snapshot, [])).toBe(schema)
+  })
+
+  test('returns undefined for a top-level block that does not exist', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const schema = compileSchema(defineSchema({decorators: [{name: 'strong'}]}))
+    const snapshot = createTestSnapshot({
+      context: {
+        schema,
+        keyGenerator,
+        value: [{_type: 'block', _key: keyGenerator(), children: []}],
+      },
+    })
+
+    expect(getPathSubSchema(snapshot, [{_key: keyGenerator()}])).toEqual(
+      undefined,
+    )
+  })
+
+  test('returns undefined for a block that does not exist inside a container', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const blockKey = keyGenerator()
+    const schema = compileSchema(calloutSchemaDefinition())
+    const containers = resolveContainers(schema, [
+      defineContainer({
+        type: 'callout',
+        arrayField: 'content',
+        render: testRender,
+      }),
+    ])
+    const snapshot = createTestSnapshot({
+      context: {
+        schema,
+        containers,
+        keyGenerator,
+        value: calloutValue({calloutKey, blockKey}),
+      },
+    })
+
+    expect(
+      getPathSubSchema(snapshot, [
+        {_key: calloutKey},
+        'content',
+        {_key: keyGenerator()},
+      ]),
+    ).toEqual(undefined)
+  })
+
+  test('returns undefined for a path below a container that does not exist', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const blockKey = keyGenerator()
+    const schema = compileSchema(calloutSchemaDefinition())
+    const containers = resolveContainers(schema, [
+      defineContainer({
+        type: 'callout',
+        arrayField: 'content',
+        render: testRender,
+      }),
+    ])
+    const snapshot = createTestSnapshot({
+      context: {
+        schema,
+        containers,
+        keyGenerator,
+        value: calloutValue({calloutKey, blockKey}),
+      },
+    })
+
+    expect(
+      getPathSubSchema(snapshot, [
+        {_key: keyGenerator()},
+        'content',
+        {_key: blockKey},
+      ]),
+    ).toEqual(undefined)
+  })
+
+  test("returns the owner's sub-schema for a path ending in a field of a block inside a container", () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const blockKey = keyGenerator()
+    const schema = compileSchema(calloutSchemaDefinition())
+    const containers = resolveContainers(schema, [
+      defineContainer({
+        type: 'callout',
+        arrayField: 'content',
+        render: testRender,
+      }),
+    ])
+    const snapshot = createTestSnapshot({
+      context: {
+        schema,
+        containers,
+        keyGenerator,
+        value: calloutValue({calloutKey, blockKey}),
+      },
+    })
+
+    expect(
+      getPathSubSchema(snapshot, [
+        {_key: calloutKey},
+        'content',
+        {_key: blockKey},
+        'markDefs',
+      ])?.decorators,
+    ).toEqual([{name: 'em', value: 'em'}])
+  })
+
   test('resolves a recursive type declared inline to its declaration two levels deep', () => {
     const schema = compileSchema(recursiveSectionSchemaDefinition())
     const containers = resolveContainers(schema, [
@@ -165,7 +288,7 @@ describe(getPathSubSchema.name, () => {
       {_key: 'b1'},
     ])
 
-    expect(subSchema.blockObjects).toEqual([
+    expect(subSchema?.blockObjects).toEqual([
       {
         name: 'subsection',
         fields: [
@@ -220,7 +343,7 @@ describe(getPathSubSchema.name, () => {
       {_key: 'b2'},
     ])
 
-    expect(subSchema.blockObjects).toEqual([
+    expect(subSchema?.blockObjects).toEqual([
       {
         name: 'subsection',
         fields: [
@@ -298,7 +421,7 @@ describe(getPathSubSchema.name, () => {
       {_key: 'b1'},
     ])
 
-    expect(subSchema.blockObjects).toEqual([
+    expect(subSchema?.blockObjects).toEqual([
       {
         name: 'subsection',
         fields: [
@@ -453,7 +576,7 @@ describe(getPathSubSchema.name, () => {
       {_key: 'b0'},
     ])
 
-    expect(subSchema.blockObjects).toEqual([
+    expect(subSchema?.blockObjects).toEqual([
       {
         name: 'box',
         fields: [
@@ -478,6 +601,40 @@ describe(getPathSubSchema.name, () => {
     ])
   })
 })
+
+function calloutSchemaDefinition() {
+  return defineSchema({
+    decorators: [{name: 'strong'}],
+    blockObjects: [
+      {
+        name: 'callout',
+        fields: [
+          {
+            name: 'content',
+            type: 'array',
+            of: [{type: 'block', decorators: [{name: 'em'}]}],
+          },
+        ],
+      },
+    ],
+  })
+}
+
+function calloutValue({
+  calloutKey,
+  blockKey,
+}: {
+  calloutKey: string
+  blockKey: string
+}) {
+  return [
+    {
+      _type: 'callout',
+      _key: calloutKey,
+      content: [{_type: 'block', _key: blockKey, children: [], markDefs: []}],
+    },
+  ]
+}
 
 function recursiveSectionSchemaDefinition() {
   return defineSchema({

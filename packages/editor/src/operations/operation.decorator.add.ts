@@ -91,7 +91,7 @@ export const decoratorAddOperationImplementation: OperationImplementation<
         const blockPath = parentPath(spanPath)
         const subSchema = getPathSubSchema(snapshot, blockPath)
         if (
-          !subSchema.decorators.some((decorator) => decorator.name === mark)
+          !subSchema?.decorators.some((decorator) => decorator.name === mark)
         ) {
           continue
         }
@@ -131,7 +131,7 @@ export const decoratorAddOperationImplementation: OperationImplementation<
     // The sub-schema at the block path is authoritative: bail when the
     // block doesn't declare this decorator.
     const subSchema = getPathSubSchema(snapshot, blockPath)
-    if (!subSchema.decorators.some((decorator) => decorator.name === mark)) {
+    if (!subSchema?.decorators.some((decorator) => decorator.name === mark)) {
       return
     }
 

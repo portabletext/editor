@@ -24,8 +24,14 @@ export function createStockTickerRule(config: {
         return false
       }
 
+      const subSchema = getPathSubSchema(snapshot, event.focusBlock.path)
+
+      if (!subSchema) {
+        return false
+      }
+
       const stockTickerObject = config.stockTickerObject({
-        schema: getPathSubSchema(snapshot, event.focusBlock.path),
+        schema: subSchema,
         symbol: symbolMatch.text,
       })
 

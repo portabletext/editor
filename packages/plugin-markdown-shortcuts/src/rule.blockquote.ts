@@ -15,6 +15,11 @@ export function createBlockquoteRule(config: {
     on: /^> /,
     guard: ({snapshot, event}) => {
       const subSchema = getPathSubSchema(snapshot, event.focusBlock.path)
+
+      if (!subSchema) {
+        return false
+      }
+
       const style = config.blockquoteStyle({
         context: {schema: subSchema},
       })

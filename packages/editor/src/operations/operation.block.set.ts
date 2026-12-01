@@ -13,15 +13,17 @@ export const blockSetOperationImplementation: OperationImplementation<
 > = ({snapshot, operation}) => {
   const {context} = snapshot
   const blockEntry = getNode(operation.editor.snapshot, operation.at)
+  const subSchema = blockEntry
+    ? getPathSubSchema(snapshot, blockEntry.path)
+    : undefined
 
-  if (!blockEntry) {
+  if (!blockEntry || !subSchema) {
     throw new Error(`Unable to find block at ${safeStringify(operation.at)}`)
   }
 
   const engineBlock = blockEntry.node
 
   if (isTextBlockNode(context, engineBlock)) {
-    const subSchema = getPathSubSchema(snapshot, blockEntry.path)
     const filteredProps: Record<string, unknown> = {}
 
     for (const key of Object.keys(operation.props)) {
@@ -66,7 +68,7 @@ export const blockSetOperationImplementation: OperationImplementation<
           keyGenerator: context.keyGenerator,
           markDefs: operation.props[key],
           profile: 'strict',
-          schema: getPathSubSchema(snapshot, blockEntry.path),
+          schema: subSchema,
         })
         filteredProps[key] = markDefs
         continue

@@ -15,6 +15,11 @@ export function createOrderedListRule(config: {
     on: /^1\. /,
     guard: ({snapshot, event}) => {
       const subSchema = getPathSubSchema(snapshot, event.focusBlock.path)
+
+      if (!subSchema) {
+        return false
+      }
+
       const orderedList = config.orderedList({
         context: {schema: subSchema},
       })

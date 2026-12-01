@@ -106,9 +106,10 @@ export const getMarkState: EditorSelector<MarkState | undefined> = (
       })
       return {
         marks: span.node.marks ?? [],
-        decoratorNames: getPathSubSchema(snapshot, span.path).decorators.map(
-          (decorator) => decorator.name,
-        ),
+        decoratorNames:
+          getPathSubSchema(snapshot, span.path)?.decorators.map(
+            (decorator) => decorator.name,
+          ) ?? [],
         markDefKeys: (block?.node.markDefs ?? []).map(
           (markDef) => markDef._key,
         ),
@@ -153,6 +154,11 @@ export const getMarkState: EditorSelector<MarkState | undefined> = (
   }
 
   const focusSubSchema = getPathSubSchema(snapshot, focusSpan.path)
+
+  if (!focusSubSchema) {
+    return undefined
+  }
+
   const decorators = focusSubSchema.decorators.map(
     (decorator) => decorator.name,
   )

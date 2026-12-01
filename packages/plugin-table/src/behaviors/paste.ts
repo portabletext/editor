@@ -176,6 +176,9 @@ function planDistribution(
     snapshot,
     cellPathFor(config, anchor.tablePath, firstRow._key, firstCell._key),
   )
+  if (!cellSchema) {
+    return false
+  }
   const allowedTypes = new Set([
     cellSchema.block.name,
     ...cellSchema.blockObjects.map((blockObject) => blockObject.name),

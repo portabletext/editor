@@ -74,24 +74,20 @@ export const getApplicableSchema: EditorSelector<ApplicableSchema> = (
 
   const textBlocks = getSelectedTextBlocks(snapshot)
 
-  if (textBlocks.length === 0) {
-    return {
-      decorators: EMPTY_SET,
-      annotations: EMPTY_SET,
-      lists: EMPTY_SET,
-      styles: EMPTY_SET,
-      ...insertion,
-    }
+  let textApplicable: TextCategoryNames = {
+    decorators: EMPTY_SET,
+    annotations: EMPTY_SET,
+    lists: EMPTY_SET,
+    styles: EMPTY_SET,
   }
-
-  let textApplicable = textCategoryNames(
-    getPathSubSchema(snapshot, textBlocks[0]!.path),
-  )
-  for (let i = 1; i < textBlocks.length; i++) {
-    textApplicable = unionTextCategories(
-      textApplicable,
-      textCategoryNames(getPathSubSchema(snapshot, textBlocks[i]!.path)),
-    )
+  for (const textBlock of textBlocks) {
+    const subSchema = getPathSubSchema(snapshot, textBlock.path)
+    if (subSchema) {
+      textApplicable = unionTextCategories(
+        textApplicable,
+        textCategoryNames(subSchema),
+      )
+    }
   }
 
   return {

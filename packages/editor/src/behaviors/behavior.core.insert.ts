@@ -26,6 +26,11 @@ export const coreInsertBehaviors = [
 
       if (markState && markState.state === 'unchanged') {
         const focusSubSchema = getPathSubSchema(snapshot, focusSpan.path)
+
+        if (!focusSubSchema) {
+          return false
+        }
+
         const markStateDecorators = (markState.marks ?? []).filter((mark) =>
           focusSubSchema.decorators
             .map((decorator) => decorator.name)

@@ -58,6 +58,11 @@ export function fitBlocksToDestination(
     resolvedAt && 'field' in resolvedAt && resolvedAt.of
       ? getSubSchema(snapshot.context.schema, resolvedAt.of)
       : getPathSubSchema(snapshot, startBlock.path)
+
+  if (!subSchema) {
+    return [...blocks]
+  }
+
   const accepted = getRootAcceptedTypes(subSchema)
 
   if (accepted.size === 0) {

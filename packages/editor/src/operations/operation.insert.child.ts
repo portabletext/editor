@@ -25,8 +25,11 @@ export const insertChildOperationImplementation: OperationImplementation<
     match: (node) =>
       isTextBlock({schema: operation.editor.snapshot.context.schema}, node),
   })
+  const schema = focusBlockEntry
+    ? getPathSubSchema(snapshot, focusBlockEntry.path)
+    : undefined
 
-  if (!focusBlockEntry) {
+  if (!focusBlockEntry || !schema) {
     throw new Error('Unable to insert child without a focus block')
   }
 
@@ -50,8 +53,6 @@ export const insertChildOperationImplementation: OperationImplementation<
 
   const markDefs = focusBlock.markDefs ?? []
   const markDefKeys = new Set(markDefs.map((markDef) => markDef._key))
-
-  const schema = getPathSubSchema(snapshot, focusBlockEntry.path)
 
   const span = parseSpan({
     span: operation.child,

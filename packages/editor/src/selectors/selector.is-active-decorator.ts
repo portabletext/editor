@@ -15,7 +15,7 @@ export function isActiveDecorator(decorator: string): EditorSelector<boolean> {
       // Skip spans whose enclosing block sub-schema does not declare the
       // decorator. A mark is active when every in-scope span carries it.
       const inScopeSpans = selectedSpans.filter((span) =>
-        getPathSubSchema(snapshot, span.path).decorators.some(
+        getPathSubSchema(snapshot, span.path)?.decorators.some(
           (d) => d.name === decorator,
         ),
       )

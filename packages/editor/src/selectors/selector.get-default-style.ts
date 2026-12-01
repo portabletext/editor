@@ -17,7 +17,7 @@ export const getDefaultStyle: EditorSelector<string | undefined> = (
 ) => {
   const focusTextBlock = getFocusTextBlock(snapshot)
   if (focusTextBlock) {
-    return getPathSubSchema(snapshot, focusTextBlock.path).styles[0]?.name
+    return getPathSubSchema(snapshot, focusTextBlock.path)?.styles[0]?.name
   }
   return snapshot.context.schema.styles[0]?.name
 }

@@ -15,6 +15,11 @@ export function createUnorderedListRule(config: {
     on: /^(-|\*) /,
     guard: ({snapshot, event}) => {
       const subSchema = getPathSubSchema(snapshot, event.focusBlock.path)
+
+      if (!subSchema) {
+        return false
+      }
+
       const unorderedList = config.unorderedList({
         context: {schema: subSchema},
       })

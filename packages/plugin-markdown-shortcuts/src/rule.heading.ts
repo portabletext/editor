@@ -31,6 +31,11 @@ export function createHeadingRule(config: {
       const level = match.text.length - 1
 
       const subSchema = getPathSubSchema(snapshot, event.focusBlock.path)
+
+      if (!subSchema) {
+        return false
+      }
+
       const style = config.headingStyle({
         context: {schema: subSchema},
         props: {level},

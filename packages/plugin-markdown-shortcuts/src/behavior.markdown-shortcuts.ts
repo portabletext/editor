@@ -33,13 +33,17 @@ export function createMarkdownBehaviors(config: MarkdownBehaviorsConfig) {
       const focusBlock = selectors.getFocusBlock(snapshot)
       const focusTextBlock = selectors.getFocusTextBlock(snapshot)
 
-      if (!focusBlock) {
+      const focusSubSchema = focusBlock
+        ? getPathSubSchema(snapshot, focusBlock.path)
+        : undefined
+
+      if (!focusBlock || !focusSubSchema) {
         return false
       }
 
       const hrObject = config.horizontalRuleObject?.({
         context: {
-          schema: getPathSubSchema(snapshot, focusBlock.path),
+          schema: focusSubSchema,
           keyGenerator: snapshot.context.keyGenerator,
         },
       })
@@ -128,6 +132,11 @@ export function createMarkdownBehaviors(config: MarkdownBehaviorsConfig) {
       }
 
       const subSchema = getPathSubSchema(snapshot, focusTextBlock.path)
+
+      if (!subSchema) {
+        return false
+      }
+
       const defaultStyle = config.defaultStyle?.({
         context: {schema: subSchema},
       })

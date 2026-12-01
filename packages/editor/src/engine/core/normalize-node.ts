@@ -158,7 +158,7 @@ export const normalizeNode: WithEditorFirstArg<Editor['normalizeNode']> = (
           path,
           parent,
           defaultStyle: () =>
-            getPathSubSchema(editor.snapshot, path).styles.at(0)?.name,
+            getPathSubSchema(editor.snapshot, path)?.styles.at(0)?.name,
         }))
 
   if (fix) {

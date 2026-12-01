@@ -54,9 +54,8 @@ export function RenderSpan(props: RenderSpanProps) {
   const focused = useIsFocusedLeaf(serializedPath)
   const selected = useIsSelectedLeaf(serializedPath)
 
-  const decoratorSchemaTypes = subSchema.decorators.map(
-    (decorator) => decorator.name,
-  )
+  const decoratorSchemaTypes =
+    subSchema?.decorators.map((decorator) => decorator.name) ?? []
 
   const decorators = [
     ...new Set(
@@ -85,7 +84,7 @@ export function RenderSpan(props: RenderSpanProps) {
   let children = props.children
 
   for (const mark of decorators) {
-    const decoratorSchemaType = subSchema.decorators.find(
+    const decoratorSchemaType = subSchema?.decorators.find(
       (dec) => dec.name === mark,
     )
     if (!decoratorSchemaType) {
@@ -124,7 +123,7 @@ export function RenderSpan(props: RenderSpanProps) {
   }
 
   for (const annotationMarkDef of annotationMarkDefs) {
-    const annotationSchemaType = subSchema.annotations.find(
+    const annotationSchemaType = subSchema?.annotations.find(
       (t) => t.name === annotationMarkDef._type,
     )
     if (annotationSchemaType) {
