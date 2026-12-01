@@ -152,6 +152,27 @@ export interface PortableTextObject {
 }
 
 /**
+ * Whether `node` is an object in this schema (a block object, inline object
+ * or annotation), judged by `_type` alone: any typed object that isn't a
+ * text block or a span.
+ *
+ * Only `_type` is checked, so check `_key` and the other fields yourself
+ * before relying on them in a value that may be malformed.
+ *
+ * @public
+ */
+export function isObjectNode(
+  context: {schema: Schema},
+  node: unknown,
+): node is PortableTextObject {
+  return (
+    isTypedObject(node) &&
+    node._type !== context.schema.block.name &&
+    node._type !== context.schema.span.name
+  )
+}
+
+/**
  * @public
  */
 export type PortableTextChild = PortableTextSpan | PortableTextObject

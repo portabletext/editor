@@ -1,5 +1,5 @@
 import type {PortableTextObject} from '@portabletext/schema'
-import {isTypedObject} from '@portabletext/schema'
+import {isObjectNode} from '@portabletext/schema'
 import type {TraversalSnapshot} from './traversal-snapshot'
 
 /**
@@ -11,9 +11,5 @@ export function isObject(
   snapshot: TraversalSnapshot,
   node: unknown,
 ): node is PortableTextObject {
-  return (
-    isTypedObject(node) &&
-    node._type !== snapshot.context.schema.block.name &&
-    node._type !== snapshot.context.schema.span.name
-  )
+  return isObjectNode(snapshot.context, node)
 }
