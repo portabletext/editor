@@ -3597,3 +3597,32 @@ test('cached keys equal serialized paths through null fields and indexes', () =>
     '[_key=="k0"]["null"][_key=="k1"].children[0]',
   ])
 })
+
+describe('walkPath with siblings that share a key', () => {
+  test('a later sibling with the same key gets its index in its path and serialized key', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const duplicateKey = keyGenerator()
+    const fooBlock = {_key: duplicateKey, _type: 'block', children: []}
+    const barSpan = {_key: keyGenerator(), _type: 'span', text: 'bar'}
+    const barBlock = {_key: duplicateKey, _type: 'block', children: [barSpan]}
+    const walk = walkPath(snapshotOf([fooBlock, barBlock]), [
+      1,
+      'children',
+      {_key: 'k1'},
+    ])
+
+    expect(walk.status).toEqual('found')
+    if (walk.status !== 'found') {
+      return
+    }
+    expect(
+      walk.nodes.map((node) => ({
+        path: node.path,
+        key: Reflect.get(node, 'key'),
+      })),
+    ).toEqual([
+      {path: [1], key: '[1]'},
+      {path: [1, 'children', {_key: 'k1'}], key: '[1].children[_key=="k1"]'},
+    ])
+  })
+})

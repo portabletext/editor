@@ -1,4 +1,5 @@
 import {compileSchema} from '@portabletext/schema'
+import {createTestKeyGenerator} from '@portabletext/test'
 import {describe, expect, test} from 'vitest'
 import {createTestSnapshot} from '../../test-utils/create-test-snapshot'
 import {
@@ -708,3 +709,125 @@ describe(`${getNode.name} with a compact path to a text block`, () => {
     expect(getNode(snapshot, [0, 'body', 0, 0])).toEqual(undefined)
   })
 })
+
+describe(`${getNode.name} with siblings that share a key`, () => {
+  const schema = compileSchema(textBlockDepthsSchemaDefinition)
+  const containers = resolveTestbedContainers(schema, textBlockDepthsContainers)
+
+  test('the first sibling with a key keeps its keyed segment', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const duplicateKey = keyGenerator()
+    const fooBlock = textBlock(duplicateKey, keyGenerator(), 'foo')
+    const barBlock = textBlock(duplicateKey, keyGenerator(), 'bar')
+    const snapshot = createTestSnapshot({
+      context: {schema, containers, value: [fooBlock, barBlock]},
+    })
+
+    expect(getNode(snapshot, [0])).toEqual({
+      node: fooBlock,
+      path: [{_key: 'k0'}],
+    })
+    expect(getNode(snapshot, [{_key: 'k0'}])).toEqual({
+      node: fooBlock,
+      path: [{_key: 'k0'}],
+    })
+  })
+
+  test('a later sibling with the same key gets its index', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const duplicateKey = keyGenerator()
+    const fooBlock = textBlock(duplicateKey, keyGenerator(), 'foo')
+    const barBlock = textBlock(duplicateKey, keyGenerator(), 'bar')
+    const snapshot = createTestSnapshot({
+      context: {schema, containers, value: [fooBlock, barBlock]},
+    })
+
+    expect(getNode(snapshot, [1])).toEqual({node: barBlock, path: [1]})
+    expect(getNode(snapshot, [-1])).toEqual({node: barBlock, path: [1]})
+  })
+
+  test('a data path on a later sibling with the same key gets its index', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const duplicateKey = keyGenerator()
+    const fooBlock = textBlock(duplicateKey, keyGenerator(), 'foo')
+    const barBlock = textBlock(duplicateKey, keyGenerator(), 'bar')
+    const snapshot = createTestSnapshot({
+      context: {schema, containers, value: [fooBlock, barBlock]},
+    })
+
+    expect(getNode(snapshot, [1, 'style'])).toEqual({
+      node: barBlock,
+      path: [1],
+    })
+  })
+
+  test('a child of a later sibling with the same key keeps its own key below the index', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const duplicateKey = keyGenerator()
+    const fooBlock = textBlock(duplicateKey, keyGenerator(), 'foo')
+    const barBlock = textBlock(duplicateKey, keyGenerator(), 'bar')
+    const snapshot = createTestSnapshot({
+      context: {schema, containers, value: [fooBlock, barBlock]},
+    })
+
+    expect(getNode(snapshot, [1, 'children', {_key: 'k2'}])).toEqual({
+      node: barBlock.children[0],
+      path: [1, 'children', {_key: 'k2'}],
+    })
+  })
+
+  test('a later sibling with the same key inside a callout gets its index', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const duplicateKey = keyGenerator()
+    const fooBlock = textBlock(duplicateKey, keyGenerator(), 'foo')
+    const barBlock = textBlock(duplicateKey, keyGenerator(), 'bar')
+    const callout = {
+      _type: 'callout',
+      _key: calloutKey,
+      content: [fooBlock, barBlock],
+    }
+    const snapshot = createTestSnapshot({
+      context: {schema, containers, value: [callout]},
+    })
+
+    expect(getNode(snapshot, [{_key: 'k0'}, 'content', 1])).toEqual({
+      node: barBlock,
+      path: [{_key: 'k0'}, 'content', 1],
+    })
+    expect(getNode(snapshot, [{_key: 'k0'}, 'content', 0])).toEqual({
+      node: fooBlock,
+      path: [{_key: 'k0'}, 'content', {_key: 'k1'}],
+    })
+  })
+
+  test('a keyless node gets its index', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const fooBlock = textBlock(keyGenerator(), keyGenerator(), 'foo')
+    const keylessBlock = {
+      _type: 'block',
+      children: [{_type: 'span', _key: keyGenerator(), text: 'bar'}],
+      markDefs: [],
+      style: 'normal',
+    }
+    const snapshot = createTestSnapshot({
+      context: {
+        schema,
+        containers,
+        value: [fooBlock, keylessBlock] as never,
+      },
+    })
+
+    expect(getNode(snapshot, [1])).toEqual({node: keylessBlock, path: [1]})
+  })
+})
+
+function textBlock(key: string, spanKey: string, text: string) {
+  return {
+    _type: 'block',
+    _key: key,
+    children: [{_type: 'span', _key: spanKey, text, marks: []}],
+    markDefs: [],
+    style: 'normal',
+  }
+}

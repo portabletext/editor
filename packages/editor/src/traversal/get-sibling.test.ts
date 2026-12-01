@@ -1,4 +1,5 @@
 import {compileSchema} from '@portabletext/schema'
+import {createTestKeyGenerator} from '@portabletext/test'
 import {describe, expect, test} from 'vitest'
 import {createTestSnapshot} from '../../test-utils/create-test-snapshot'
 import {
@@ -542,5 +543,31 @@ describe(`${getSibling.name} at a data path`, () => {
     expect(
       getSibling(cellNotRegistered, path, {direction: 'previous'}),
     ).toEqual(undefined)
+  })
+})
+
+describe(`${getSibling.name} with siblings that share a key`, () => {
+  test('the next sibling with the same key gets its index', () => {
+    const schema = compileSchema(textBlockDepthsSchemaDefinition)
+    const containers = resolveTestbedContainers(
+      schema,
+      textBlockDepthsContainers,
+    )
+    const keyGenerator = createTestKeyGenerator()
+    const duplicateKey = keyGenerator()
+    const fooBlock = {_type: 'block', _key: duplicateKey, children: []}
+    const barBlock = {_type: 'block', _key: duplicateKey, children: []}
+    const snapshot = createTestSnapshot({
+      context: {schema, containers, value: [fooBlock, barBlock]},
+    })
+
+    expect(getSibling(snapshot, [0], {direction: 'next'})).toEqual({
+      node: barBlock,
+      path: [1],
+    })
+    expect(getSibling(snapshot, [1], {direction: 'previous'})).toEqual({
+      node: fooBlock,
+      path: [{_key: 'k0'}],
+    })
   })
 })

@@ -1650,3 +1650,35 @@ describe(`${getNodes.name} with a bound inside a callout with missing content`, 
     ).toEqual([])
   })
 })
+
+describe(`${getNodes.name} with siblings that share a key`, () => {
+  const schema = compileSchema(textBlockDepthsSchemaDefinition)
+  const containers = resolveTestbedContainers(schema, textBlockDepthsContainers)
+
+  test('a later sibling with the same key and a keyless node get their indexes', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const duplicateKey = keyGenerator()
+    const fooSpan = {_type: 'span', _key: keyGenerator(), text: 'foo'}
+    const barSpan = {_type: 'span', _key: keyGenerator(), text: 'bar'}
+    const bazSpan = {_type: 'span', _key: keyGenerator(), text: 'baz'}
+    const fooBlock = {_type: 'block', _key: duplicateKey, children: [fooSpan]}
+    const barBlock = {_type: 'block', _key: duplicateKey, children: [barSpan]}
+    const keylessBlock = {_type: 'block', children: [bazSpan]}
+    const snapshot = createTestSnapshot({
+      context: {
+        schema,
+        containers,
+        value: [fooBlock, barBlock, keylessBlock] as never,
+      },
+    })
+
+    expect(Array.from(getNodes(snapshot))).toEqual([
+      {node: fooBlock, path: [{_key: 'k0'}]},
+      {node: fooSpan, path: [{_key: 'k0'}, 'children', {_key: 'k1'}]},
+      {node: barBlock, path: [1]},
+      {node: barSpan, path: [1, 'children', {_key: 'k2'}]},
+      {node: keylessBlock, path: [2]},
+      {node: bazSpan, path: [2, 'children', {_key: 'k3'}]},
+    ])
+  })
+})

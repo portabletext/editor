@@ -267,3 +267,27 @@ describe(`${getParent.name} with a compact path to a text block`, () => {
     expect(getParent(snapshot, [0, 'body', 0, 0])).toEqual(undefined)
   })
 })
+
+describe(`${getParent.name} with siblings that share a key`, () => {
+  test('a parent that is a later sibling with the same key gets its index', () => {
+    const schema = compileSchema(textBlockDepthsSchemaDefinition)
+    const containers = resolveTestbedContainers(
+      schema,
+      textBlockDepthsContainers,
+    )
+    const keyGenerator = createTestKeyGenerator()
+    const duplicateKey = keyGenerator()
+    const fooSpan = {_type: 'span', _key: keyGenerator(), text: 'foo'}
+    const barSpan = {_type: 'span', _key: keyGenerator(), text: 'bar'}
+    const fooBlock = {_type: 'block', _key: duplicateKey, children: [fooSpan]}
+    const barBlock = {_type: 'block', _key: duplicateKey, children: [barSpan]}
+    const snapshot = createTestSnapshot({
+      context: {schema, containers, value: [fooBlock, barBlock]},
+    })
+
+    expect(getParent(snapshot, [1, 'children', {_key: 'k2'}])).toEqual({
+      node: barBlock,
+      path: [1],
+    })
+  })
+})
