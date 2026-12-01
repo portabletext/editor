@@ -1033,6 +1033,45 @@ describe(`${getSelectedValue.name} with containers`, () => {
     ])
   })
 
+  test('a selection ending below a callout with no content copies the callout with empty content', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const calloutKey = keyGenerator()
+    const block: PortableTextTextBlock = {
+      _type: 'block',
+      _key: blockKey,
+      children: [{_type: 'span', _key: spanKey, text: 'foo', marks: []}],
+      markDefs: [],
+      style: 'normal',
+    }
+    const value: Array<PortableTextBlock> = [
+      block,
+      {_type: 'callout', _key: calloutKey},
+    ]
+    const selection = {
+      anchor: {
+        path: [{_key: blockKey}, 'children', {_key: spanKey}],
+        offset: 0,
+      },
+      focus: {
+        path: [
+          {_key: calloutKey},
+          'content',
+          {_key: keyGenerator()},
+          'children',
+          {_key: keyGenerator()},
+        ],
+        offset: 0,
+      },
+    }
+
+    expect(getSelectedValue(createSnapshot(value, selection))).toEqual([
+      block,
+      {_type: 'callout', _key: calloutKey, content: []},
+    ])
+  })
+
   test('infinite nesting: callout inside table cell', () => {
     const nestedSchema = compileSchema(
       defineSchema({

@@ -1561,3 +1561,92 @@ describe(`${getNodes.name} with a compact path to a text block inside a field wi
     expect(Array.from(getNodes(snapshot, {at: [0, 0]}))).toEqual([])
   })
 })
+
+describe(`${getNodes.name} with a bound inside a callout with missing content`, () => {
+  test('a `from` inside missing content yields what it yields inside empty content', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const missingSnapshot = createTestSnapshot({
+      context: {
+        schema: depthsSchema,
+        containers: depthsContainers,
+        value: [{_type: 'callout', _key: calloutKey}],
+      },
+    })
+    const emptySnapshot = createTestSnapshot({
+      context: {
+        schema: depthsSchema,
+        containers: depthsContainers,
+        value: [{_type: 'callout', _key: calloutKey, content: []}],
+      },
+    })
+
+    expect(
+      Array.from(getNodes(missingSnapshot, {from: [0, 'content', 0]})),
+    ).toEqual([])
+    expect(
+      Array.from(getNodes(emptySnapshot, {from: [0, 'content', 0]})),
+    ).toEqual([])
+  })
+
+  test('a `to` inside missing content yields what it yields inside empty content', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const missingSnapshot = createTestSnapshot({
+      context: {
+        schema: depthsSchema,
+        containers: depthsContainers,
+        value: [{_type: 'callout', _key: calloutKey}],
+      },
+    })
+    const emptySnapshot = createTestSnapshot({
+      context: {
+        schema: depthsSchema,
+        containers: depthsContainers,
+        value: [{_type: 'callout', _key: calloutKey, content: []}],
+      },
+    })
+
+    expect(
+      Array.from(getNodes(missingSnapshot, {to: [0, 'content', 0]})),
+    ).toEqual([])
+    expect(
+      Array.from(getNodes(emptySnapshot, {to: [0, 'content', 0]})),
+    ).toEqual([])
+  })
+
+  test('a `from` inside non-array content yields what it yields inside empty content', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const blockKey = keyGenerator()
+    const nonArraySnapshot = createTestSnapshot({
+      context: {
+        schema: depthsSchema,
+        containers: depthsContainers,
+        value: [{_type: 'callout', _key: calloutKey, content: 'foo'}],
+      },
+    })
+    const emptySnapshot = createTestSnapshot({
+      context: {
+        schema: depthsSchema,
+        containers: depthsContainers,
+        value: [{_type: 'callout', _key: calloutKey, content: []}],
+      },
+    })
+
+    expect(
+      Array.from(
+        getNodes(nonArraySnapshot, {
+          from: [{_key: calloutKey}, 'content', {_key: blockKey}],
+        }),
+      ),
+    ).toEqual([])
+    expect(
+      Array.from(
+        getNodes(emptySnapshot, {
+          from: [{_key: calloutKey}, 'content', {_key: blockKey}],
+        }),
+      ),
+    ).toEqual([])
+  })
+})
