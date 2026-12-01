@@ -748,4 +748,53 @@ describe.skipIf(!isChromium)('Composition (IME) on Android', () => {
       .element(locator)
       .toHaveTextContent('か', {normalizeWhitespace: false})
   })
+
+  test('Scenario: Selecting right after focusing an editor that has a selection', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: defineSchema({}),
+      initialValue: [
+        {
+          _type: 'block',
+          _key: blockKey,
+          children: [
+            {_type: 'span', _key: spanKey, text: 'hello world', marks: []},
+          ],
+          markDefs: [],
+          style: 'normal',
+        },
+      ],
+    })
+    const spanPath = [{_key: blockKey}, 'children', {_key: spanKey}]
+    const end = {path: spanPath, offset: 11}
+    const middle = {path: spanPath, offset: 5}
+
+    await userEvent.click(locator)
+    editor.send({type: 'select', at: {anchor: end, focus: end}})
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.selection).toEqual({
+        anchor: end,
+        focus: end,
+        backward: false,
+      })
+    })
+
+    editor.send({type: 'focus'})
+    editor.send({type: 'select', at: {anchor: middle, focus: middle}})
+
+    // The DOM caret only reaches offset 5 once the render that follows the
+    // `select` has synced it, which is the render that applied the stale
+    // selection from `focus` before.
+    await vi.waitFor(() => {
+      expect(window.getSelection()?.anchorOffset).toEqual(5)
+      expect(editor.getSnapshot().context.selection).toEqual({
+        anchor: middle,
+        focus: middle,
+        backward: false,
+      })
+    })
+  })
 })
