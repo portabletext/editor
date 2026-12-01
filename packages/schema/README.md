@@ -112,6 +112,7 @@ text formatting.
 | `isTextBlockNode({schema}, node)` | a text block shape, when `_type` is `schema.block.name`                                 |
 | `isSpan({schema}, child)`         | `PortableTextSpan`, when `_type` is `schema.span.name` and `text` is a string           |
 | `isSpanNode({schema}, node)`      | a span shape, when `_type` is `schema.span.name`                                        |
+| `isObjectNode({schema}, node)`    | `PortableTextObject`, when `_type` is not `schema.block.name` or `schema.span.name`     |
 
 `isTypedObject` takes no schema. The other guards take a `{schema}` context
 with a compiled `Schema`.
@@ -121,6 +122,9 @@ structurally incomplete nodes, such as a text block without `children` or a
 span without `text`. Their narrowed types mark `children` and `text` as
 optional, but `_key` and the remaining fields are not checked. Verify them
 before relying on them in a value that may be malformed.
+
+`isObjectNode` checks `_type` only too: it matches any typed object whose
+`_type` is not the block or span name, whether or not the schema registers it.
 
 ```ts
 import {

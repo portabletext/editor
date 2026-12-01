@@ -1,5 +1,5 @@
+import {isObjectNode} from '@portabletext/schema'
 import {createTextBlock} from './create-nodes'
-import {isObjectNode} from './node-kinds'
 import type {
   CaretContext,
   CaretCorrection,
@@ -17,7 +17,7 @@ export function getContainerFieldCorrection(
 ): CaretCorrection | undefined {
   const {node, path} = entry
 
-  if (!isObjectNode(context.schema, node)) {
+  if (!isObjectNode(context, node)) {
     return undefined
   }
 

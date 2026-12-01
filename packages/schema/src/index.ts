@@ -26,6 +26,7 @@ export type {
   StyleSchemaType,
 } from './schema'
 export {
+  isObjectNode,
   isSpan,
   isSpanNode,
   isTextBlock,
