@@ -11,7 +11,11 @@ import {getSpan} from './get-span'
 import {getTextBlock} from './get-text-block'
 import {getBlock, isBlock} from './is-block'
 import {isInline} from './is-inline'
-import {resolveTestbedContainers} from './node-traversal-testbed'
+import {
+  createNodeTraversalTestbed,
+  resolveTestbedContainers,
+  tableContainers,
+} from './node-traversal-testbed'
 
 const depthsSchema = compileSchema(textBlockDepthsSchemaDefinition)
 const depthsContainers = resolveTestbedContainers(
@@ -266,19 +270,16 @@ describe(isBlock.name, () => {
       markDefs: [],
       style: 'normal',
     }
+    const outer = {
+      _type: 'block',
+      _key: keyGenerator(),
+      children: [nested],
+      markDefs: [],
+      style: 'normal',
+    }
     const snapshot = createTestSnapshot({
       context: {
-        value: [
-          span,
-          nested,
-          {
-            _type: 'block',
-            _key: keyGenerator(),
-            children: [nested],
-            markDefs: [],
-            style: 'normal',
-          },
-        ],
+        value: [span, nested, outer],
       },
     })
 
@@ -293,28 +294,34 @@ describe(isBlock.name, () => {
     expect(isInline(snapshot, [2, 'children', 0])).toEqual(true)
     expect(getTextBlock(snapshot, [2, 'children', 0])).toEqual(undefined)
     expect(getSpan(snapshot, [2, 'children', 0])).toEqual(undefined)
-    expect(getNode(snapshot, [2, 'children', 0, 'children', 0])).toEqual(
-      undefined,
-    )
-    expect(getNode(snapshot, [2, 'markDefs', 0])).toEqual(undefined)
+    expect(getNode(snapshot, [2, 'children', 0, 'children', 0])).toEqual({
+      node: nested,
+      path: [{_key: outer._key}, 'children', {_key: nested._key}],
+    })
+    expect(getNode(snapshot, [2, 'markDefs', 0])).toEqual({
+      node: outer,
+      path: [{_key: outer._key}],
+    })
     expect(getNode(snapshot, [])).toEqual(undefined)
   })
 
   test('classifies malformed text payloads by position', () => {
     const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const malformed = {
+      _type: 'block',
+      _key: keyGenerator(),
+      children: [42],
+      markDefs: [42],
+    }
     const snapshot = createTestSnapshot({
       context: {
         value: [
           {
             _type: 'block',
-            _key: keyGenerator(),
+            _key: blockKey,
             children: [
-              {
-                _type: 'block',
-                _key: keyGenerator(),
-                children: [42],
-                markDefs: [42],
-              },
+              malformed,
               {_type: 'span', _key: keyGenerator(), text: 42},
             ],
             markDefs: [],
@@ -329,12 +336,14 @@ describe(isBlock.name, () => {
     expect(getTextBlock(snapshot, [0, 'children', 0])).toEqual(undefined)
     expect(getSpan(snapshot, [0, 'children', 0])).toEqual(undefined)
     expect(isInline(snapshot, [0, 'children', 1])).toEqual(true)
-    expect(getNode(snapshot, [0, 'children', 0, 'children', 0])).toEqual(
-      undefined,
-    )
-    expect(getNode(snapshot, [0, 'children', 0, 'markDefs', 0])).toEqual(
-      undefined,
-    )
+    expect(getNode(snapshot, [0, 'children', 0, 'children', 0])).toEqual({
+      node: malformed,
+      path: [{_key: blockKey}, 'children', {_key: malformed._key}],
+    })
+    expect(getNode(snapshot, [0, 'children', 0, 'markDefs', 0])).toEqual({
+      node: malformed,
+      path: [{_key: blockKey}, 'children', {_key: malformed._key}],
+    })
   })
 })
 
@@ -389,7 +398,7 @@ describe(`${isBlock.name} at a path that names no node`, () => {
     expect(isBlock(snapshot, [])).toEqual(false)
   })
 
-  test('an index into a block object field is not a block', () => {
+  test('an index into a block object field names the block object', () => {
     const keyGenerator = createTestKeyGenerator()
     const imageKey = keyGenerator()
     const snapshot = createTestSnapshot({
@@ -399,10 +408,10 @@ describe(`${isBlock.name} at a path that names no node`, () => {
       },
     })
 
-    expect(isBlock(snapshot, [{_key: imageKey}, 'caption', 0])).toEqual(false)
+    expect(isBlock(snapshot, [{_key: imageKey}, 'caption', 0])).toEqual(true)
   })
 
-  test('a missing key in a block object field is not a block', () => {
+  test('a missing key in a block object field names the block object', () => {
     const keyGenerator = createTestKeyGenerator()
     const imageKey = keyGenerator()
     const snapshot = createTestSnapshot({
@@ -414,6 +423,88 @@ describe(`${isBlock.name} at a path that names no node`, () => {
 
     expect(
       isBlock(snapshot, [{_key: imageKey}, 'markDefs', {_key: 'missing'}]),
-    ).toEqual(false)
+    ).toEqual(true)
+  })
+})
+
+describe(`${isBlock.name} and ${getBlock.name} at a data path`, () => {
+  const testbed = createNodeTraversalTestbed()
+  const codeBlockNotRegistered = {
+    ...testbed.snapshot,
+    context: {
+      ...testbed.snapshot.context,
+      containers: resolveTestbedContainers(
+        testbed.context.schema,
+        tableContainers,
+      ),
+    },
+  }
+  const cellNotRegistered = {
+    ...testbed.snapshot,
+    context: {
+      ...testbed.snapshot.context,
+      containers: resolveTestbedContainers(
+        testbed.context.schema,
+        tableContainers.slice(0, 2),
+      ),
+    },
+  }
+  const cellPath = [
+    {_key: 'k26'},
+    'rows',
+    {_key: 'k21'},
+    'cells',
+    {_key: 'k17'},
+  ]
+
+  test('an annotation path names the text block', () => {
+    const path = [{_key: 'k3'}, 'markDefs', {_key: 'mark1'}]
+
+    expect(isBlock(testbed.snapshot, path)).toEqual(true)
+    expect(getBlock(testbed.snapshot, path)).toEqual({
+      node: testbed.textBlock1,
+      path: [{_key: 'k3'}],
+    })
+  })
+
+  test('an annotation path in a cell names the text block', () => {
+    const blockPath = [...cellPath, 'content', {_key: 'k14'}]
+    const path = [...blockPath, 'markDefs', {_key: 'mark1'}]
+
+    expect(isBlock(testbed.snapshot, path)).toEqual(true)
+    expect(getBlock(testbed.snapshot, path)).toEqual({
+      node: testbed.cellBlock1,
+      path: blockPath,
+    })
+  })
+
+  test('a path into a container that is not registered names the container', () => {
+    const path = [{_key: 'k11'}, 'code', {_key: 'k8'}]
+
+    expect(isBlock(codeBlockNotRegistered, path)).toEqual(true)
+    expect(getBlock(codeBlockNotRegistered, path)).toEqual({
+      node: testbed.codeBlock,
+      path: [{_key: 'k11'}],
+    })
+  })
+
+  test('a path into a cell that is not registered names the cell', () => {
+    const path = [...cellPath, 'content', {_key: 'k14'}]
+
+    expect(isBlock(cellNotRegistered, path)).toEqual(true)
+    expect(getBlock(cellNotRegistered, path)).toEqual({
+      node: testbed.cell1,
+      path: cellPath,
+    })
+  })
+
+  test('a field path keeps naming the text block', () => {
+    const path = [{_key: 'k3'}, 'style']
+
+    expect(isBlock(testbed.snapshot, path)).toEqual(true)
+    expect(getBlock(testbed.snapshot, path)).toEqual({
+      node: testbed.textBlock1,
+      path: [{_key: 'k3'}],
+    })
   })
 })

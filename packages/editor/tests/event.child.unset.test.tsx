@@ -4,6 +4,8 @@ import {describe, expect, test, vi} from 'vitest'
 import {userEvent} from 'vitest/browser'
 import {defineSchema, type Patch} from '../src'
 import {EventListenerPlugin} from '../src/plugins'
+import {NodePlugin} from '../src/plugins/plugin.node'
+import {defineContainer} from '../src/renderers/renderer.types'
 import {createTestEditor} from '../src/test/vitest'
 
 describe('event.child.unset', () => {
@@ -499,6 +501,89 @@ describe('event.child.unset', () => {
             },
             {
               ...initialValue[0]!.children[2],
+            },
+          ],
+        },
+      ])
+    })
+  })
+
+  test("Scenario: `child.unset` at a path into a container's data unsets props on the container", async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const sectionKey = keyGenerator()
+    const metadataKey = keyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: defineSchema({
+        decorators: [{name: 'strong'}],
+        blockObjects: [
+          {
+            name: 'section',
+            fields: [
+              {name: 'title', type: 'string'},
+              {name: 'metadata', type: 'array', of: [{type: 'meta'}]},
+              {name: 'body', type: 'array', of: [{type: 'block'}]},
+            ],
+          },
+        ],
+      }),
+      initialValue: [
+        {
+          _type: 'section',
+          _key: sectionKey,
+          title: 'foo',
+          metadata: [{_type: 'meta', _key: metadataKey}],
+          body: [
+            {
+              _type: 'block',
+              _key: blockKey,
+              children: [
+                {_type: 'span', _key: spanKey, text: 'bar', marks: ['strong']},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ],
+      children: (
+        <NodePlugin
+          nodes={[
+            defineContainer({
+              type: 'section',
+              arrayField: 'body',
+              render: ({attributes, children}) => (
+                <section {...attributes}>{children}</section>
+              ),
+            }),
+          ]}
+        />
+      ),
+    })
+
+    editor.send({
+      type: 'child.unset',
+      at: [{_key: sectionKey}, 'metadata', {_key: metadataKey}],
+      props: ['title'],
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'section',
+          _key: sectionKey,
+          metadata: [{_type: 'meta', _key: metadataKey}],
+          body: [
+            {
+              _type: 'block',
+              _key: blockKey,
+              children: [
+                {_type: 'span', _key: spanKey, text: 'bar', marks: ['strong']},
+              ],
+              markDefs: [],
+              style: 'normal',
             },
           ],
         },

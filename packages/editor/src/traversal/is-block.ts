@@ -14,7 +14,7 @@ import {ancestorNodes, walkedNode, walkPath} from './walk-path'
 export function isBlock(snapshot: TraversalSnapshot, path: Path): boolean {
   const walk = walkPath(snapshot, path)
 
-  if (!walkedNode(walk)) {
+  if (!walkedNode(walk) && !getNode(snapshot, path)) {
     return false
   }
 
@@ -44,7 +44,7 @@ export function getBlock(
     return undefined
   }
 
-  if (!isBlock(snapshot, path)) {
+  if (!isBlock(snapshot, entry.path)) {
     return undefined
   }
 

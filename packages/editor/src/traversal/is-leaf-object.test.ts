@@ -8,7 +8,11 @@ import type {
   RegisteredContainer,
 } from '../schema/resolve-containers'
 import {isLeafObject} from './is-leaf-object'
-import {createNodeTraversalTestbed} from './node-traversal-testbed'
+import {
+  createNodeTraversalTestbed,
+  resolveTestbedContainers,
+  tableContainers,
+} from './node-traversal-testbed'
 
 function registeredContainerFor(
   type: string,
@@ -459,5 +463,105 @@ describe(isLeafObject.name, () => {
         isLeafObject(emptyContext, testbed.textBlock1, [{_key: 'k3'}]),
       ).toBe(false)
     })
+  })
+})
+
+describe(`${isLeafObject.name} for the node that owns a data path`, () => {
+  const testbed = createNodeTraversalTestbed()
+  const codeBlockNotRegistered = {
+    ...testbed.snapshot,
+    context: {
+      ...testbed.snapshot.context,
+      containers: resolveTestbedContainers(
+        testbed.context.schema,
+        tableContainers,
+      ),
+    },
+  }
+  const cellNotRegistered = {
+    ...testbed.snapshot,
+    context: {
+      ...testbed.snapshot.context,
+      containers: resolveTestbedContainers(
+        testbed.context.schema,
+        tableContainers.slice(0, 2),
+      ),
+    },
+  }
+  const cellPath = [
+    {_key: 'k26'},
+    'rows',
+    {_key: 'k21'},
+    'cells',
+    {_key: 'k17'},
+  ]
+
+  test('the text block that owns an annotation is not a leaf object', () => {
+    expect(
+      isLeafObject(testbed.snapshot, testbed.textBlock1, [
+        {_key: 'k3'},
+        'markDefs',
+        {_key: 'mark1'},
+      ]),
+    ).toEqual(false)
+  })
+
+  test('a registered container that owns a data path is not a leaf object', () => {
+    const table = {...testbed.table, notes: [{_type: 'note', _key: 'n0'}]}
+    const snapshot = {
+      ...testbed.snapshot,
+      context: {
+        ...testbed.snapshot.context,
+        value: [...testbed.snapshot.context.value.slice(0, 4), table],
+      },
+    }
+
+    expect(
+      isLeafObject(snapshot, table, [{_key: 'k26'}, 'notes', {_key: 'n0'}]),
+    ).toEqual(false)
+  })
+
+  test('a container that is not registered and owns a data path is a leaf object', () => {
+    expect(
+      isLeafObject(codeBlockNotRegistered, testbed.codeBlock, [
+        {_key: 'k11'},
+        'code',
+        {_key: 'k8'},
+      ]),
+    ).toEqual(true)
+  })
+
+  test('a cell that is not registered and owns a data path is a leaf object', () => {
+    expect(
+      isLeafObject(cellNotRegistered, testbed.cell1, [
+        ...cellPath,
+        'content',
+        {_key: 'k14'},
+      ]),
+    ).toEqual(true)
+  })
+
+  test('a text block in a cell that owns an annotation is not a leaf object', () => {
+    expect(
+      isLeafObject(testbed.snapshot, testbed.cellBlock1, [
+        ...cellPath,
+        'content',
+        {_key: 'k14'},
+        'markDefs',
+        {_key: 'mark1'},
+      ]),
+    ).toEqual(false)
+  })
+
+  test('a span inside a container that is not registered keeps its shape answer', () => {
+    expect(
+      isLeafObject(codeBlockNotRegistered, testbed.codeSpan1, [
+        {_key: 'k11'},
+        'code',
+        {_key: 'k8'},
+        'children',
+        {_key: 'k7'},
+      ]),
+    ).toEqual(false)
   })
 })

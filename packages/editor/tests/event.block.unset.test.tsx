@@ -809,4 +809,52 @@ describe('event.block.unset', () => {
       ])
     })
   })
+
+  test('Scenario: `block.unset` at an annotation path unsets props on the text block', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const linkKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: defineSchema({
+        styles: [{name: 'normal'}, {name: 'h1'}],
+        lists: [{name: 'bullet'}],
+        annotations: [{name: 'link', fields: [{name: 'href', type: 'string'}]}],
+      }),
+      initialValue: [
+        {
+          _key: blockKey,
+          _type: 'block',
+          children: [
+            {_key: spanKey, _type: 'span', text: 'foo', marks: [linkKey]},
+          ],
+          markDefs: [{_key: linkKey, _type: 'link', href: 'https://a'}],
+          style: 'h1',
+          listItem: 'bullet',
+          level: 1,
+        },
+      ],
+    })
+
+    editor.send({
+      type: 'block.unset',
+      at: [{_key: blockKey}, 'markDefs', {_key: linkKey}],
+      props: ['listItem', 'level'],
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _key: blockKey,
+          _type: 'block',
+          children: [
+            {_key: spanKey, _type: 'span', text: 'foo', marks: [linkKey]},
+          ],
+          markDefs: [{_key: linkKey, _type: 'link', href: 'https://a'}],
+          style: 'h1',
+        },
+      ])
+    })
+  })
 })

@@ -1,4 +1,4 @@
-import {compileSchema} from '@portabletext/schema'
+import {compileSchema, defineSchema} from '@portabletext/schema'
 import {createTestKeyGenerator} from '@portabletext/test'
 import {describe, expect, test} from 'vitest'
 import {createTestSnapshot} from '../../test-utils/create-test-snapshot'
@@ -6,6 +6,7 @@ import {
   textBlockDepthsContainers,
   textBlockDepthsSchemaDefinition,
 } from '../../test-utils/text-block-depths'
+import {defineContainer} from '../renderers/renderer.types'
 import {getContainer} from '../traversal/get-container'
 import {resolveTestbedContainers} from '../traversal/node-traversal-testbed'
 import {resolveContainerAt} from './resolve-container-at'
@@ -134,5 +135,68 @@ describe(`${getContainer.name} with a node addressed by index`, () => {
     expect(getContainer(snapshot, [{_key: calloutKey}, 'content', 0])).toEqual(
       undefined,
     )
+  })
+})
+
+describe(`${getContainer.name} with a data path`, () => {
+  const schema = compileSchema(
+    defineSchema({
+      blockObjects: [
+        {
+          name: 'section',
+          fields: [
+            {name: 'metadata', type: 'array', of: [{type: 'meta'}]},
+            {
+              name: 'body',
+              type: 'array',
+              of: [{type: 'block'}, {type: 'section'}],
+            },
+          ],
+        },
+      ],
+    }),
+  )
+  const containers = resolveTestbedContainers(schema, [
+    defineContainer({type: 'section', arrayField: 'body'}),
+  ])
+
+  test('a path into a container field other than its child field resolves to the container', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const metadataKey = keyGenerator()
+    const innerSection = {
+      _type: 'section',
+      _key: keyGenerator(),
+      metadata: [{_type: 'meta', _key: metadataKey}],
+      body: [],
+    }
+    const outerSection = {
+      _type: 'section',
+      _key: keyGenerator(),
+      metadata: [{_type: 'meta', _key: metadataKey}],
+      body: [innerSection],
+    }
+    const snapshot = createTestSnapshot({
+      context: {schema, containers, value: [outerSection] as never},
+    })
+
+    expect(
+      getContainer(snapshot, [
+        {_key: outerSection._key},
+        'metadata',
+        {_key: metadataKey},
+      ]),
+    ).toEqual({node: outerSection, path: [{_key: outerSection._key}]})
+    expect(
+      getContainer(snapshot, [
+        {_key: outerSection._key},
+        'body',
+        {_key: innerSection._key},
+        'metadata',
+        {_key: metadataKey},
+      ]),
+    ).toEqual({
+      node: innerSection,
+      path: [{_key: outerSection._key}, 'body', {_key: innerSection._key}],
+    })
   })
 })

@@ -30,7 +30,7 @@ export function getText(
   let text = ''
 
   for (const descendant of getNodes(snapshot, {
-    at: path,
+    at: entry.path,
     match: (node, nodePath) =>
       isSpan(snapshot.context, node) && isInline(snapshot, nodePath),
   })) {

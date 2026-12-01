@@ -527,4 +527,77 @@ describe('event.child.set', () => {
       ])
     })
   })
+
+  test("Scenario: `child.set` at a path into an inline object's data sets props on the inline object", async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const stockTickerKey = keyGenerator()
+    const tagKey = keyGenerator()
+    const barSpanKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: defineSchema({
+        inlineObjects: [
+          {
+            name: 'stock-ticker',
+            fields: [
+              {name: 'symbol', type: 'string'},
+              {name: 'tags', type: 'array', of: [{type: 'tag'}]},
+            ],
+          },
+        ],
+      }),
+      initialValue: [
+        {
+          _type: 'block',
+          _key: blockKey,
+          children: [
+            {_type: 'span', _key: fooSpanKey, text: 'foo', marks: []},
+            {
+              _type: 'stock-ticker',
+              _key: stockTickerKey,
+              tags: [{_type: 'tag', _key: tagKey}],
+            },
+            {_type: 'span', _key: barSpanKey, text: 'bar', marks: []},
+          ],
+          markDefs: [],
+          style: 'normal',
+        },
+      ],
+    })
+
+    editor.send({
+      type: 'child.set',
+      at: [
+        {_key: blockKey},
+        'children',
+        {_key: stockTickerKey},
+        'tags',
+        {_key: tagKey},
+      ],
+      props: {symbol: 'baz'},
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'block',
+          _key: blockKey,
+          children: [
+            {_type: 'span', _key: fooSpanKey, text: 'foo', marks: []},
+            {
+              _type: 'stock-ticker',
+              _key: stockTickerKey,
+              tags: [{_type: 'tag', _key: tagKey}],
+              symbol: 'baz',
+            },
+            {_type: 'span', _key: barSpanKey, text: 'bar', marks: []},
+          ],
+          markDefs: [],
+          style: 'normal',
+        },
+      ])
+    })
+  })
 })

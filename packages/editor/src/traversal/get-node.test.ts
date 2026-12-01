@@ -257,7 +257,7 @@ describe(getNode.name, () => {
     expect(entry?.path).toEqual([{_key: 'k26'}, 'rows', {_key: 'k25'}])
   })
 
-  test('node inside non-editable container returns undefined', () => {
+  test('node inside a container that is not registered returns the container', () => {
     const tableOnly = resolveTestbedContainers(
       testbed.context.schema,
       tableContainers,
@@ -270,7 +270,111 @@ describe(getNode.name, () => {
         },
         [{_key: 'k11'}, 'code', {_key: 'k8'}],
       ),
-    ).toBeUndefined()
+    ).toEqual({node: testbed.codeBlock, path: [{_key: 'k11'}]})
+  })
+})
+
+describe(`${getNode.name} at a path into data returns the node that owns it`, () => {
+  const testbed = createNodeTraversalTestbed()
+
+  test('a span inside a container that is not registered', () => {
+    const tableOnly = resolveTestbedContainers(
+      testbed.context.schema,
+      tableContainers,
+    )
+    expect(
+      getNode(
+        {
+          ...testbed.snapshot,
+          context: {...testbed.snapshot.context, containers: tableOnly},
+        },
+        [{_key: 'k11'}, 'code', {_key: 'k10'}, 'children', {_key: 'k9'}],
+      ),
+    ).toEqual({node: testbed.codeBlock, path: [{_key: 'k11'}]})
+  })
+
+  test('a block inside a container that is not registered, nested in registered containers', () => {
+    const containers = resolveTestbedContainers(testbed.context.schema, [
+      {kind: 'container', type: 'table', arrayField: 'rows'},
+      {kind: 'container', type: 'row', arrayField: 'cells'},
+    ])
+    expect(
+      getNode(
+        {
+          ...testbed.snapshot,
+          context: {...testbed.snapshot.context, containers},
+        },
+        [
+          {_key: 'k26'},
+          'rows',
+          {_key: 'k21'},
+          'cells',
+          {_key: 'k17'},
+          'content',
+          {_key: 'k16'},
+        ],
+      ),
+    ).toEqual({
+      node: testbed.cell1,
+      path: [{_key: 'k26'}, 'rows', {_key: 'k21'}, 'cells', {_key: 'k17'}],
+    })
+  })
+
+  test('a span inside a container that is not registered, nested in registered containers', () => {
+    const containers = resolveTestbedContainers(testbed.context.schema, [
+      {kind: 'container', type: 'table', arrayField: 'rows'},
+      {kind: 'container', type: 'row', arrayField: 'cells'},
+    ])
+    expect(
+      getNode(
+        {
+          ...testbed.snapshot,
+          context: {...testbed.snapshot.context, containers},
+        },
+        [
+          {_key: 'k26'},
+          'rows',
+          {_key: 'k21'},
+          'cells',
+          {_key: 'k17'},
+          'content',
+          {_key: 'k14'},
+          'children',
+          {_key: 'k12'},
+          'text',
+        ],
+      ),
+    ).toEqual({
+      node: testbed.cell1,
+      path: [{_key: 'k26'}, 'rows', {_key: 'k21'}, 'cells', {_key: 'k17'}],
+    })
+  })
+
+  test('an annotation on a text block inside registered containers', () => {
+    expect(
+      getNode(testbed.snapshot, [
+        {_key: 'k26'},
+        'rows',
+        {_key: 'k21'},
+        'cells',
+        {_key: 'k17'},
+        'content',
+        {_key: 'k14'},
+        'markDefs',
+        {_key: 'mark1'},
+      ]),
+    ).toEqual({
+      node: testbed.cellBlock1,
+      path: [
+        {_key: 'k26'},
+        'rows',
+        {_key: 'k21'},
+        'cells',
+        {_key: 'k17'},
+        'content',
+        {_key: 'k14'},
+      ],
+    })
   })
 })
 
@@ -321,24 +425,96 @@ describe(`${getNode.name} strips trailing field-name segments`, () => {
     expect(second?.path).toEqual([{_key: 'k4'}])
   })
 
-  test('annotation path returns undefined (use getAnnotation instead)', () => {
-    // `markDefs` is a sidecar field on a text block: annotations live
-    // alongside `children`, not inside the value tree's descent. A path
-    // that digs into `markDefs` past the field name can't be resolved
-    // by `getNode` — use `getAnnotation`.
+  test('annotation path returns the text block that owns `markDefs`', () => {
+    const entry = getNode(testbed.snapshot, [
+      {_key: 'k3'},
+      'markDefs',
+      {_key: 'mark1'},
+    ])
+    expect(entry?.node).toBe(testbed.textBlock1)
+    expect(entry?.path).toEqual([{_key: 'k3'}])
+  })
+
+  test('annotation path with trailing field returns the text block that owns `markDefs`', () => {
+    const entry = getNode(testbed.snapshot, [
+      {_key: 'k3'},
+      'markDefs',
+      {_key: 'mark1'},
+      'href',
+    ])
+    expect(entry?.node).toBe(testbed.textBlock1)
+    expect(entry?.path).toEqual([{_key: 'k3'}])
+  })
+
+  test('a range after the structural child field returns `undefined`', () => {
     expect(
-      getNode(testbed.snapshot, [{_key: 'k3'}, 'markDefs', {_key: 'mark1'}]),
+      getNode(testbed.snapshot, [{_key: 'k3'}, 'children', [0, 1], 0]),
     ).toBeUndefined()
   })
 
-  test('annotation path with trailing field returns undefined', () => {
+  test('an indexed path into a registered container whose child field is missing returns `undefined`', () => {
+    const {code: _code, ...codeBlock} = testbed.codeBlock
+    const snapshot = {
+      ...testbed.snapshot,
+      context: {...testbed.snapshot.context, value: [codeBlock]},
+    }
+
+    expect(getNode(snapshot, [{_key: 'k11'}, 'code', 0])).toBeUndefined()
+  })
+
+  test('a keyed path into a registered container whose child field is missing returns `undefined`', () => {
+    const {code: _code, ...codeBlock} = testbed.codeBlock
+    const snapshot = {
+      ...testbed.snapshot,
+      context: {...testbed.snapshot.context, value: [codeBlock]},
+    }
+
     expect(
-      getNode(testbed.snapshot, [
-        {_key: 'k3'},
-        'markDefs',
-        {_key: 'mark1'},
-        'href',
-      ]),
+      getNode(snapshot, [{_key: 'k11'}, 'code', {_key: 'k8'}]),
+    ).toBeUndefined()
+  })
+
+  test('an indexed path into a registered container whose child field is not an array returns `undefined`', () => {
+    const codeBlock = {...testbed.codeBlock, code: 'foo'}
+    const snapshot = {
+      ...testbed.snapshot,
+      context: {...testbed.snapshot.context, value: [codeBlock]},
+    }
+
+    expect(getNode(snapshot, [{_key: 'k11'}, 'code', 0])).toBeUndefined()
+  })
+
+  test('a keyed path into a registered container whose child field is not an array returns `undefined`', () => {
+    const codeBlock = {...testbed.codeBlock, code: 'foo'}
+    const snapshot = {
+      ...testbed.snapshot,
+      context: {...testbed.snapshot.context, value: [codeBlock]},
+    }
+
+    expect(
+      getNode(snapshot, [{_key: 'k11'}, 'code', {_key: 'k8'}]),
+    ).toBeUndefined()
+  })
+
+  test('an indexed path into a text block whose `children` is missing returns `undefined`', () => {
+    const {children: _children, ...textBlock} = testbed.textBlock2
+    const snapshot = {
+      ...testbed.snapshot,
+      context: {...testbed.snapshot.context, value: [textBlock]},
+    }
+
+    expect(getNode(snapshot, [{_key: 'k6'}, 'children', 0])).toBeUndefined()
+  })
+
+  test('a keyed path into a text block whose `children` is missing returns `undefined`', () => {
+    const {children: _children, ...textBlock} = testbed.textBlock2
+    const snapshot = {
+      ...testbed.snapshot,
+      context: {...testbed.snapshot.context, value: [textBlock]},
+    }
+
+    expect(
+      getNode(snapshot, [{_key: 'k6'}, 'children', {_key: 'k5'}]),
     ).toBeUndefined()
   })
 

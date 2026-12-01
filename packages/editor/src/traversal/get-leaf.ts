@@ -38,10 +38,11 @@ export function getLeaf(
     if (!entry) {
       return undefined
     }
-    const children = getChildren(snapshot, currentPath)
+    const children = getChildren(snapshot, entry.path)
     if (children.length === 0) {
       return entry
     }
+    currentPath = entry.path
   }
 
   // Descend to deepest leaf
