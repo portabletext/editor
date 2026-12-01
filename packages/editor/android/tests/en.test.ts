@@ -32,22 +32,19 @@ test('Scenario: Typing kyou twice into an empty block', async (context) => {
 })
 
 // The placeholder must not count as text before the caret, or Gboard reads the empty block as mid-sentence and leaves the first word lowercase.
-;(inject('thumbjarDevice') === 'ios' ? test.fails : test)(
-  'Scenario: Typing kyou twice into an empty block with a placeholder',
-  async (context) => {
-    const run = await runOnDevice(context, {
-      keyboard: 'en',
-      url: 'http://localhost:8765/editor.html?placeholder=Type%20something',
-      prefix: '',
-      steps: [
-        {type: 'compose', letters: 'kyou', commit: 'space'},
-        {type: 'compose', letters: 'kyou', commit: 'space'},
-      ],
-    })
+test('Scenario: Typing kyou twice into an empty block with a placeholder', async (context) => {
+  const run = await runOnDevice(context, {
+    keyboard: 'en',
+    url: 'http://localhost:8765/editor.html?placeholder=Type%20something',
+    prefix: '',
+    steps: [
+      {type: 'compose', letters: 'kyou', commit: 'space'},
+      {type: 'compose', letters: 'kyou', commit: 'space'},
+    ],
+  })
 
-    expect(run.text).toEqual('Kyou kyou ')
-  },
-)
+  expect(run.text).toEqual('Kyou kyou ')
+})
 
 test('Scenario: Typing kyou twice after existing text', async (context) => {
   const run = await runOnDevice(context, {
