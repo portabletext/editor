@@ -30,6 +30,7 @@ import type {
   Decoration,
   DecorationMapping,
   EditorSelection,
+  EditorSelectionPoint,
   RangeDecoration,
 } from '../types/editor'
 import type {PortableTextEditorEngine} from '../types/editor-engine'
@@ -488,11 +489,54 @@ function operationTouchesRange(
     }
     case 'set':
     case 'unset':
-    case 'insert':
-      return rangeIntersects(editorEngine.snapshot, range, operation.path)
+    case 'insert': {
+      const snapshot = editorEngine.snapshot
+      const walk = walkPath(snapshot, operation.path)
+
+      if (walk.status !== 'found' || walk.rest.length === 0) {
+        return rangeIntersects(snapshot, range, operation.path)
+      }
+
+      // The path ends in data, so the operation changes the node that owns
+      // it. Changing its child array touches the range if the node does.
+      // Changing its own data touches the range only if the node sits inside
+      // it, not when the node holds one of the range's edges.
+      const owner = walk.nodes.at(-1)!
+
+      if (walk.rest[0] === owner.children?.fieldName) {
+        return rangeIntersects(snapshot, range, owner.path)
+      }
+
+      return (
+        !holdsEdge(snapshot, owner.node, range.anchor) &&
+        !holdsEdge(snapshot, owner.node, range.focus) &&
+        rangeIntersects(snapshot, range, owner.path)
+      )
+    }
     default:
       return false
   }
+}
+
+/**
+ * Whether `node` is a proper ancestor of `point`, including a point whose
+ * own node is missing below `node`.
+ */
+function holdsEdge(
+  snapshot: TraversalSnapshot,
+  node: Node,
+  point: EditorSelectionPoint,
+): boolean {
+  const walk = walkPath(snapshot, point.path)
+
+  if (walk.status === 'invalid') {
+    return false
+  }
+
+  return walk.nodes.some(
+    (walked) =>
+      walked.node === node && walked.segmentIndex < point.path.length - 1,
+  )
 }
 
 function moveRegisteredDecoratedRanges(

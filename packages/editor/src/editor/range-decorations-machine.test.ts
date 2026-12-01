@@ -1080,6 +1080,306 @@ describe(rangeDecorationsMachine.id, () => {
     ])
   })
 
+  test('Scenario: a field change on an ancestor of a decorated range touches it only when the field leads to the range', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const spanPath = [{_key: blockKey}, 'children', {_key: spanKey}]
+    const range = {
+      anchor: {path: spanPath, offset: 3},
+      focus: {path: spanPath, offset: 6},
+    }
+    const actor = startReadyActor(blockKey, spanKey)
+
+    const on = vi.fn()
+    const render = () => null as never
+    const registration: Decoration = {id: 'a', type: 'range', render, range}
+
+    actor.send({
+      type: 'source updated',
+      sourceKey: 'registered',
+      kind: 'registered',
+      rangeDecorations: [registration],
+      on,
+    })
+
+    actor.send({
+      type: 'engine operation',
+      operation: {type: 'set', path: [{_key: blockKey}, 'style'], value: 'h1'},
+      origin: 'local',
+    })
+
+    expect(on).not.toHaveBeenCalled()
+
+    actor.send({
+      type: 'engine operation',
+      operation: {type: 'set', path: [...spanPath, 'marks'], value: ['strong']},
+      origin: 'local',
+    })
+
+    expect(on).toHaveBeenCalledTimes(1)
+    expect(on).toHaveBeenLastCalledWith([
+      {
+        id: 'a',
+        previousRange: range,
+        newRange: range,
+        contentTouched: true,
+        origin: 'local',
+      },
+    ])
+
+    actor.send({
+      type: 'engine operation',
+      operation: {
+        type: 'set',
+        path: [{_key: blockKey}, 'children'],
+        value: [{_type: 'span', _key: spanKey, text: 'abcdefghij'}],
+      },
+      origin: 'local',
+    })
+
+    expect(on).toHaveBeenCalledTimes(2)
+    expect(on).toHaveBeenLastCalledWith([
+      {
+        id: 'a',
+        previousRange: range,
+        newRange: range,
+        contentTouched: true,
+        origin: 'local',
+      },
+    ])
+
+    const blockAKey = keyGenerator()
+    const spanAKey = keyGenerator()
+    const blockCKey = keyGenerator()
+    const spanCKey = keyGenerator()
+    const blockBKey = keyGenerator()
+    const spanBKey = keyGenerator()
+    const crossBlockRange = {
+      anchor: {
+        path: [{_key: blockAKey}, 'children', {_key: spanAKey}],
+        offset: 2,
+      },
+      focus: {
+        path: [{_key: blockBKey}, 'children', {_key: spanBKey}],
+        offset: 2,
+      },
+    }
+    const crossBlockActor = createActor(rangeDecorationsMachine, {
+      input: {
+        readOnly: false,
+        schema: {} as EditorSchema,
+        editorEngine: {
+          operationListeners: {before: [], after: []},
+          decoratedRanges: [],
+          snapshot: {
+            context: {
+              schema: compileSchema(defineSchema({})),
+              value: [
+                {
+                  _type: 'block',
+                  _key: blockAKey,
+                  children: [{_type: 'span', _key: spanAKey, text: 'foo'}],
+                },
+                {
+                  _type: 'block',
+                  _key: blockCKey,
+                  children: [{_type: 'span', _key: spanCKey, text: 'bar'}],
+                },
+                {
+                  _type: 'block',
+                  _key: blockBKey,
+                  children: [{_type: 'span', _key: spanBKey, text: 'baz'}],
+                },
+              ],
+            },
+          },
+        } as unknown as PortableTextEditorEngine,
+      },
+    })
+    crossBlockActor.start()
+    crossBlockActor.send({type: 'ready'})
+
+    const crossBlockOn = vi.fn()
+    crossBlockActor.send({
+      type: 'source updated',
+      sourceKey: 'registered',
+      kind: 'registered',
+      rangeDecorations: [
+        {id: 'b', type: 'range', render, range: crossBlockRange},
+      ],
+      on: crossBlockOn,
+    })
+
+    crossBlockActor.send({
+      type: 'engine operation',
+      operation: {type: 'set', path: [{_key: blockAKey}, 'style'], value: 'h1'},
+      origin: 'local',
+    })
+    crossBlockActor.send({
+      type: 'engine operation',
+      operation: {type: 'set', path: [{_key: blockBKey}, 'style'], value: 'h1'},
+      origin: 'local',
+    })
+
+    expect(crossBlockOn).not.toHaveBeenCalled()
+
+    crossBlockActor.send({
+      type: 'engine operation',
+      operation: {type: 'set', path: [{_key: blockCKey}, 'style'], value: 'h1'},
+      origin: 'local',
+    })
+
+    expect(crossBlockOn).toHaveBeenCalledTimes(1)
+    expect(crossBlockOn).toHaveBeenCalledWith([
+      {
+        id: 'b',
+        previousRange: crossBlockRange,
+        newRange: crossBlockRange,
+        contentTouched: true,
+        origin: 'local',
+      },
+    ])
+  })
+
+  test('Scenario: a field change on the block holding a missing range edge does not touch the range', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockAKey = keyGenerator()
+    const spanAKey = keyGenerator()
+    const blockBKey = keyGenerator()
+    const spanBKey = keyGenerator()
+    const range = {
+      anchor: {
+        path: [{_key: blockAKey}, 'children', {_key: 'missing'}],
+        offset: 0,
+      },
+      focus: {
+        path: [{_key: blockBKey}, 'children', {_key: spanBKey}],
+        offset: 2,
+      },
+    }
+    const actor = createActor(rangeDecorationsMachine, {
+      input: {
+        readOnly: false,
+        schema: {} as EditorSchema,
+        editorEngine: {
+          operationListeners: {before: [], after: []},
+          decoratedRanges: [],
+          snapshot: {
+            context: {
+              schema: compileSchema(defineSchema({})),
+              value: [
+                {
+                  _type: 'block',
+                  _key: blockAKey,
+                  children: [{_type: 'span', _key: spanAKey, text: 'foo'}],
+                },
+                {
+                  _type: 'block',
+                  _key: blockBKey,
+                  children: [{_type: 'span', _key: spanBKey, text: 'bar'}],
+                },
+              ],
+            },
+          },
+        } as unknown as PortableTextEditorEngine,
+      },
+    })
+    actor.start()
+    actor.send({type: 'ready'})
+
+    const on = vi.fn()
+    actor.send({
+      type: 'source updated',
+      sourceKey: 'registered',
+      kind: 'registered',
+      rangeDecorations: [
+        {id: 'a', type: 'range', render: () => null as never, range},
+      ],
+      on,
+    })
+
+    actor.send({
+      type: 'engine operation',
+      operation: {type: 'set', path: [{_key: blockAKey}, 'style'], value: 'h1'},
+      origin: 'local',
+    })
+
+    expect(on).not.toHaveBeenCalled()
+  })
+
+  test('Scenario: a field change on a block that is itself a range edge touches the range', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockAKey = keyGenerator()
+    const spanAKey = keyGenerator()
+    const blockBKey = keyGenerator()
+    const spanBKey = keyGenerator()
+    const range = {
+      anchor: {path: [{_key: blockAKey}], offset: 0},
+      focus: {path: [{_key: blockBKey}], offset: 0},
+    }
+    const actor = createActor(rangeDecorationsMachine, {
+      input: {
+        readOnly: false,
+        schema: {} as EditorSchema,
+        editorEngine: {
+          operationListeners: {before: [], after: []},
+          decoratedRanges: [],
+          snapshot: {
+            context: {
+              schema: compileSchema(defineSchema({})),
+              value: [
+                {
+                  _type: 'block',
+                  _key: blockAKey,
+                  children: [{_type: 'span', _key: spanAKey, text: 'foo'}],
+                },
+                {
+                  _type: 'block',
+                  _key: blockBKey,
+                  children: [{_type: 'span', _key: spanBKey, text: 'bar'}],
+                },
+              ],
+            },
+          },
+        } as unknown as PortableTextEditorEngine,
+      },
+    })
+    actor.start()
+    actor.send({type: 'ready'})
+
+    const on = vi.fn()
+    actor.send({
+      type: 'source updated',
+      sourceKey: 'registered',
+      kind: 'registered',
+      rangeDecorations: [
+        {id: 'a', type: 'range', render: () => null as never, range},
+      ],
+      on,
+    })
+
+    actor.send({
+      type: 'engine operation',
+      operation: {type: 'set', path: [{_key: blockBKey}, 'style'], value: 'h1'},
+      origin: 'local',
+    })
+
+    expect(on.mock.calls).toEqual([
+      [
+        [
+          {
+            id: 'a',
+            previousRange: range,
+            newRange: range,
+            contentTouched: true,
+            origin: 'local',
+          },
+        ],
+      ],
+    ])
+  })
+
   test('Scenario: a prop source registered after `ready` (mounted after another source) still initializes', () => {
     const keyGenerator = createTestKeyGenerator()
     const blockKey = keyGenerator()
