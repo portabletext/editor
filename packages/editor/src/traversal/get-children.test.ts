@@ -444,3 +444,33 @@ describe(`${getChildren.name} at a data path`, () => {
     ).toEqual([])
   })
 })
+
+describe(`${getChildren.name} with siblings that share a key`, () => {
+  test('a later sibling with the same key and a keyless node get their indexes', () => {
+    const schema = compileSchema(textBlockDepthsSchemaDefinition)
+    const containers = resolveTestbedContainers(
+      schema,
+      textBlockDepthsContainers,
+    )
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const duplicateKey = keyGenerator()
+    const fooBlock = {_type: 'block', _key: duplicateKey, children: []}
+    const barBlock = {_type: 'block', _key: duplicateKey, children: []}
+    const keylessBlock = {_type: 'block', children: []}
+    const callout = {
+      _type: 'callout',
+      _key: calloutKey,
+      content: [fooBlock, barBlock, keylessBlock],
+    }
+    const snapshot = createTestSnapshot({
+      context: {schema, containers, value: [callout]},
+    })
+
+    expect(getChildren(snapshot, [{_key: 'k0'}])).toEqual([
+      {node: fooBlock, path: [{_key: 'k0'}, 'content', {_key: 'k1'}]},
+      {node: barBlock, path: [{_key: 'k0'}, 'content', 1]},
+      {node: keylessBlock, path: [{_key: 'k0'}, 'content', 2]},
+    ])
+  })
+})

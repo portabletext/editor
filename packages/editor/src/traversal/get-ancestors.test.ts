@@ -346,3 +346,40 @@ describe(`${getAncestors.name} with a compact path to a text block`, () => {
     expect(getAncestors(snapshot, [0, 'body', 0, 0])).toEqual([])
   })
 })
+
+describe(`${getAncestors.name} with siblings that share a key`, () => {
+  test('an ancestor that is a later sibling with the same key gets its index', () => {
+    const schema = compileSchema(textBlockDepthsSchemaDefinition)
+    const containers = resolveTestbedContainers(
+      schema,
+      textBlockDepthsContainers,
+    )
+    const keyGenerator = createTestKeyGenerator()
+    const duplicateKey = keyGenerator()
+    const calloutKey = keyGenerator()
+    const barSpan = {_type: 'span', _key: keyGenerator(), text: 'bar'}
+    const fooCallout = {_type: 'callout', _key: duplicateKey, content: []}
+    const barBlock = {_type: 'block', _key: calloutKey, children: [barSpan]}
+    const barCallout = {
+      _type: 'callout',
+      _key: duplicateKey,
+      content: [barBlock],
+    }
+    const snapshot = createTestSnapshot({
+      context: {schema, containers, value: [fooCallout, barCallout]},
+    })
+
+    expect(
+      getAncestors(snapshot, [
+        1,
+        'content',
+        {_key: 'k1'},
+        'children',
+        {_key: 'k2'},
+      ]),
+    ).toEqual([
+      {node: barBlock, path: [1, 'content', {_key: 'k1'}]},
+      {node: barCallout, path: [1]},
+    ])
+  })
+})

@@ -1,7 +1,7 @@
 import {isTypedObject} from '@portabletext/schema'
 import type {Node} from '../engine/interfaces/node'
 import type {Path} from '../engine/interfaces/path'
-import {nodeSegment} from '../paths/node-segment'
+import {hasUsableKey, nodeSegmentAt, nodeSegments} from '../paths/node-segment'
 import {serializePath, serializePathSegment} from '../paths/serialize-path'
 import type {RegisteredContainer} from '../schema/resolve-containers'
 import {isNonArrayObject} from '../utils/is-non-array-object'
@@ -17,7 +17,8 @@ export type WalkedNode<TParent = RegisteredContainer> = {
   node: Node
   kind: NodeKind | undefined
   /**
-   * Keyed wherever the node has a usable `_key`, numeric otherwise.
+   * Keyed where the node is the first sibling with a usable `_key`, numeric
+   * otherwise.
    */
   path: Path
   /**
@@ -196,7 +197,9 @@ function walkNodesImpl<TParent>(
     const nextSegment = path[segmentIndex + 1]
     const visited: WalkedNodeImpl<TParent> = new WalkedNodeImpl(
       node,
-      nodeSegment(node, index),
+      typeof segment !== 'number' && hasUsableKey(segment._key)
+        ? {_key: segment._key}
+        : undefined,
       previousNode,
       segmentIndex,
       index,
@@ -242,7 +245,6 @@ function walkNodesImpl<TParent>(
  */
 class WalkedNodeImpl<TParent> implements WalkedNode<TParent> {
   readonly node: Node
-  readonly segment: number | {_key: string}
   readonly segmentIndex: number
   readonly index: number
   readonly siblings: Array<Node>
@@ -253,6 +255,7 @@ class WalkedNodeImpl<TParent> implements WalkedNode<TParent> {
     fieldName: string | undefined,
   ) => NodeChildren<TParent> | undefined
   private readonly fieldName: string | undefined
+  private cachedSegment: number | {_key: string} | undefined
   private cachedPath: Path | undefined
   private cachedKey: string | undefined
   private readonly context: TraversalSnapshot['context'] | undefined
@@ -261,9 +264,13 @@ class WalkedNodeImpl<TParent> implements WalkedNode<TParent> {
   private childrenResolved = false
   private cachedChildren: NodeChildren<TParent> | undefined
 
+  /**
+   * `keyedSegment` is the keyed segment the walk resolved the node by, which
+   * names the first sibling with its key.
+   */
   constructor(
     node: Node,
-    segment: number | {_key: string},
+    keyedSegment: {_key: string} | undefined,
     previous: WalkedNodeImpl<TParent> | undefined,
     segmentIndex: number,
     index: number,
@@ -278,7 +285,7 @@ class WalkedNodeImpl<TParent> implements WalkedNode<TParent> {
   ) {
     this.context = context
     this.node = node
-    this.segment = segment
+    this.cachedSegment = keyedSegment
     this.previous = previous
     this.segmentIndex = segmentIndex
     this.index = index
@@ -296,6 +303,13 @@ class WalkedNodeImpl<TParent> implements WalkedNode<TParent> {
       this.kindResolved = true
     }
     return this.cachedKind
+  }
+
+  get segment(): number | {_key: string} {
+    if (this.cachedSegment === undefined) {
+      this.cachedSegment = nodeSegmentAt(this.siblings, this.index)
+    }
+    return this.cachedSegment
   }
 
   get path(): Path {
@@ -492,9 +506,10 @@ export function childEntries(
   parent: WalkedNode | undefined,
 ): Array<{node: Node; path: Path}> {
   if (!parent) {
+    const segments = nodeSegments(value)
     return value.flatMap((child, childIndex) =>
       isNonArrayObject(child)
-        ? [{node: child, path: [nodeSegment(child, childIndex)]}]
+        ? [{node: child, path: [segments[childIndex]!]}]
         : [],
     )
   }
@@ -504,13 +519,14 @@ export function childEntries(
   }
 
   const {children, fieldName} = parent.children
+  const segments = nodeSegments(children)
 
   return children.flatMap((child, childIndex) =>
     isNonArrayObject(child)
       ? [
           {
             node: child,
-            path: [...parent.path, fieldName, nodeSegment(child, childIndex)],
+            path: [...parent.path, fieldName, segments[childIndex]!],
           },
         ]
       : [],

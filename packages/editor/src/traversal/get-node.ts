@@ -15,11 +15,12 @@ import {hasNodeSegmentFrom, walkPath, type WalkedNode} from './walk-path'
  * both address the first block's span. A compact path that leaves the
  * field out, such as `[0, 0]`, addresses nothing and returns `undefined`.
  *
- * The returned `path` always identifies the returned node: segments
- * are keyed wherever the node has a usable `_key` (numeric indices are
- * converted to `KeyedSegment`s), and stay numeric for nodes
- * normalization has not keyed yet (a `{_key: undefined}` segment would
- * not distinguish keyless siblings), so
+ * A keyed segment names the first sibling with its `_key`, so a
+ * segment of the returned `path` is keyed for the first sibling with a
+ * usable `_key`, and numeric for a later sibling with the same `_key`
+ * and for a node normalization has not keyed yet. Given a
+ * `blockIndexMap` built from the snapshot's value, the returned `path`
+ * names the returned node:
  * `getNode(snapshot, entry.path).node === entry.node`.
  *
  * A path that ends in data addresses the node that owns the data. The
