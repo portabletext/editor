@@ -64,7 +64,8 @@ main() {
     core_dir="$(cat "$out_dir/host-core-dir.txt" 2> /dev/null)"
     [ -d "$core_dir" ] || exit 0
     debugger_group=""
-    trap 'exit 143' TERM
+    # `timeout` sends TERM twice, so ignore the second one while `cleanup` runs.
+    trap 'trap "" TERM; exit 143' TERM
     trap cleanup EXIT
     deadline=$((SECONDS + 120))
     for core in "$core_dir"/core.*; do
