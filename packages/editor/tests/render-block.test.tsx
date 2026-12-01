@@ -474,8 +474,8 @@ describe('registered render: blocks', () => {
 
     const normalizedBlock = {
       _type: 'block',
-      _key: 'k5',
-      children: [{_type: 'span', _key: 'k4', text: '', marks: []}],
+      _key: 'k4',
+      children: [{_type: 'span', _key: 'k5', text: '', marks: []}],
       markDefs: [],
       style: 'normal',
     }
@@ -484,7 +484,7 @@ describe('registered render: blocks', () => {
       expect(renderBlockValues.slice(countBefore)).toEqual([normalizedBlock])
 
       expect(
-        locator.element().querySelector('[data-pt-path=\'[_key=="k5"]\']'),
+        locator.element().querySelector('[data-pt-path=\'[_key=="k4"]\']'),
       ).not.toBeNull()
     })
   })

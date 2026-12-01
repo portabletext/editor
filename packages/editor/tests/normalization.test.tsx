@@ -943,8 +943,8 @@ describe('normalization', () => {
         },
         {
           _type: 'block',
-          _key: 'k5',
-          children: [{_type: 'span', _key: 'k4', text: '', marks: []}],
+          _key: 'k4',
+          children: [{_type: 'span', _key: 'k5', text: '', marks: []}],
           markDefs: [],
           style: 'normal',
         },
@@ -952,12 +952,12 @@ describe('normalization', () => {
       expect(patches).toEqual([
         {
           type: 'set',
-          path: [1, 'children', 0, '_key'],
+          path: [1, '_key'],
           value: 'k4',
         },
         {
           type: 'set',
-          path: [1, '_key'],
+          path: [{_key: 'k4'}, 'children', 0, '_key'],
           value: 'k5',
         },
       ])

@@ -87,7 +87,9 @@ export function normalize(
     }
 
     let dirtyPaths = getDirtyPaths(editor)
-    const initialDirtyPathsLength = dirtyPaths.length
+    // A keyless insert dirties only its parent, so the dirty set grows while
+    // the parent keys its children. Budget against the largest set seen.
+    let maxDirtyPathsLength = dirtyPaths.length
     let iteration = 0
 
     while (dirtyPaths.length !== 0) {
@@ -95,7 +97,7 @@ export function normalize(
         !editor.shouldNormalize({
           dirtyPaths,
           iteration,
-          initialDirtyPathsLength,
+          maxDirtyPathsLength,
           operation,
         })
       ) {
@@ -125,6 +127,7 @@ export function normalize(
       }
       iteration++
       dirtyPaths = getDirtyPaths(editor)
+      maxDirtyPathsLength = Math.max(maxDirtyPathsLength, dirtyPaths.length)
     }
   })
 }

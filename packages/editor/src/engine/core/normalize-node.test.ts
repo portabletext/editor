@@ -238,3 +238,204 @@ test('a typeless child gets no bracketing span in a callout', () => {
     },
   ])
 })
+
+test('a keyless insert dirties only its parent', () => {
+  const keyGenerator = createTestKeyGenerator()
+  const blockKey = keyGenerator()
+  const spanKey = keyGenerator()
+  const editor = createBareEditor(
+    [
+      {
+        _type: 'block',
+        _key: blockKey,
+        children: [{_type: 'span', _key: spanKey, text: 'foo', marks: []}],
+        markDefs: [],
+        style: 'normal',
+      },
+    ],
+    keyGenerator,
+  )
+
+  inTestChange(editor, () =>
+    withoutNormalizing(editor, () => {
+      editor.apply({
+        type: 'insert',
+        path: [{_key: blockKey}],
+        node: {
+          _type: 'block',
+          _key: undefined as unknown as string,
+          children: [
+            {
+              _type: 'span',
+              _key: undefined as unknown as string,
+              text: 'bar',
+              marks: [],
+            },
+          ],
+          markDefs: [],
+          style: 'normal',
+        },
+        position: 'after',
+      })
+
+      expect(editor.dirtyPaths).toEqual([[]])
+    }),
+  )
+})
+
+test('a first key dirties the keyed path and its subtree', () => {
+  const keyGenerator = createTestKeyGenerator()
+  const blockKey = keyGenerator()
+  const spanKey = keyGenerator()
+  const value = [
+    {
+      _type: 'block',
+      _key: blockKey,
+      children: [{_type: 'span', _key: spanKey, text: 'foo', marks: []}],
+      markDefs: [],
+      style: 'normal',
+    },
+    {
+      _type: 'block',
+      children: [
+        {_type: 'span', text: 'bar', marks: []},
+        {_type: 'span', text: 'baz', marks: ['em']},
+      ],
+      markDefs: [],
+      style: 'normal',
+    },
+  ] as Array<PortableTextBlock>
+  const editor = createBareEditor(value, keyGenerator)
+
+  inTestChange(editor, () =>
+    withoutNormalizing(editor, () => {
+      editor.apply({type: 'set', path: [1, '_key'], value: 'k2'})
+
+      expect(editor.dirtyPaths).toEqual([
+        [],
+        [{_key: 'k2'}, 'children', 0],
+        [{_key: 'k2'}, 'children', 1],
+        [{_key: 'k2'}],
+      ])
+    }),
+  )
+})
+
+test('keyless inserts in one batch are keyed in document order', () => {
+  const keyGenerator = createTestKeyGenerator()
+  const blockKey = keyGenerator()
+  const spanKey = keyGenerator()
+  const editor = createBareEditor(
+    [
+      {
+        _type: 'block',
+        _key: blockKey,
+        children: [{_type: 'span', _key: spanKey, text: 'foo', marks: []}],
+        markDefs: [],
+        style: 'normal',
+      },
+    ],
+    keyGenerator,
+  )
+  const operations: Array<EngineOperation> = []
+  const apply = editor.apply
+  editor.apply = (operation) => {
+    if (operation.type === 'set') {
+      operations.push(structuredClone(operation))
+    }
+    return apply(operation)
+  }
+
+  inTestChange(editor, () =>
+    withoutNormalizing(editor, () => {
+      editor.apply({
+        type: 'insert',
+        path: [{_key: blockKey}],
+        node: {
+          _type: 'block',
+          _key: undefined as unknown as string,
+          children: [
+            {
+              _type: 'span',
+              _key: undefined as unknown as string,
+              text: 'baz',
+              marks: [],
+            },
+          ],
+          markDefs: [],
+          style: 'normal',
+        },
+        position: 'after',
+      })
+      editor.apply({
+        type: 'insert',
+        path: [{_key: blockKey}],
+        node: {
+          _type: 'block',
+          _key: undefined as unknown as string,
+          children: [
+            {
+              _type: 'span',
+              _key: undefined as unknown as string,
+              text: 'bar',
+              marks: [],
+            },
+          ],
+          markDefs: [],
+          style: 'normal',
+        },
+        position: 'after',
+      })
+    }),
+  )
+
+  expect(operations).toEqual([
+    {
+      type: 'set',
+      path: [2, '_key'],
+      value: 'k3',
+      inverse: {type: 'unset', path: [2, '_key']},
+    },
+    {
+      type: 'set',
+      path: [1, '_key'],
+      value: 'k2',
+      inverse: {type: 'unset', path: [1, '_key']},
+    },
+    {
+      type: 'set',
+      path: [{_key: 'k2'}, 'children', 0, '_key'],
+      value: 'k4',
+      inverse: {type: 'unset', path: [{_key: 'k2'}, 'children', 0, '_key']},
+    },
+    {
+      type: 'set',
+      path: [{_key: 'k3'}, 'children', 0, '_key'],
+      value: 'k5',
+      inverse: {type: 'unset', path: [{_key: 'k3'}, 'children', 0, '_key']},
+    },
+  ])
+  expect(editor.snapshot.context.value).toEqual([
+    {
+      _type: 'block',
+      _key: 'k0',
+      children: [{_type: 'span', _key: 'k1', text: 'foo', marks: []}],
+      markDefs: [],
+      style: 'normal',
+    },
+    {
+      _type: 'block',
+      _key: 'k2',
+      children: [{_type: 'span', _key: 'k4', text: 'bar', marks: []}],
+      markDefs: [],
+      style: 'normal',
+    },
+    {
+      _type: 'block',
+      _key: 'k3',
+      children: [{_type: 'span', _key: 'k5', text: 'baz', marks: []}],
+      markDefs: [],
+      style: 'normal',
+    },
+  ])
+})

@@ -283,6 +283,81 @@ describe(getDirtyPaths.name, () => {
       ).toEqual([[], [{_key: 'new-key'}]])
     })
 
+    test('a first _key on a keyless block dirties its keyed path and children', () => {
+      expect(
+        getDirtyPaths(
+          {
+            schema,
+            containers: emptyContainers,
+            value: [
+              {
+                _type: 'block',
+                _key: 'b0',
+                children: [{_type: 'span', _key: 's0', text: 'foo'}],
+                markDefs: [],
+                style: 'normal',
+              },
+              {
+                _type: 'block',
+                _key: 'b1',
+                children: [
+                  {_type: 'span', text: 'bar'},
+                  {_type: 'span', text: 'baz'},
+                ],
+                markDefs: [],
+                style: 'normal',
+              },
+            ],
+          },
+          {
+            type: 'set',
+            path: [1, '_key'],
+            value: 'b1',
+          },
+        ),
+      ).toEqual([
+        [],
+        [{_key: 'b1'}, 'children', 0],
+        [{_key: 'b1'}, 'children', 1],
+        [{_key: 'b1'}],
+      ])
+    })
+
+    test('a first _key on a keyless callout dirties its keyed path and descendants', () => {
+      expect(
+        getDirtyPaths(
+          {
+            schema,
+            containers: containerContainers,
+            value: [
+              {
+                _type: 'callout',
+                _key: 'c1',
+                content: [
+                  {
+                    _type: 'block',
+                    children: [{_type: 'span', text: 'foo'}],
+                    markDefs: [],
+                    style: 'normal',
+                  },
+                ],
+              },
+            ],
+          },
+          {
+            type: 'set',
+            path: [0, '_key'],
+            value: 'c1',
+          },
+        ),
+      ).toEqual([
+        [],
+        [{_key: 'c1'}, 'content', 0],
+        [{_key: 'c1'}, 'content', 0, 'children', 0],
+        [{_key: 'c1'}],
+      ])
+    })
+
     test('full node replacement dirties node and descendants', () => {
       const replacementNode: Node = {
         _type: 'block',
@@ -763,6 +838,58 @@ describe(getDirtyPaths.name, () => {
         [{_key: 'b1'}, 'children', {_key: 'existing'}],
         [{_key: 'b1'}, 'children', {_key: 'new-span'}],
       ])
+    })
+
+    test('insert keyless block dirties only the root', () => {
+      expect(
+        getDirtyPaths(
+          {
+            schema,
+            containers: emptyContainers,
+            value: [],
+          },
+          {
+            type: 'insert',
+            path: [{_key: 'existing-block'}],
+            node: {
+              _type: 'block',
+              _key: undefined as unknown as string,
+              children: [
+                {
+                  _type: 'span',
+                  _key: undefined as unknown as string,
+                  text: 'hello',
+                },
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+            position: 'after',
+          },
+        ),
+      ).toEqual([[]])
+    })
+
+    test('insert keyless span dirties only the parent path levels', () => {
+      expect(
+        getDirtyPaths(
+          {
+            schema,
+            containers: emptyContainers,
+            value: [],
+          },
+          {
+            type: 'insert',
+            path: [{_key: 'b1'}, 'children', {_key: 'existing'}],
+            node: {
+              _type: 'span',
+              _key: undefined as unknown as string,
+              text: '',
+            },
+            position: 'after',
+          },
+        ),
+      ).toEqual([[], [{_key: 'b1'}]])
     })
 
     test('insert block dirties ancestors, node path, and children', () => {
