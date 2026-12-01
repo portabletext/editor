@@ -1216,6 +1216,97 @@ describe('container normalization', () => {
     })
   })
 
+  test('Scenario: A block inserted into the missing content of a bare callout in the same incoming batch lands in its content', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const calloutKey = keyGenerator()
+    const insertedBlockKey = keyGenerator()
+    const insertedSpanKey = keyGenerator()
+
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition,
+      initialValue: [
+        {
+          _type: 'block',
+          _key: blockKey,
+          children: [{_type: 'span', _key: spanKey, text: 'foo', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+      ],
+      children: <NodePlugin nodes={calloutContainers} />,
+    })
+
+    editor.send({
+      type: 'apply',
+      patches: [
+        {
+          type: 'insert',
+          path: [{_key: blockKey}],
+          position: 'after',
+          items: [{_type: 'callout', _key: calloutKey}],
+          origin: 'remote',
+        },
+        {
+          type: 'insert',
+          path: [{_key: calloutKey}, 'content', 0],
+          position: 'before',
+          items: [
+            {
+              _type: 'block',
+              _key: insertedBlockKey,
+              children: [
+                {
+                  _type: 'span',
+                  _key: insertedSpanKey,
+                  text: 'bar',
+                  marks: [],
+                },
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+          origin: 'remote',
+        },
+      ],
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'block',
+          _key: blockKey,
+          children: [{_type: 'span', _key: spanKey, text: 'foo', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+        {
+          _type: 'callout',
+          _key: calloutKey,
+          content: [
+            {
+              _type: 'block',
+              _key: insertedBlockKey,
+              children: [
+                {
+                  _type: 'span',
+                  _key: insertedSpanKey,
+                  text: 'bar',
+                  marks: [],
+                },
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ])
+    })
+  })
+
   test('Scenario: A void container with an empty child array is not normalized', async () => {
     const keyGenerator = createTestKeyGenerator()
     const blockKey = keyGenerator()

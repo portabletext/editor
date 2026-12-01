@@ -1,7 +1,12 @@
+import {compileSchema, defineSchema} from '@portabletext/schema'
 import {createTestKeyGenerator} from '@portabletext/test'
 import {describe, expect, test} from 'vitest'
+import {createTestSnapshot} from '../../test-utils/create-test-snapshot'
 import {getEnclosingBlock} from './get-enclosing-block'
-import {createNodeTraversalTestbed} from './node-traversal-testbed'
+import {
+  createNodeTraversalTestbed,
+  resolveTestbedContainers,
+} from './node-traversal-testbed'
 
 describe(getEnclosingBlock.name, () => {
   const testbed = createNodeTraversalTestbed()
@@ -125,6 +130,38 @@ describe(getEnclosingBlock.name, () => {
         {_key: missingKey},
       ]),
     ).toEqual({node: testbed.cellBlock1, path: cellBlockPath})
+  })
+
+  test('a missing block in a container with no content returns undefined', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const callout = {_type: 'callout', _key: keyGenerator()}
+    const schema = compileSchema(
+      defineSchema({
+        blockObjects: [
+          {
+            name: 'callout',
+            fields: [{name: 'content', type: 'array', of: [{type: 'block'}]}],
+          },
+        ],
+      }),
+    )
+    const snapshot = createTestSnapshot({
+      context: {
+        schema,
+        containers: resolveTestbedContainers(schema, [
+          {kind: 'container', type: 'callout', arrayField: 'content'},
+        ]),
+        value: [callout],
+      },
+    })
+
+    expect(
+      getEnclosingBlock(snapshot, [
+        {_key: callout._key},
+        'content',
+        {_key: keyGenerator()},
+      ]),
+    ).toEqual(undefined)
   })
 
   describe('with match', () => {

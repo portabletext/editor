@@ -11,7 +11,8 @@ import type {
  * `children` is the node's editable child array, and `container` is the
  * node's own container registration. Read `container.field.name` for the
  * path segment that reaches `children`, and thread `container` back in as
- * `parent` when descending into them.
+ * `parent` when descending into them. A container whose field is missing or
+ * isn't an array is still a container, and its `children` is `[]`.
  *
  * Returns `undefined` for anything that is not a container: text blocks,
  * spans, leaves, and unregistered objects. It is node-based and resolves
@@ -39,12 +40,8 @@ export function getContainerChildren(
 
   const fieldValue = (node as Record<string, unknown>)[resolved.field.name]
 
-  if (!Array.isArray(fieldValue)) {
-    return undefined
-  }
-
   return {
-    children: fieldValue as Array<Node>,
+    children: Array.isArray(fieldValue) ? (fieldValue as Array<Node>) : [],
     container: resolved,
   }
 }
