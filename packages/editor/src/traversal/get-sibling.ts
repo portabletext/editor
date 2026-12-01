@@ -1,5 +1,6 @@
 import type {Node} from '../engine/interfaces/node'
 import type {Path} from '../engine/interfaces/path'
+import {getNode} from './get-node'
 import type {TraversalSnapshot} from './traversal-snapshot'
 import {childEntries, walkedNode, walkPath} from './walk-path'
 
@@ -44,9 +45,17 @@ export function getSibling(
   const {direction, match} = options
 
   const walk = walkPath(snapshot, path)
-  const node = walkedNode(walk)
 
-  if (walk.status !== 'found' || !node) {
+  if (walk.status !== 'found') {
+    return undefined
+  }
+
+  // A path into the node's data, such as an annotation, names the node.
+  const node =
+    walkedNode(walk) ??
+    (getNode(snapshot, path) ? walk.nodes.at(-1) : undefined)
+
+  if (!node) {
     return undefined
   }
 

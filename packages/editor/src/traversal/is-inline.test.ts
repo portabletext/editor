@@ -7,7 +7,10 @@ import {
   textBlockDepthsSchemaDefinition,
 } from '../../test-utils/text-block-depths'
 import {isInline} from './is-inline'
-import {resolveTestbedContainers} from './node-traversal-testbed'
+import {
+  createNodeTraversalTestbed,
+  resolveTestbedContainers,
+} from './node-traversal-testbed'
 
 describe(`${isInline.name} with a compact path to a text block`, () => {
   const schema = compileSchema(textBlockDepthsSchemaDefinition)
@@ -185,5 +188,38 @@ describe(`${isInline.name} at an annotation path`, () => {
     expect(
       isInline(snapshot, [{_key: blockKey}, 'markDefs', {_key: linkKey}]),
     ).toEqual(false)
+  })
+})
+
+describe(`${isInline.name} at a path into an inline object`, () => {
+  test('a path into the own array of an inline object names the inline object', () => {
+    const testbed = createNodeTraversalTestbed()
+    const stockTicker = {
+      ...testbed.stockTicker1,
+      items: [{_type: 'item', _key: 'i0'}],
+    }
+    const snapshot = {
+      ...testbed.snapshot,
+      context: {
+        ...testbed.snapshot.context,
+        value: [
+          {
+            ...testbed.textBlock1,
+            children: [testbed.span1, stockTicker, testbed.span2],
+          },
+          ...testbed.snapshot.context.value.slice(1),
+        ],
+      },
+    }
+
+    expect(
+      isInline(snapshot, [
+        {_key: 'k3'},
+        'children',
+        {_key: 'k1'},
+        'items',
+        {_key: 'i0'},
+      ]),
+    ).toEqual(true)
   })
 })

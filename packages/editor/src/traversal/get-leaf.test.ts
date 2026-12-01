@@ -72,6 +72,26 @@ describe(getLeaf.name, () => {
     expect(entry?.path).toEqual([{_key: 'k3'}, 'children', {_key: 'k1'}])
   })
 
+  test('first leaf from an annotation path', () => {
+    const entry = getLeaf(
+      testbed.snapshot,
+      [{_key: 'k3'}, 'markDefs', {_key: 'mark1'}],
+      {edge: 'start'},
+    )
+    expect(entry?.node).toBe(testbed.span1)
+    expect(entry?.path).toEqual([{_key: 'k3'}, 'children', {_key: 'k0'}])
+  })
+
+  test('last leaf from an annotation path', () => {
+    const entry = getLeaf(
+      testbed.snapshot,
+      [{_key: 'k3'}, 'markDefs', {_key: 'mark1'}],
+      {edge: 'end'},
+    )
+    expect(entry?.node).toBe(testbed.span2)
+    expect(entry?.path).toEqual([{_key: 'k3'}, 'children', {_key: 'k2'}])
+  })
+
   test('empty document returns undefined', () => {
     const emptyContext = {
       ...testbed.snapshot,

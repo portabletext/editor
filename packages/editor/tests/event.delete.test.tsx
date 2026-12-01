@@ -5,10 +5,13 @@ import {userEvent} from 'vitest/browser'
 import {
   defineBehavior,
   effect,
+  execute,
   forward,
   type BehaviorEvent,
 } from '../src/behaviors'
 import {BehaviorPlugin} from '../src/plugins'
+import {NodePlugin} from '../src/plugins/plugin.node'
+import {defineContainer} from '../src/renderers/renderer.types'
 import {createTestEditor} from '../src/test/vitest'
 import {
   getSelectionAfterText,
@@ -548,6 +551,249 @@ describe('event.delete', () => {
             anchor: {path: [{_key: imageKey}], offset: 0},
             focus: {path: [{_key: imageKey}], offset: 0},
           },
+        },
+      ])
+    })
+  })
+
+  test('Scenario: Deleting with unit block at an annotation path removes the text block', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const fooKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const linkKey = keyGenerator()
+    const barKey = keyGenerator()
+    const barSpanKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: defineSchema({
+        annotations: [{name: 'link', fields: [{name: 'href', type: 'string'}]}],
+      }),
+      initialValue: [
+        {
+          _type: 'block',
+          _key: fooKey,
+          children: [
+            {_type: 'span', _key: fooSpanKey, text: 'foo', marks: [linkKey]},
+          ],
+          markDefs: [{_type: 'link', _key: linkKey, href: 'https://a'}],
+          style: 'normal',
+        },
+        {
+          _type: 'block',
+          _key: barKey,
+          children: [{_type: 'span', _key: barSpanKey, text: 'bar', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+      ],
+    })
+
+    editor.send({
+      type: 'delete',
+      at: {
+        anchor: {path: [0, 'markDefs', 0], offset: 0},
+        focus: {path: [0, 'markDefs', 0], offset: 0},
+      },
+      unit: 'block',
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'block',
+          _key: barKey,
+          children: [{_type: 'span', _key: barSpanKey, text: 'bar', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+      ])
+    })
+  })
+
+  test('Scenario: Deleting with unit block at an annotation path inside a container removes the text block', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const fooKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const barKey = keyGenerator()
+    const barSpanKey = keyGenerator()
+    const linkKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: defineSchema({
+        annotations: [{name: 'link', fields: [{name: 'href', type: 'string'}]}],
+        blockObjects: [
+          {
+            name: 'callout',
+            fields: [{name: 'content', type: 'array', of: [{type: 'block'}]}],
+          },
+        ],
+      }),
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: calloutKey,
+          content: [
+            {
+              _type: 'block',
+              _key: fooKey,
+              children: [
+                {_type: 'span', _key: fooSpanKey, text: 'foo', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+            {
+              _type: 'block',
+              _key: barKey,
+              children: [
+                {
+                  _type: 'span',
+                  _key: barSpanKey,
+                  text: 'bar',
+                  marks: [linkKey],
+                },
+              ],
+              markDefs: [{_type: 'link', _key: linkKey, href: 'https://a'}],
+              style: 'normal',
+            },
+          ],
+        },
+      ],
+      children: (
+        <NodePlugin
+          nodes={[
+            defineContainer({
+              type: 'callout',
+              arrayField: 'content',
+              render: ({attributes, children}) => (
+                <aside {...attributes}>{children}</aside>
+              ),
+            }),
+          ]}
+        />
+      ),
+    })
+
+    editor.send({
+      type: 'delete',
+      at: {
+        anchor: {path: [0, 'content', 1, 'markDefs', 0], offset: 0},
+        focus: {path: [0, 'content', 1, 'markDefs', 0], offset: 0},
+      },
+      unit: 'block',
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: calloutKey,
+          content: [
+            {
+              _type: 'block',
+              _key: fooKey,
+              children: [
+                {_type: 'span', _key: fooSpanKey, text: 'foo', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ])
+    })
+  })
+
+  test('Scenario: Deleting with unit block at a path into a container whose child field is missing leaves the container', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const fooKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: defineSchema({
+        blockObjects: [
+          {
+            name: 'callout',
+            fields: [{name: 'content', type: 'array', of: [{type: 'block'}]}],
+          },
+        ],
+      }),
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: calloutKey,
+          content: [
+            {
+              _type: 'block',
+              _key: fooKey,
+              children: [
+                {_type: 'span', _key: fooSpanKey, text: 'foo', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ],
+      children: (
+        <>
+          <NodePlugin
+            nodes={[
+              defineContainer({
+                type: 'callout',
+                arrayField: 'content',
+                render: ({attributes, children}) => (
+                  <aside {...attributes}>{children}</aside>
+                ),
+              }),
+            ]}
+          />
+          <BehaviorPlugin
+            behaviors={[
+              defineBehavior({
+                on: 'custom.delete in missing content',
+                actions: [
+                  () => [
+                    execute({
+                      type: 'block.unset',
+                      at: [{_key: calloutKey}],
+                      props: ['content'],
+                    }),
+                    execute({
+                      type: 'delete',
+                      at: {
+                        anchor: {path: [0, 'content', 0], offset: 0},
+                        focus: {path: [0, 'content', 0], offset: 0},
+                      },
+                      unit: 'block',
+                    }),
+                  ],
+                ],
+              }),
+            ]}
+          />
+        </>
+      ),
+    })
+
+    editor.send({type: 'custom.delete in missing content'})
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: calloutKey,
+          content: [
+            {
+              _type: 'block',
+              _key: 'k5',
+              children: [{_type: 'span', _key: 'k6', text: '', marks: []}],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
         },
       ])
     })

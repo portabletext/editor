@@ -6,8 +6,11 @@ import {
   textBlockDepthsSchemaDefinition,
 } from '../../test-utils/text-block-depths'
 import {getSibling} from './get-sibling'
-import {createNodeTraversalTestbed} from './node-traversal-testbed'
-import {resolveTestbedContainers} from './node-traversal-testbed'
+import {
+  createNodeTraversalTestbed,
+  resolveTestbedContainers,
+  tableContainers,
+} from './node-traversal-testbed'
 
 describe(getSibling.name, () => {
   const testbed = createNodeTraversalTestbed()
@@ -459,6 +462,85 @@ describe(`${getSibling.name} with a compact path to a text block`, () => {
 
     expect(
       getSibling(snapshot, [0, 'body', 0, 0], {direction: 'next'}),
+    ).toEqual(undefined)
+  })
+})
+
+describe(`${getSibling.name} at a data path`, () => {
+  const testbed = createNodeTraversalTestbed()
+  const codeBlockNotRegistered = {
+    ...testbed.snapshot,
+    context: {
+      ...testbed.snapshot.context,
+      containers: resolveTestbedContainers(
+        testbed.context.schema,
+        tableContainers,
+      ),
+    },
+  }
+  const cellNotRegistered = {
+    ...testbed.snapshot,
+    context: {
+      ...testbed.snapshot.context,
+      containers: resolveTestbedContainers(
+        testbed.context.schema,
+        tableContainers.slice(0, 2),
+      ),
+    },
+  }
+  const cellPath = [
+    {_key: 'k26'},
+    'rows',
+    {_key: 'k21'},
+    'cells',
+    {_key: 'k17'},
+  ]
+
+  test('an annotation path returns the siblings of the text block', () => {
+    const path = [{_key: 'k3'}, 'markDefs', {_key: 'mark1'}]
+
+    expect(getSibling(testbed.snapshot, path, {direction: 'next'})).toEqual({
+      node: testbed.image,
+      path: [{_key: 'k4'}],
+    })
+    expect(getSibling(testbed.snapshot, path, {direction: 'previous'})).toEqual(
+      undefined,
+    )
+  })
+
+  test('an annotation path in a cell returns the siblings of the text block', () => {
+    const blockPath = [...cellPath, 'content', {_key: 'k14'}]
+    const path = [...blockPath, 'markDefs', {_key: 'mark1'}]
+
+    expect(getSibling(testbed.snapshot, path, {direction: 'next'})).toEqual({
+      node: testbed.cellBlock2,
+      path: [...cellPath, 'content', {_key: 'k16'}],
+    })
+    expect(getSibling(testbed.snapshot, path, {direction: 'previous'})).toEqual(
+      undefined,
+    )
+  })
+
+  test('a path into a container that is not registered returns the siblings of the container', () => {
+    const path = [{_key: 'k11'}, 'code', {_key: 'k8'}]
+
+    expect(
+      getSibling(codeBlockNotRegistered, path, {direction: 'next'}),
+    ).toEqual({node: testbed.table, path: [{_key: 'k26'}]})
+    expect(
+      getSibling(codeBlockNotRegistered, path, {direction: 'previous'}),
+    ).toEqual({node: testbed.textBlock2, path: [{_key: 'k6'}]})
+  })
+
+  test('a path into a cell that is not registered returns the siblings of the cell', () => {
+    const path = [...cellPath, 'content', {_key: 'k14'}]
+
+    expect(getSibling(cellNotRegistered, path, {direction: 'next'})).toEqual({
+      node: testbed.cell2,
+      path: [{_key: 'k26'}, 'rows', {_key: 'k21'}, 'cells', {_key: 'k20'}],
+    })
+    expect(
+      getSibling(cellNotRegistered, path, {direction: 'previous'}),
     ).toEqual(undefined)
   })
 })

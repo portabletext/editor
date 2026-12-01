@@ -339,3 +339,108 @@ test('a text block in text block children has no editable children', () => {
 
   expect(getChildren(snapshot, [0, 'children', 0])).toEqual([])
 })
+
+describe(`${getChildren.name} at a data path`, () => {
+  const testbed = createNodeTraversalTestbed()
+  const codeBlockNotRegistered = {
+    ...testbed.snapshot,
+    context: {
+      ...testbed.snapshot.context,
+      containers: resolveTestbedContainers(
+        testbed.context.schema,
+        tableContainers,
+      ),
+    },
+  }
+  const cellNotRegistered = {
+    ...testbed.snapshot,
+    context: {
+      ...testbed.snapshot.context,
+      containers: resolveTestbedContainers(
+        testbed.context.schema,
+        tableContainers.slice(0, 2),
+      ),
+    },
+  }
+  const cellPath = [
+    {_key: 'k26'},
+    'rows',
+    {_key: 'k21'},
+    'cells',
+    {_key: 'k17'},
+  ]
+
+  test('an annotation path returns the children of the text block', () => {
+    expect(
+      getChildren(testbed.snapshot, [
+        {_key: 'k3'},
+        'markDefs',
+        {_key: 'mark1'},
+      ]),
+    ).toEqual([
+      {node: testbed.span1, path: [{_key: 'k3'}, 'children', {_key: 'k0'}]},
+      {
+        node: testbed.stockTicker1,
+        path: [{_key: 'k3'}, 'children', {_key: 'k1'}],
+      },
+      {node: testbed.span2, path: [{_key: 'k3'}, 'children', {_key: 'k2'}]},
+    ])
+  })
+
+  test('an annotation path in a cell returns the children of the text block', () => {
+    const blockPath = [...cellPath, 'content', {_key: 'k14'}]
+
+    expect(
+      getChildren(testbed.snapshot, [
+        ...blockPath,
+        'markDefs',
+        {_key: 'mark1'},
+      ]),
+    ).toEqual([
+      {
+        node: testbed.cellSpan1,
+        path: [...blockPath, 'children', {_key: 'k12'}],
+      },
+      {
+        node: testbed.stockTicker2,
+        path: [...blockPath, 'children', {_key: 'k13'}],
+      },
+    ])
+  })
+
+  test('a path into the own data of a registered container returns its children', () => {
+    const snapshot = {
+      ...testbed.snapshot,
+      context: {
+        ...testbed.snapshot.context,
+        value: [
+          ...testbed.snapshot.context.value.slice(0, 4),
+          {...testbed.table, notes: [{_type: 'note', _key: 'n0'}]},
+        ],
+      },
+    }
+
+    expect(
+      getChildren(snapshot, [{_key: 'k26'}, 'notes', {_key: 'n0'}]),
+    ).toEqual([
+      {node: testbed.row1, path: [{_key: 'k26'}, 'rows', {_key: 'k21'}]},
+      {node: testbed.row2, path: [{_key: 'k26'}, 'rows', {_key: 'k25'}]},
+    ])
+  })
+
+  test('a path into a container that is not registered returns no children', () => {
+    expect(
+      getChildren(codeBlockNotRegistered, [
+        {_key: 'k11'},
+        'code',
+        {_key: 'k8'},
+      ]),
+    ).toEqual([])
+  })
+
+  test('a path into a cell that is not registered returns no children', () => {
+    expect(
+      getChildren(cellNotRegistered, [...cellPath, 'content', {_key: 'k14'}]),
+    ).toEqual([])
+  })
+})

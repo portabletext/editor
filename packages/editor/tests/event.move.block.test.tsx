@@ -265,6 +265,37 @@ describe('event.move.block', () => {
     })
   })
 
+  test('Scenario: Moving from an annotation path moves the text block', async () => {
+    const linkKey = keyGenerator()
+    const linkedFoo = {
+      ...foo,
+      children: [{...foo.children[0]!, marks: [linkKey]}],
+      markDefs: [{_key: linkKey, _type: 'link', href: 'https://a'}],
+    }
+    const {editor} = await createTestEditor({
+      initialValue: [linkedFoo, bar, image],
+      keyGenerator,
+      schemaDefinition: defineSchema({
+        blockObjects: [{name: 'image'}],
+        annotations: [{name: 'link', fields: [{name: 'href', type: 'string'}]}],
+      }),
+    })
+
+    editor.send({
+      type: 'move.block',
+      at: [{_key: linkedFoo._key}, 'markDefs', {_key: linkKey}],
+      to: [{_key: image._key}],
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        bar,
+        image,
+        linkedFoo,
+      ])
+    })
+  })
+
   test('Scenario: Moving a block forward past multiple siblings', async () => {
     const {editor} = await createTestEditor({
       initialValue: [image, foo, bar],

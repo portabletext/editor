@@ -1,6 +1,10 @@
 import {describe, expect, test} from 'vitest'
 import {getText} from './get-text'
-import {createNodeTraversalTestbed} from './node-traversal-testbed'
+import {
+  createNodeTraversalTestbed,
+  resolveTestbedContainers,
+  tableContainers,
+} from './node-traversal-testbed'
 
 describe(getText.name, () => {
   const testbed = createNodeTraversalTestbed()
@@ -144,6 +148,28 @@ describe(getText.name, () => {
         'children',
         {_key: 'k22'},
       ]),
+    ).toBe('')
+  })
+
+  test('text at an annotation path is the text of the text block', () => {
+    expect(
+      getText(testbed.snapshot, [{_key: 'k3'}, 'markDefs', {_key: 'mark1'}]),
+    ).toBe('hello  world')
+  })
+
+  test('text at a path into a container that is not registered is the text of the container', () => {
+    const tableOnly = resolveTestbedContainers(
+      testbed.context.schema,
+      tableContainers,
+    )
+    expect(
+      getText(
+        {
+          ...testbed.snapshot,
+          context: {...testbed.snapshot.context, containers: tableOnly},
+        },
+        [{_key: 'k11'}, 'code', {_key: 'k8'}],
+      ),
     ).toBe('')
   })
 

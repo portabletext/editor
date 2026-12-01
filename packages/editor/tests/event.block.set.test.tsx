@@ -954,4 +954,50 @@ describe('event.block.set', () => {
       ])
     })
   })
+
+  test('Scenario: `block.set` at an annotation path sets props on the text block', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const linkKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: defineSchema({
+        styles: [{name: 'normal'}, {name: 'h1'}],
+        lists: [{name: 'bullet'}],
+        annotations: [{name: 'link', fields: [{name: 'href', type: 'string'}]}],
+      }),
+      initialValue: [
+        {
+          _key: blockKey,
+          _type: 'block',
+          children: [
+            {_key: spanKey, _type: 'span', text: 'foo', marks: [linkKey]},
+          ],
+          markDefs: [{_key: linkKey, _type: 'link', href: 'https://a'}],
+          style: 'normal',
+        },
+      ],
+    })
+
+    editor.send({
+      type: 'block.set',
+      at: [{_key: blockKey}, 'markDefs', {_key: linkKey}],
+      props: {style: 'h1'},
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _key: blockKey,
+          _type: 'block',
+          children: [
+            {_key: spanKey, _type: 'span', text: 'foo', marks: [linkKey]},
+          ],
+          markDefs: [{_key: linkKey, _type: 'link', href: 'https://a'}],
+          style: 'h1',
+        },
+      ])
+    })
+  })
 })

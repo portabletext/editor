@@ -1,8 +1,9 @@
 import type {Node} from '../engine/interfaces/node'
 import type {Path} from '../engine/interfaces/path'
+import {resolveContainerAt} from '../schema/resolve-container-at'
 import {isNonArrayObject} from '../utils/is-non-array-object'
 import type {TraversalSnapshot} from './traversal-snapshot'
-import {hasNodeSegmentFrom, walkPath} from './walk-path'
+import {hasNodeSegmentFrom, walkPath, type WalkedNode} from './walk-path'
 
 /**
  * Get the node at a given path.
@@ -18,17 +19,16 @@ import {hasNodeSegmentFrom, walkPath} from './walk-path'
  * are keyed wherever the node has a usable `_key` (numeric indices are
  * converted to `KeyedSegment`s), and stay numeric for nodes
  * normalization has not keyed yet (a `{_key: undefined}` segment would
- * not distinguish keyless siblings). Any trailing segments in the
- * input that point outside the value tree — e.g. an object node's
- * primitive field, or an annotation reached via `'markDefs'` on a text
- * block — are stripped so that
+ * not distinguish keyless siblings), so
  * `getNode(snapshot, entry.path).node === entry.node`.
  *
- * The walk stops when a string segment names a field that isn't the
- * current node's structural child array. Annotations live in
- * `markDefs` on a text block, alongside `children` rather than inside
- * it, so `getNode` resolves an annotation path to the enclosing text
- * block. Use `getAnnotation` to resolve the annotation itself.
+ * A path that ends in data addresses the node that owns the data. The
+ * data can be a primitive field (`[{_key:'b1'}, 'style']`), an
+ * annotation in `markDefs` (`[{_key:'b1'}, 'markDefs', {_key:'m1'}]`),
+ * or anything inside a field that is not the node's structural child
+ * array, such as the content of a container that is not registered or
+ * an inline object's own array. Each resolves to the node that holds
+ * the field. Use `getAnnotation` to resolve an annotation itself.
  *
  * @public
  */
@@ -37,16 +37,27 @@ export function getNode(
   path: Path,
 ): {node: Node; path: Path} | undefined {
   const result = resolveNode(snapshot, path)
-  return result.status === 'found' ? result.entry : undefined
+
+  switch (result.status) {
+    case 'found':
+      return result.entry
+    case 'unreachable':
+      return result.owner
+    case 'missing':
+      return undefined
+  }
 }
 
 /**
  * Result of walking a path against a snapshot.
  *
  * `unreachable` is the one outcome that means "structurally impossible
- * by design": the path digs past a sidecar field (e.g. `markDefs` on
- * a text block) into a keyed/indexed segment, which `getNode` can
- * never resolve (use `getAnnotation` for annotations). Every other
+ * by design": the path digs past a field into a keyed/indexed segment
+ * that no structural walk reaches (e.g. an annotation in `markDefs`, or
+ * the content of a container that is not registered). `owner` is the
+ * node whose data the path digs into, or `undefined` when the tail
+ * starts with the node's structural child field (e.g. a range segment
+ * after `children`), which names no data. Every other
  * negative outcome is `missing`; on those branches a caller bug and a
  * benign race (the node removed by a concurrent edit) produce the
  * same state, so they cannot be told apart.
@@ -54,7 +65,7 @@ export function getNode(
 export type ResolveNodeResult =
   | {status: 'found'; entry: {node: Node; path: Path}}
   | {status: 'missing'}
-  | {status: 'unreachable'}
+  | {status: 'unreachable'; owner: {node: Node; path: Path} | undefined}
 
 export function resolveNode(
   snapshot: TraversalSnapshot,
@@ -72,9 +83,42 @@ export function resolveNode(
     return {status: 'missing'}
   }
 
+  const entry = {node: node.node, path: node.path}
+
   if (hasNodeSegmentFrom(walk.rest, 0)) {
-    return node.children ? {status: 'unreachable'} : {status: 'missing'}
+    return {
+      status: 'unreachable',
+      owner:
+        walk.rest[0] === structuralFieldName(snapshot, node)
+          ? undefined
+          : entry,
+    }
   }
 
-  return {status: 'found', entry: {node: node.node, path: node.path}}
+  return {status: 'found', entry}
+}
+
+/**
+ * The node's structural child field, named by its kind or registration even
+ * when the field holds no array.
+ */
+function structuralFieldName(
+  snapshot: TraversalSnapshot,
+  node: WalkedNode,
+): string | undefined {
+  if (node.children) {
+    return node.children.fieldName
+  }
+
+  if (node.kind === 'text block') {
+    return 'children'
+  }
+
+  const container = resolveContainerAt(
+    snapshot.context.containers,
+    snapshot.context.value,
+    node.path,
+  )
+
+  return container && 'field' in container ? container.field.name : undefined
 }

@@ -10,6 +10,7 @@ import {getNode} from './get-node'
 import {isBlock} from './is-block'
 import {isObject} from './is-object'
 import type {TraversalSnapshot} from './traversal-snapshot'
+import {walkedNode, walkPath} from './walk-path'
 
 /**
  * Check whether `node`, at `path`, is an object that is not a registered container.
@@ -24,13 +25,23 @@ export function isLeafObject(
   path: Path,
 ): node is PortableTextObject {
   const entry = getNode(snapshot, path)
+  // A data path names its owner, which is judged at its own path. Any other
+  // node there, such as an annotation, keeps its shape answer.
+  const nodePath =
+    entry === undefined
+      ? undefined
+      : entry.node === node
+        ? entry.path
+        : walkedNode(walkPath(snapshot, path))
+          ? path
+          : undefined
   return (
     isTypedObject(node) &&
-    (entry === undefined
+    (nodePath === undefined
       ? isObject(snapshot, node)
-      : isBlock(snapshot, path)
+      : isBlock(snapshot, nodePath)
         ? !isTextBlockNode(snapshot.context, node)
         : !isSpanNode(snapshot.context, node)) &&
-    !isEditableContainer(snapshot, node as PortableTextObject, path)
+    !isEditableContainer(snapshot, node as PortableTextObject, nodePath ?? path)
   )
 }
