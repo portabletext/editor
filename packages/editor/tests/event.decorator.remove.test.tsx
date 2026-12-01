@@ -1,6 +1,9 @@
 import {defineSchema, type PortableTextTextBlock} from '@portabletext/schema'
 import {createTestKeyGenerator} from '@portabletext/test'
 import {describe, expect, test, vi} from 'vitest'
+import {execute} from '../src/behaviors/behavior.types.action'
+import {defineBehavior} from '../src/behaviors/behavior.types.behavior'
+import {BehaviorPlugin} from '../src/plugins/plugin.behavior'
 import {createTestEditor} from '../src/test/vitest'
 
 describe('event.decorator.remove', () => {
@@ -311,6 +314,127 @@ describe('event.decorator.remove', () => {
     await vi.waitFor(() => {
       expect(editor.getSnapshot().context.value).toEqual([
         {...block, children: [{...span, marks: []}]},
+      ])
+    })
+  })
+
+  test("Scenario: Removing a decorator right after a block takes an earlier sibling's key removes it from that block", async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const spanZ = {
+      _key: keyGenerator(),
+      _type: 'span',
+      text: 'z',
+      marks: ['strong'],
+    }
+    const spanA = {
+      _key: keyGenerator(),
+      _type: 'span',
+      text: 'a',
+      marks: ['strong'],
+    }
+    const spanB = {
+      _key: keyGenerator(),
+      _type: 'span',
+      text: 'b',
+      marks: ['strong'],
+    }
+    const spanC = {
+      _key: keyGenerator(),
+      _type: 'span',
+      text: 'c',
+      marks: ['strong'],
+    }
+    const blockZ = {
+      _key: keyGenerator(),
+      _type: 'block',
+      children: [spanZ],
+      markDefs: [],
+      style: 'normal',
+    }
+    const blockA = {
+      _key: keyGenerator(),
+      _type: 'block',
+      children: [spanA],
+      markDefs: [],
+      style: 'normal',
+    }
+    const blockB = {
+      _key: keyGenerator(),
+      _type: 'block',
+      children: [spanB],
+      markDefs: [],
+      style: 'normal',
+    }
+    const blockC = {
+      _key: keyGenerator(),
+      _type: 'block',
+      children: [spanC],
+      markDefs: [],
+      style: 'normal',
+    }
+    const {editor} = await createTestEditor({
+      children: (
+        <BehaviorPlugin
+          behaviors={[
+            defineBehavior({
+              on: 'custom.rename and unbold',
+              actions: [
+                () => [
+                  execute({
+                    type: 'block.set',
+                    at: [{_key: blockB._key}],
+                    props: {_key: blockZ._key},
+                  }),
+                  execute({
+                    type: 'decorator.remove',
+                    decorator: 'strong',
+                    at: {
+                      anchor: {
+                        path: [
+                          {_key: blockA._key},
+                          'children',
+                          {_key: spanA._key},
+                        ],
+                        offset: 0,
+                      },
+                      focus: {
+                        path: [
+                          {_key: blockC._key},
+                          'children',
+                          {_key: spanC._key},
+                        ],
+                        offset: 1,
+                      },
+                    },
+                  }),
+                ],
+              ],
+            }),
+          ]}
+        />
+      ),
+      keyGenerator,
+      schemaDefinition: defineSchema({decorators: [{name: 'strong'}]}),
+      initialValue: [blockZ, blockA, blockB, blockC],
+    })
+
+    await vi.waitFor(() => {
+      return expect(editor.getSnapshot().context.value).toEqual([
+        blockZ,
+        blockA,
+        blockB,
+        blockC,
+      ])
+    })
+
+    editor.send({type: 'custom.rename and unbold'})
+
+    await vi.waitFor(() => {
+      return expect(editor.getSnapshot().context.value).toEqual([
+        blockZ,
+        {...blockA, children: [{...spanA, marks: []}]},
+        {...blockB, _key: 'k10', children: [{...spanB, marks: []}]},
+        {...blockC, children: [{...spanC, marks: []}]},
       ])
     })
   })

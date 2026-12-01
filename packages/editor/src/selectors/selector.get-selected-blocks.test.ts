@@ -4,6 +4,7 @@ import {
   type PortableTextBlock,
   type PortableTextTextBlock,
 } from '@portabletext/schema'
+import {createTestKeyGenerator} from '@portabletext/test'
 import {describe, expect, test} from 'vitest'
 import {createTestSnapshot} from '../../test-utils/create-test-snapshot'
 import {defineContainer} from '../renderers/renderer.types'
@@ -115,5 +116,63 @@ describe(getSelectedBlocks.name, () => {
         createTestSnapshot({context: {schema, value, selection, containers}}),
       ),
     ).toEqual([{node: callout, path: [{_key: 'cal1'}]}])
+  })
+
+  test("returns every block in the range when a block in it repeats an earlier sibling's key", () => {
+    const keyGenerator = createTestKeyGenerator()
+    const schema = compileSchema(defineSchema({}))
+    const spanZ = {_type: 'span', _key: keyGenerator(), text: 'z', marks: []}
+    const blockZ: PortableTextTextBlock = {
+      _type: 'block',
+      _key: keyGenerator(),
+      children: [spanZ],
+      markDefs: [],
+      style: 'normal',
+    }
+    const spanA = {_type: 'span', _key: keyGenerator(), text: 'a', marks: []}
+    const blockA: PortableTextTextBlock = {
+      _type: 'block',
+      _key: keyGenerator(),
+      children: [spanA],
+      markDefs: [],
+      style: 'normal',
+    }
+    const spanB = {_type: 'span', _key: keyGenerator(), text: 'b', marks: []}
+    const blockB: PortableTextTextBlock = {
+      _type: 'block',
+      _key: blockZ._key,
+      children: [spanB],
+      markDefs: [],
+      style: 'normal',
+    }
+    const spanC = {_type: 'span', _key: keyGenerator(), text: 'c', marks: []}
+    const blockC: PortableTextTextBlock = {
+      _type: 'block',
+      _key: keyGenerator(),
+      children: [spanC],
+      markDefs: [],
+      style: 'normal',
+    }
+    const value: Array<PortableTextBlock> = [blockZ, blockA, blockB, blockC]
+    const selection = {
+      anchor: {
+        path: [{_key: blockA._key}, 'children', {_key: spanA._key}],
+        offset: 0,
+      },
+      focus: {
+        path: [{_key: blockC._key}, 'children', {_key: spanC._key}],
+        offset: 1,
+      },
+    }
+
+    expect(
+      getSelectedBlocks(
+        createTestSnapshot({context: {schema, value, selection}}),
+      ),
+    ).toEqual([
+      {node: blockA, path: [{_key: 'k3'}]},
+      {node: blockB, path: [2]},
+      {node: blockC, path: [{_key: 'k6'}]},
+    ])
   })
 })

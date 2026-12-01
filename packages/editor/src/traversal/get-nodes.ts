@@ -183,8 +183,6 @@ function comparePathsInTree(
     if (
       typeof segA === 'string' ||
       typeof segB === 'string' ||
-      typeof segA === 'number' ||
-      typeof segB === 'number' ||
       Array.isArray(segA) ||
       Array.isArray(segB)
     ) {
@@ -192,7 +190,11 @@ function comparePathsInTree(
       continue
     }
 
-    if (segA._key === segB._key) {
+    if (
+      typeof segA === 'number'
+        ? segA === segB
+        : typeof segB !== 'number' && segA._key === segB._key
+    ) {
       prefix.push(segA)
       continue
     }
@@ -231,8 +233,12 @@ function siblingIndex(
   snapshot: TraversalSnapshot,
   siblings: Array<{node: Node; path: Path}>,
   prefix: Path,
-  segment: {_key: string},
+  segment: number | {_key: string},
 ): number {
+  if (typeof segment === 'number') {
+    return siblings.findIndex((sibling) => sibling.path.at(-1) === segment)
+  }
+
   // The map can be from an earlier value than the one traversed, so a hit
   // only counts when the value holds the key at that index.
   const mappedIndex = snapshot.blockIndexMap.get(

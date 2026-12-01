@@ -2,6 +2,9 @@ import {defineSchema} from '@portabletext/schema'
 import {createTestKeyGenerator, toTextspec} from '@portabletext/test'
 import {describe, expect, test, vi} from 'vitest'
 import {userEvent} from 'vitest/browser'
+import {execute} from '../src/behaviors/behavior.types.action'
+import {defineBehavior} from '../src/behaviors/behavior.types.behavior'
+import {BehaviorPlugin} from '../src/plugins/plugin.behavior'
 import {createTestEditor} from '../src/test/vitest'
 import {
   getSelectionAfterText,
@@ -728,6 +731,125 @@ describe('event.annotation.add', () => {
           ],
           markDefs: [{_key: 'k4', _type: 'link', href: 'https://sanity.io'}],
           style: 'normal',
+        },
+      ])
+    })
+  })
+
+  test("Scenario: Adding an annotation right after a block takes an earlier sibling's key annotates that block", async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const spanZ = {_key: keyGenerator(), _type: 'span', text: 'z', marks: []}
+    const spanA = {_key: keyGenerator(), _type: 'span', text: 'a', marks: []}
+    const spanB = {_key: keyGenerator(), _type: 'span', text: 'b', marks: []}
+    const spanC = {_key: keyGenerator(), _type: 'span', text: 'c', marks: []}
+    const blockZ = {
+      _key: keyGenerator(),
+      _type: 'block',
+      children: [spanZ],
+      markDefs: [],
+      style: 'normal',
+    }
+    const blockA = {
+      _key: keyGenerator(),
+      _type: 'block',
+      children: [spanA],
+      markDefs: [],
+      style: 'normal',
+    }
+    const blockB = {
+      _key: keyGenerator(),
+      _type: 'block',
+      children: [spanB],
+      markDefs: [],
+      style: 'normal',
+    }
+    const blockC = {
+      _key: keyGenerator(),
+      _type: 'block',
+      children: [spanC],
+      markDefs: [],
+      style: 'normal',
+    }
+    const {editor} = await createTestEditor({
+      children: (
+        <BehaviorPlugin
+          behaviors={[
+            defineBehavior({
+              on: 'custom.rename and link',
+              actions: [
+                () => [
+                  execute({
+                    type: 'block.set',
+                    at: [{_key: blockB._key}],
+                    props: {_key: blockZ._key},
+                  }),
+                  execute({
+                    type: 'annotation.add',
+                    annotation: {
+                      name: 'link',
+                      value: {href: 'https://sanity.io'},
+                    },
+                    at: {
+                      anchor: {
+                        path: [
+                          {_key: blockA._key},
+                          'children',
+                          {_key: spanA._key},
+                        ],
+                        offset: 0,
+                      },
+                      focus: {
+                        path: [
+                          {_key: blockC._key},
+                          'children',
+                          {_key: spanC._key},
+                        ],
+                        offset: 1,
+                      },
+                    },
+                  }),
+                ],
+              ],
+            }),
+          ]}
+        />
+      ),
+      keyGenerator,
+      schemaDefinition: defineSchema({
+        annotations: [{name: 'link', fields: [{name: 'href', type: 'string'}]}],
+      }),
+      initialValue: [blockZ, blockA, blockB, blockC],
+    })
+
+    await vi.waitFor(() => {
+      return expect(editor.getSnapshot().context.value).toEqual([
+        blockZ,
+        blockA,
+        blockB,
+        blockC,
+      ])
+    })
+
+    editor.send({type: 'custom.rename and link'})
+
+    await vi.waitFor(() => {
+      return expect(editor.getSnapshot().context.value).toEqual([
+        blockZ,
+        {
+          ...blockA,
+          children: [{...spanA, marks: ['k10']}],
+          markDefs: [{_key: 'k10', _type: 'link', href: 'https://sanity.io'}],
+        },
+        {
+          ...blockB,
+          _key: 'k13',
+          children: [{...spanB, marks: ['k11']}],
+          markDefs: [{_key: 'k11', _type: 'link', href: 'https://sanity.io'}],
+        },
+        {
+          ...blockC,
+          children: [{...spanC, marks: ['k12']}],
+          markDefs: [{_key: 'k12', _type: 'link', href: 'https://sanity.io'}],
         },
       ])
     })
