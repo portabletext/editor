@@ -14,7 +14,8 @@ export function getActiveDecorators(snapshot: EditorSnapshot) {
   const selectedBlocks = getSelectedTextBlocks(snapshot)
   const decorators = new Set<string>()
   for (const block of selectedBlocks) {
-    for (const decorator of getPathSubSchema(snapshot, block.path).decorators) {
+    for (const decorator of getPathSubSchema(snapshot, block.path)
+      ?.decorators ?? []) {
       decorators.add(decorator.name)
     }
   }

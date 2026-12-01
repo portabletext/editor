@@ -29,6 +29,11 @@ export function createDecoratorGuard(config: {
 }): InputRuleGuard {
   return ({snapshot, event}) => {
     const subSchema = getPathSubSchema(snapshot, event.focusBlock.path)
+
+    if (!subSchema) {
+      return false
+    }
+
     const allowedDecorators = config.decorators({
       context: {
         schema: subSchema,

@@ -29,7 +29,7 @@ export const getActiveListItem: EditorSelector<
   // Skip blocks whose sub-schema does not declare the list. A list item
   // is active when every in-scope block carries it.
   const inScopeBlocks = selectedTextBlocks.filter((block) =>
-    getPathSubSchema(snapshot, block.path).lists.some(
+    getPathSubSchema(snapshot, block.path)?.lists.some(
       (l) => l.name === firstListItem,
     ),
   )

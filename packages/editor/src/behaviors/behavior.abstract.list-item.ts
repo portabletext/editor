@@ -10,7 +10,7 @@ export const abstractListItemBehaviors = [
     guard: ({snapshot, event}) => {
       const selectedTextBlocks = getSelectedTextBlocks(snapshot).filter(
         (block) =>
-          getPathSubSchema(snapshot, block.path).lists.some(
+          getPathSubSchema(snapshot, block.path)?.lists.some(
             (list) => list.name === event.listItem,
           ),
       )

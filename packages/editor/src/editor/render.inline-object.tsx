@@ -23,7 +23,7 @@ export function RenderInlineObject(props: {
 }) {
   const subSchema = useBlockSubSchema(props.path)
 
-  const inlineObjectSchemaType = subSchema.inlineObjects.find(
+  const inlineObjectSchemaType = subSchema?.inlineObjects.find(
     (schemaType) => schemaType.name === props.element._type,
   )
 

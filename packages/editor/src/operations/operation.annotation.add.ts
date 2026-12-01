@@ -39,6 +39,11 @@ export const addAnnotationOperationImplementation: OperationImplementation<
   const annotationSchema = anchorPath
     ? getPathSubSchema(snapshot, anchorPath)
     : context.schema
+
+  if (!annotationSchema) {
+    return
+  }
+
   const parsedAnnotation = parseAnnotation({
     annotation: {
       _type: operation.annotation.name,
@@ -94,7 +99,7 @@ export const addAnnotationOperationImplementation: OperationImplementation<
       // whose schema doesn't declare this annotation type.
       const subSchema = getPathSubSchema(snapshot, blockPath)
       if (
-        !subSchema.annotations.some(
+        !subSchema?.annotations.some(
           (annotation) => annotation.name === parsedAnnotation._type,
         )
       ) {

@@ -25,7 +25,7 @@ export const getActiveStyle: EditorSelector<PortableTextTextBlock['style']> = (
   // local edit touches the block.
   const firstStyle =
     firstTextBlock.node.style ??
-    getPathSubSchema(snapshot, firstTextBlock.path).styles.at(0)?.name
+    getPathSubSchema(snapshot, firstTextBlock.path)?.styles.at(0)?.name
 
   if (!firstStyle) {
     return undefined
@@ -34,7 +34,7 @@ export const getActiveStyle: EditorSelector<PortableTextTextBlock['style']> = (
   // Skip blocks whose sub-schema does not declare the style. A style is
   // active when every in-scope block carries it.
   const inScopeBlocks = selectedTextBlocks.filter((block) =>
-    getPathSubSchema(snapshot, block.path).styles.some(
+    getPathSubSchema(snapshot, block.path)?.styles.some(
       (s) => s.name === firstStyle,
     ),
   )
@@ -43,7 +43,7 @@ export const getActiveStyle: EditorSelector<PortableTextTextBlock['style']> = (
     inScopeBlocks.every(
       (block) =>
         (block.node.style ??
-          getPathSubSchema(snapshot, block.path).styles.at(0)?.name) ===
+          getPathSubSchema(snapshot, block.path)?.styles.at(0)?.name) ===
         firstStyle,
     )
   ) {

@@ -8,9 +8,10 @@ import {getPathSubSchema} from '../traversal/get-path-sub-schema'
  *
  * Walks ancestors to the nearest registered container and returns the
  * sub-schema from its `{type: 'block'}` entry. Falls back to the root
- * schema view when no container ancestor exists.
+ * schema view when no container ancestor exists, and to `undefined` when
+ * `path` names no node.
  */
-export function useBlockSubSchema(path: Path): Schema {
+export function useBlockSubSchema(path: Path): Schema | undefined {
   const editor = useEngineStatic()
   return getPathSubSchema(editor.snapshot, path)
 }

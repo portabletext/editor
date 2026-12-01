@@ -8,8 +8,6 @@ fix!: return no parent or ancestors when a path names no node
 
 A path that ends in data, such as an annotation in a text block's `markDefs`, now means the text block that owns it. `getParent` and `getAncestors` answer with the text block's parent and ancestors, so an annotation on a top-level text block has none. Previously they counted the text block itself as the annotation's parent. `getEnclosingBlock` still returns the text block. Every path that ends in data now resolves to its owner, so some data paths that used to resolve to nothing, such as one keyed into data below an annotation, now get the owner's enclosing block.
 
-`getPathSubSchema` now returns the root schema for a slot that names no node inside a container, such as `[...containerPath, 'content', 0]` of an empty field, where it used to return the container's sub-schema. To get the schema of a field you are about to insert into, resolve it from the declaration of the container that owns the field.
-
 With a document holding a text block `b1` (with a link annotation `link1`):
 
 ```ts

@@ -64,8 +64,13 @@ export const childSetOperationImplementation: OperationImplementation<
 
   if (isObject(operation.editor.snapshot, child)) {
     const blockPath = parentPath(childPath)
-    const {inlineObjects} = getPathSubSchema(snapshot, blockPath)
-    const definition = inlineObjects.find(
+    const blockSubSchema = getPathSubSchema(snapshot, blockPath)
+
+    if (!blockSubSchema) {
+      throw new Error(`Unable to find child at ${safeStringify(operation.at)}`)
+    }
+
+    const definition = blockSubSchema.inlineObjects.find(
       (definition) => definition.name === child._type,
     )
 

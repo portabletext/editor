@@ -200,7 +200,7 @@ export function createFormatBehaviors(config: TableConfig) {
           return false
         }
         const listBlocks = blocks.filter((block) =>
-          getPathSubSchema(snapshot, block.path).lists.some(
+          getPathSubSchema(snapshot, block.path)?.lists.some(
             (list) => list.name === event.listItem,
           ),
         )

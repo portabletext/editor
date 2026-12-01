@@ -324,15 +324,18 @@ export function createEditableAPI(
       const selectedValueAfter = getSelectedValue(snapshotAfter)
       const focusBlockAfter = getFocusBlock(snapshotAfter)
       const focusSpanAfter = getFocusSpan(snapshotAfter)
+      const focusSubSchemaAfter = focusSpanAfter
+        ? getPathSubSchema(snapshotAfter, focusSpanAfter.path)
+        : undefined
 
-      const focusSpanDecorators = focusSpanAfter
-        ? getPathSubSchema(snapshotAfter, focusSpanAfter.path).decorators.map(
-            (decorator) => decorator.name,
-          )
-        : snapshotAfter.context.schema.decorators.map(
-            (decorator) => decorator.name,
-          )
-      const newMarkDefKeysOnFocusSpan = focusSpanAfter?.node.marks?.filter(
+      if (!focusSpanAfter || !focusSubSchemaAfter) {
+        return undefined
+      }
+
+      const focusSpanDecorators = focusSubSchemaAfter.decorators.map(
+        (decorator) => decorator.name,
+      )
+      const newMarkDefKeysOnFocusSpan = focusSpanAfter.node.marks?.filter(
         (mark) =>
           !focusSpanBefore?.node.marks?.includes(mark) &&
           !focusSpanDecorators.includes(mark),
@@ -355,7 +358,7 @@ export function createEditableAPI(
             (markDefBefore) => markDefBefore._key === markDef.markDef._key,
           ),
       )
-      const spanPath = focusSpanAfter?.path
+      const spanPath = focusSpanAfter.path
       const markDef = markDefs.find((markDef) =>
         newMarkDefKeysOnFocusSpan?.some(
           (mark) => mark === markDef.markDef._key,

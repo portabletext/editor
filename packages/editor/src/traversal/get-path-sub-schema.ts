@@ -6,6 +6,7 @@ import {
 } from '../schema/declarations-in-scope'
 import {getEnclosingContainer} from '../schema/get-enclosing-container'
 import type {TraversalSnapshot} from './traversal-snapshot'
+import {walkPath} from './walk-path'
 
 /**
  * Return the `Schema` view that applies at a given path.
@@ -17,12 +18,20 @@ import type {TraversalSnapshot} from './traversal-snapshot'
  * that `of` resolves to the nearest declaration of the type on the path's
  * ancestors, then to the schema's root block objects.
  *
+ * A path that ends in data, such as an annotation in a text block's
+ * `markDefs`, means the node that owns the data. Returns `undefined` when
+ * the path names no node.
+ *
  * @public
  */
 export function getPathSubSchema(
   snapshot: TraversalSnapshot,
   path: Path,
-): Schema {
+): Schema | undefined {
+  if (walkPath(snapshot, path).status !== 'found') {
+    return undefined
+  }
+
   const enclosing = getEnclosingContainer(snapshot, path)
 
   if (!enclosing) {

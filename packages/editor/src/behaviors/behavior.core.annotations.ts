@@ -161,10 +161,15 @@ const stripAnnotationsOnFullSpanDeletion = defineBehavior({
       return false
     }
 
-    const decorators = getPathSubSchema(
-      effectiveSnapshot,
-      startChild.path,
-    ).decorators.map((decorator) => decorator.name)
+    const startSubSchema = getPathSubSchema(effectiveSnapshot, startChild.path)
+
+    if (!startSubSchema) {
+      return false
+    }
+
+    const decorators = startSubSchema.decorators.map(
+      (decorator) => decorator.name,
+    )
     const marks = startChild.node.marks ?? []
     const spanHasAnnotations = marks.some((mark) => !decorators.includes(mark))
 

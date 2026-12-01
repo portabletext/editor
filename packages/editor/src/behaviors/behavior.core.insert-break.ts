@@ -75,10 +75,13 @@ const breakingAtTheStartOfTextBlock = defineBehavior({
       return false
     }
 
+    const focusSubSchema = getPathSubSchema(snapshot, focusTextBlock.path)
+
+    if (!focusSubSchema) {
+      return false
+    }
+
     const focusSpan = getFocusSpan(snapshot)
-    const focusSubSchema = focusSpan
-      ? getPathSubSchema(snapshot, focusSpan.path)
-      : snapshot.context.schema
 
     const focusDecorators = focusSpan?.node.marks?.filter(
       (mark) =>

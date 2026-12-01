@@ -25,7 +25,7 @@ export function RenderBlockObject(props: {
 
   const subSchema = useBlockSubSchema(props.path)
 
-  const blockObjectSchemaType = subSchema.blockObjects.find(
+  const blockObjectSchemaType = subSchema?.blockObjects.find(
     (schemaType) => schemaType.name === props.element._type,
   )
 

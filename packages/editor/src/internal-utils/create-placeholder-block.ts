@@ -55,5 +55,5 @@ export function resolvePlaceholderStyle(
   const subSchema = Array.isArray(at)
     ? getPathSubSchema(snapshot, at)
     : getSubSchema(snapshot.context.schema, at.of)
-  return subSchema.styles[0]?.name ?? rootFallback
+  return subSchema?.styles[0]?.name ?? rootFallback
 }

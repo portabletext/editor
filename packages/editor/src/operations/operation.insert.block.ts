@@ -101,6 +101,11 @@ export const insertBlockOperationImplementation: OperationImplementation<
     ? getPathSubSchema(snapshot, destinationPath)
     : context.schema
 
+  if (!schema) {
+    // The destination names no node. Noop.
+    return
+  }
+
   const parsedBlock = parseBlock({
     block: operation.block,
     keyGenerator: context.keyGenerator,

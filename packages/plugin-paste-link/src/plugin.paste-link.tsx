@@ -128,8 +128,11 @@ function createPasteLinkBehaviors(
       const {snapshot, event} = guardParams
       const selectionCollapsed = selectors.isSelectionCollapsed(snapshot)
       const focusBlock = selectors.getFocusBlock(snapshot)
+      const focusSubSchema = focusBlock
+        ? getPathSubSchema(snapshot, focusBlock.path)
+        : undefined
 
-      if (selectionCollapsed || !focusBlock) {
+      if (selectionCollapsed || !focusBlock || !focusSubSchema) {
         return false
       }
 
@@ -142,7 +145,7 @@ function createPasteLinkBehaviors(
 
       const result = config.link({
         context: {
-          schema: getPathSubSchema(snapshot, focusBlock.path),
+          schema: focusSubSchema,
           keyGenerator: snapshot.context.keyGenerator,
         },
         value: {href},
@@ -194,6 +197,11 @@ function createPasteLinkBehaviors(
       }
 
       const subSchema = getPathSubSchema(snapshot, focusTextBlock.path)
+
+      if (!subSchema) {
+        return false
+      }
+
       const result = config.link({
         context: {
           schema: subSchema,

@@ -46,6 +46,11 @@ export function createCharacterPairRule(config: {
       }
 
       const subSchema = getPathSubSchema(snapshot, event.focusBlock.path)
+
+      if (!subSchema) {
+        return false
+      }
+
       const decorator = config.decorator({
         context: {schema: subSchema},
       })

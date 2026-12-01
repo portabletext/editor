@@ -16,6 +16,11 @@ export function createHorizontalRuleRule(config: {
     on: /^(---)|^(—-)|^(___)|^(\*\*\*)/,
     guard: ({snapshot, event}) => {
       const subSchema = getPathSubSchema(snapshot, event.focusBlock.path)
+
+      if (!subSchema) {
+        return false
+      }
+
       const hrObject = config.horizontalRuleObject({
         context: {
           schema: subSchema,
