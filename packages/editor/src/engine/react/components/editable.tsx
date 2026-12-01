@@ -1276,24 +1276,17 @@ export const Editable = forwardRef(
                     const relatedPath = getDomNodePath(relatedTarget)
 
                     if (relatedPath) {
-                      const relatedNodeEntry = getNode(
+                      const relatedNode = getNode(
                         editor.snapshot,
                         relatedPath,
-                      )
-                      const relatedNode = relatedNodeEntry
-                        ? relatedNodeEntry.node
-                        : undefined
+                      )?.node
                       if (
-                        relatedNode &&
-                        (isTextBlockNode(
-                          {schema: editor.snapshot.context.schema},
-                          relatedNode,
-                        ) ||
-                          isLeafObject(
-                            editor.snapshot,
+                        (relatedNode &&
+                          isTextBlockNode(
+                            {schema: editor.snapshot.context.schema},
                             relatedNode,
-                            relatedPath,
-                          ))
+                          )) ||
+                        isLeafObject(editor.snapshot, relatedPath)
                       ) {
                         return
                       }
@@ -1374,21 +1367,19 @@ export const Editable = forwardRef(
                     const end = editorEnd(editor, path)
                     const startEntry = getNode(editor.snapshot, start.path)
                     const startVoidNode =
-                      startEntry &&
-                      isLeafObject(editor.snapshot, startEntry.node, start.path)
+                      startEntry && isLeafObject(editor.snapshot, start.path)
                         ? startEntry
                         : getAncestor(editor.snapshot, start.path, {
-                            match: (node, ancestorPath) =>
-                              isLeafObject(editor.snapshot, node, ancestorPath),
+                            match: (_node, ancestorPath) =>
+                              isLeafObject(editor.snapshot, ancestorPath),
                           })
                     const endEntry = getNode(editor.snapshot, end.path)
                     const endVoidNode =
-                      endEntry &&
-                      isLeafObject(editor.snapshot, endEntry.node, end.path)
+                      endEntry && isLeafObject(editor.snapshot, end.path)
                         ? endEntry
                         : getAncestor(editor.snapshot, end.path, {
-                            match: (node, ancestorPath) =>
-                              isLeafObject(editor.snapshot, node, ancestorPath),
+                            match: (_node, ancestorPath) =>
+                              isLeafObject(editor.snapshot, ancestorPath),
                           })
 
                     if (
@@ -1863,18 +1854,8 @@ export const Editable = forwardRef(
                             Hotkeys.isDeleteForward(nativeEvent)) &&
                           isCollapsedRange(selection)
                         ) {
-                          const currentNodeEntry = getNode(
-                            editor.snapshot,
-                            selection.anchor.path,
-                          )
-
                           if (
-                            currentNodeEntry &&
-                            isLeafObject(
-                              editor.snapshot,
-                              currentNodeEntry.node,
-                              selection.anchor.path,
-                            )
+                            isLeafObject(editor.snapshot, selection.anchor.path)
                           ) {
                             event.preventDefault()
                             editorActor.send({

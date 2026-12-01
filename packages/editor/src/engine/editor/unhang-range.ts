@@ -55,9 +55,9 @@ export function unhangRange(snapshot: TraversalSnapshot, range: Range): Range {
   for (const {path} of getNodes(snapshot, {
     from: start.path,
     to: end.path,
-    match: (candidate, candidatePath) =>
-      isLeafObject(snapshot, candidate, candidatePath) ||
-      isEditableContainer(snapshot, candidate, candidatePath),
+    match: (_candidate, candidatePath) =>
+      isLeafObject(snapshot, candidatePath) ||
+      isEditableContainer(snapshot, candidatePath),
   })) {
     if (!isAncestorPath(path, start.path) && !isAncestorPath(path, end.path)) {
       return range

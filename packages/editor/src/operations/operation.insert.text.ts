@@ -43,11 +43,9 @@ export const insertTextOperationImplementation: OperationImplementation<
     return
   }
 
-  const node = nodeEntry.node
-
   // If the selection is at a non-span leaf (inline object or block object),
   // try to move to the adjacent span.
-  if (isLeafObject(editor.snapshot, node, nodeEntry.path)) {
+  if (isLeafObject(editor.snapshot, nodeEntry.path)) {
     const nextSibling = getSibling(editor.snapshot, nodeEntry.path, {
       direction: 'forward',
     })

@@ -52,11 +52,11 @@ export function deleteCollapsed(
   withoutNormalizing(editor, () => {
     const pointEntry = getNode(editor.snapshot, point.path)
     const furthestObjectNode =
-      pointEntry && isLeafObject(editor.snapshot, pointEntry.node, point.path)
+      pointEntry && isLeafObject(editor.snapshot, point.path)
         ? pointEntry
         : getAncestor(editor.snapshot, point.path, {
-            match: (node, ancestorPath) =>
-              isLeafObject(editor.snapshot, node, ancestorPath),
+            match: (_node, ancestorPath) =>
+              isLeafObject(editor.snapshot, ancestorPath),
             mode: 'highest',
           })
     if (furthestObjectNode) {

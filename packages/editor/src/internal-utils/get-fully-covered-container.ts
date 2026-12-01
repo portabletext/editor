@@ -55,7 +55,7 @@ function isFullyCovered(
   rangeEnd: Point,
 ): boolean {
   if (
-    !isEditableContainer(editor.snapshot, node, path) ||
+    !isEditableContainer(editor.snapshot, path) ||
     isTextBlock({schema: editor.snapshot.context.schema}, node)
   ) {
     return false

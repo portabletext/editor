@@ -19,7 +19,7 @@ export function getContainer(
     return undefined
   }
 
-  if (!isEditableContainer(snapshot, entry.node, entry.path)) {
+  if (!isEditableContainer(snapshot, entry.path)) {
     return undefined
   }
 

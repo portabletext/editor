@@ -131,7 +131,7 @@ function isAtContainerDeadEnd(
   }
 
   const container = getAncestor(snapshot, focusTextBlock.path, {
-    match: (node, path) => isEditableContainer(snapshot, node, path),
+    match: (_node, path) => isEditableContainer(snapshot, path),
   })
 
   if (!container) {
@@ -249,8 +249,8 @@ function getEscapeTarget(
   path: Path,
 ): Path | undefined {
   return getAncestor(snapshot, path, {
-    match: (node, ancestorPath) => {
-      if (!isEditableContainer(snapshot, node, ancestorPath)) {
+    match: (_node, ancestorPath) => {
+      if (!isEditableContainer(snapshot, ancestorPath)) {
         return false
       }
       const enclosing = getEnclosingContainer(snapshot, ancestorPath)
