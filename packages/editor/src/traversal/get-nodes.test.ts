@@ -1685,3 +1685,109 @@ describe(`${getNodes.name} with siblings that share a key`, () => {
     ])
   })
 })
+
+describe(`${getNodes.name} with index bounds over keyless siblings`, () => {
+  const schema = compileSchema(textBlockDepthsSchemaDefinition)
+  const containers = resolveTestbedContainers(schema, textBlockDepthsContainers)
+
+  test('a range between keyless siblings yields the entries between them', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const fooSpan = {_type: 'span', _key: keyGenerator(), text: 'foo'}
+    const barSpan = {_type: 'span', _key: keyGenerator(), text: 'bar'}
+    const bazSpan = {_type: 'span', _key: keyGenerator(), text: 'baz'}
+    const fooBlock = {_type: 'block', children: [fooSpan]}
+    const barBlock = {_type: 'block', children: [barSpan]}
+    const bazBlock = {_type: 'block', children: [bazSpan]}
+    const snapshot = createTestSnapshot({
+      context: {
+        schema,
+        containers,
+        value: [fooBlock, barBlock, bazBlock] as never,
+      },
+    })
+
+    expect(
+      Array.from(
+        getNodes(snapshot, {from: [1, 'children', {_key: 'k1'}], to: [2]}),
+      ),
+    ).toEqual([
+      {node: barBlock, path: [1]},
+      {node: barSpan, path: [1, 'children', {_key: 'k1'}]},
+      {node: bazBlock, path: [2]},
+    ])
+  })
+})
+
+describe(`${getNodes.name} with keyed bounds around a keyless sibling`, () => {
+  const schema = compileSchema(textBlockDepthsSchemaDefinition)
+  const containers = resolveTestbedContainers(schema, textBlockDepthsContainers)
+
+  test('a range between keyed siblings yields the keyless block between them', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const fooSpan = {_type: 'span', _key: keyGenerator(), text: 'foo'}
+    const fooBlock = {_type: 'block', _key: keyGenerator(), children: [fooSpan]}
+    const barSpan = {_type: 'span', _key: keyGenerator(), text: 'bar'}
+    const barBlock = {_type: 'block', children: [barSpan]}
+    const bazSpan = {_type: 'span', _key: keyGenerator(), text: 'baz'}
+    const bazBlock = {_type: 'block', _key: keyGenerator(), children: [bazSpan]}
+    const snapshot = createTestSnapshot({
+      context: {
+        schema,
+        containers,
+        value: [fooBlock, barBlock, bazBlock] as never,
+      },
+    })
+
+    expect(
+      Array.from(
+        getNodes(snapshot, {from: [{_key: 'k1'}], to: [{_key: 'k4'}]}),
+      ),
+    ).toEqual([
+      {node: fooBlock, path: [{_key: 'k1'}]},
+      {node: fooSpan, path: [{_key: 'k1'}, 'children', {_key: 'k0'}]},
+      {node: barBlock, path: [1]},
+      {node: barSpan, path: [1, 'children', {_key: 'k2'}]},
+      {node: bazBlock, path: [{_key: 'k4'}]},
+    ])
+  })
+
+  test('a range between keyed siblings in a callout yields the keyless block between them', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const fooSpan = {_type: 'span', _key: keyGenerator(), text: 'foo'}
+    const fooBlock = {_type: 'block', _key: keyGenerator(), children: [fooSpan]}
+    const barSpan = {_type: 'span', _key: keyGenerator(), text: 'bar'}
+    const barBlock = {_type: 'block', children: [barSpan]}
+    const bazSpan = {_type: 'span', _key: keyGenerator(), text: 'baz'}
+    const bazBlock = {_type: 'block', _key: keyGenerator(), children: [bazSpan]}
+    const callout = {
+      _type: 'callout',
+      _key: keyGenerator(),
+      content: [fooBlock, barBlock, bazBlock],
+    }
+    const snapshot = createTestSnapshot({
+      context: {schema, containers, value: [callout] as never},
+    })
+
+    expect(
+      Array.from(
+        getNodes(snapshot, {
+          from: [{_key: 'k5'}, 'content', {_key: 'k1'}],
+          to: [{_key: 'k5'}, 'content', {_key: 'k4'}],
+        }),
+      ),
+    ).toEqual([
+      {node: callout, path: [{_key: 'k5'}]},
+      {node: fooBlock, path: [{_key: 'k5'}, 'content', {_key: 'k1'}]},
+      {
+        node: fooSpan,
+        path: [{_key: 'k5'}, 'content', {_key: 'k1'}, 'children', {_key: 'k0'}],
+      },
+      {node: barBlock, path: [{_key: 'k5'}, 'content', 1]},
+      {
+        node: barSpan,
+        path: [{_key: 'k5'}, 'content', 1, 'children', {_key: 'k2'}],
+      },
+      {node: bazBlock, path: [{_key: 'k5'}, 'content', {_key: 'k4'}]},
+    ])
+  })
+})

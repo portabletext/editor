@@ -1,7 +1,10 @@
 import {defineSchema} from '@portabletext/schema'
 import {createTestKeyGenerator} from '@portabletext/test'
-import {describe, expect, test} from 'vitest'
+import {describe, expect, test, vi} from 'vitest'
 import {userEvent} from 'vitest/browser'
+import {raise} from '../src/behaviors/behavior.types.action'
+import {defineBehavior} from '../src/behaviors/behavior.types.behavior'
+import {BehaviorPlugin} from '../src/plugins/plugin.behavior'
 import {NodePlugin} from '../src/plugins/plugin.node'
 import {defineContainer} from '../src/renderers/renderer.types'
 import {getSelectedBlocks} from '../src/selectors/selector.get-selected-blocks'
@@ -240,5 +243,115 @@ describe('range selectors (container awareness)', () => {
         ],
       },
     ])
+  })
+
+  test("Scenario: `getSelectedChildren` in a guard returns every child in the range right after a block takes an earlier sibling's key", async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const spanZ = {_key: keyGenerator(), _type: 'span', text: 'z', marks: []}
+    const spanA = {_key: keyGenerator(), _type: 'span', text: 'a', marks: []}
+    const spanB = {_key: keyGenerator(), _type: 'span', text: 'b', marks: []}
+    const spanC = {_key: keyGenerator(), _type: 'span', text: 'c', marks: []}
+    const blockZ = {
+      _key: keyGenerator(),
+      _type: 'block',
+      children: [spanZ],
+      markDefs: [],
+      style: 'normal',
+    }
+    const blockA = {
+      _key: keyGenerator(),
+      _type: 'block',
+      children: [spanA],
+      markDefs: [],
+      style: 'normal',
+    }
+    const blockB = {
+      _key: keyGenerator(),
+      _type: 'block',
+      children: [spanB],
+      markDefs: [],
+      style: 'normal',
+    }
+    const blockC = {
+      _key: keyGenerator(),
+      _type: 'block',
+      children: [spanC],
+      markDefs: [],
+      style: 'normal',
+    }
+    const selectedChildren: Array<
+      ReturnType<ReturnType<typeof getSelectedChildren>>
+    > = []
+    const {editor} = await createTestEditor({
+      children: (
+        <BehaviorPlugin
+          behaviors={[
+            defineBehavior({
+              on: 'custom.rename and inspect',
+              actions: [
+                () => [
+                  raise({
+                    type: 'block.set',
+                    at: [{_key: blockB._key}],
+                    props: {_key: blockZ._key},
+                  }),
+                  raise({type: 'custom.inspect'}),
+                ],
+              ],
+            }),
+            defineBehavior({
+              on: 'custom.inspect',
+              guard: ({snapshot}) => {
+                selectedChildren.push(getSelectedChildren()(snapshot))
+                return false
+              },
+              actions: [],
+            }),
+          ]}
+        />
+      ),
+      keyGenerator,
+      initialValue: [blockZ, blockA, blockB, blockC],
+    })
+
+    await vi.waitFor(() => {
+      return expect(editor.getSnapshot().context.value).toEqual([
+        blockZ,
+        blockA,
+        blockB,
+        blockC,
+      ])
+    })
+
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {
+          path: [{_key: blockA._key}, 'children', {_key: spanA._key}],
+          offset: 0,
+        },
+        focus: {
+          path: [{_key: blockC._key}, 'children', {_key: spanC._key}],
+          offset: 1,
+        },
+      },
+    })
+    editor.send({type: 'custom.rename and inspect'})
+
+    await vi.waitFor(() => {
+      return expect(selectedChildren).toEqual([
+        [
+          {
+            node: spanA,
+            path: [{_key: blockA._key}, 'children', {_key: spanA._key}],
+          },
+          {node: spanB, path: [2, 'children', {_key: spanB._key}]},
+          {
+            node: spanC,
+            path: [{_key: blockC._key}, 'children', {_key: spanC._key}],
+          },
+        ],
+      ])
+    })
   })
 })
