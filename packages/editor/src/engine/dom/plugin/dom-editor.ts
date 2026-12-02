@@ -1,3 +1,4 @@
+import type {PortableTextBlock} from '@portabletext/schema'
 import {getDomNode} from '../../../dom-traversal/get-dom-node'
 import {getDomNodePath} from '../../../dom-traversal/get-dom-node-path'
 import {safeStringify} from '../../../internal-utils/safe-json'
@@ -9,12 +10,12 @@ import {path as editorPath} from '../../editor/path'
 import {start as editorStart} from '../../editor/start'
 import type {BaseEditor, Editor} from '../../interfaces/editor'
 import type {EngineOperation} from '../../interfaces/operation'
+import type {Path} from '../../interfaces/path'
 import type {Point} from '../../interfaces/point'
 import type {Range} from '../../interfaces/range'
 import type {RangeRef} from '../../interfaces/range-ref'
 import {isBackwardRange} from '../../range/is-backward-range'
 import {isCollapsedRange} from '../../range/is-collapsed-range'
-import type {TextDiff} from '../utils/diff-text'
 import {
   closestShadowAware,
   containsShadowAware,
@@ -35,8 +36,6 @@ import {
 } from '../utils/dom'
 import {IS_ANDROID, IS_CHROME, IS_FIREFOX, IS_IOS} from '../utils/environment'
 
-export type Action = {at?: Point | Range; run: () => void}
-
 /**
  * A DOM-specific version of the `Editor` interface.
  */
@@ -56,6 +55,27 @@ export interface DOMEditor extends BaseEditor {
   ) => boolean
 
   isNodeMapDirty: boolean
+  /**
+   * Operations applied since the last render that the DOM doesn't hold yet,
+   * each with the value it was applied to.
+   */
+  operationsSinceRender: Array<{
+    operation: EngineOperation
+    beforeValue: Array<PortableTextBlock>
+  }>
+  /**
+   * The Android composition in progress: the elements Chrome composes in and
+   * the span paths it touches. `null` when Android isn't composing.
+   */
+  androidComposition: {
+    elements: Array<HTMLElement>
+    paths: Array<Path>
+    applying: boolean
+  } | null
+  /**
+   * Redraw callbacks for rendered leaves, keyed by serialized span path.
+   */
+  androidLeafRedraws: Map<string, Set<() => void>>
   domWindow: Window | null
   domElement: HTMLElement | null
 
@@ -64,10 +84,6 @@ export interface DOMEditor extends BaseEditor {
   composing: boolean
   userSelection: RangeRef | null
   onContextChange: ((options?: {operation?: EngineOperation}) => void) | null
-  scheduleFlush: (() => void) | null
-  pendingDiffs: TextDiff[]
-  pendingAction: Action | null
-  pendingSelection: Range | null
   forceRender: (() => void) | null
 }
 
