@@ -4,6 +4,7 @@ import {buildBlockIndexMap} from '../../test-utils/build-block-index-map'
 import {
   defineBlockObject,
   defineContainer,
+  defineTextBlock,
   type BlockObject,
   type Container,
   type ContainerConfig,
@@ -358,6 +359,161 @@ describe('registration warnings', () => {
       expect(warnSpy.mock.calls).toEqual([
         [
           'registerNode: field "tags" on type "table" contains only primitive types and cannot hold block content. Registration skipped.',
+        ],
+      ])
+    } finally {
+      warnSpy.mockRestore()
+    }
+  })
+
+  test('unknown positional leaf type warns and is skipped', () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const calloutSchema = compileSchema(
+        defineSchema({
+          blockObjects: [
+            {
+              name: 'callout',
+              fields: [
+                {
+                  name: 'content',
+                  type: 'array',
+                  of: [{type: 'block'}, {type: 'image'}],
+                },
+              ],
+            },
+            {name: 'image'},
+          ],
+        }),
+      )
+      const config = resolveNestedContainer(
+        calloutSchema,
+        defineContainer({
+          type: 'callout',
+          arrayField: 'content',
+          render: containerRender,
+          of: [
+            defineBlockObject({type: 'image', render: leafRender}),
+            defineBlockObject({type: 'missing', render: leafRender}),
+            defineBlockObject({type: '*', render: leafRender}),
+          ],
+        }),
+      )
+      expect(
+        config
+          ? buildPublicContainers(new Map([['callout', config]]))
+          : undefined,
+      ).toEqual(
+        new Map([
+          [
+            'callout',
+            {
+              kind: 'container',
+              type: 'callout',
+              field: {
+                name: 'content',
+                type: 'array',
+                of: [
+                  {
+                    type: 'block',
+                    styles: [
+                      {name: 'normal', title: 'Normal', value: 'normal'},
+                    ],
+                    decorators: [],
+                    annotations: [],
+                    lists: [],
+                    inlineObjects: [],
+                  },
+                  {type: 'image'},
+                ],
+              },
+              of: [
+                {kind: 'blockObject', type: 'image'},
+                {kind: 'blockObject', type: '*'},
+              ],
+            },
+          ],
+        ]),
+      )
+      expect(warnSpy.mock.calls).toEqual([
+        [
+          'registerNode: type "missing" not found in the schema (nested inside "callout"). Registration skipped.',
+        ],
+      ])
+    } finally {
+      warnSpy.mockRestore()
+    }
+  })
+
+  test('unknown positional text block type warns and is skipped', () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const calloutSchema = compileSchema(
+        defineSchema({
+          blockObjects: [
+            {
+              name: 'callout',
+              fields: [
+                {
+                  name: 'content',
+                  type: 'array',
+                  of: [{type: 'block'}, {type: 'block', name: 'codeLine'}],
+                },
+              ],
+            },
+          ],
+        }),
+      )
+      expect(
+        resolveNestedContainer(
+          calloutSchema,
+          defineContainer({
+            type: 'callout',
+            arrayField: 'content',
+            of: [
+              defineTextBlock({type: 'codeLine'}),
+              defineTextBlock({type: 'missing'}),
+            ],
+          }),
+        ),
+      ).toEqual({
+        container: {
+          kind: 'container',
+          type: 'callout',
+          arrayField: 'content',
+          of: [
+            {kind: 'textBlock', type: 'codeLine'},
+            {kind: 'textBlock', type: 'missing'},
+          ],
+        },
+        field: {
+          name: 'content',
+          type: 'array',
+          of: [
+            {
+              type: 'block',
+              styles: [{name: 'normal', title: 'Normal', value: 'normal'}],
+              decorators: [],
+              annotations: [],
+              lists: [],
+              inlineObjects: [],
+            },
+            {
+              type: 'block',
+              name: 'codeLine',
+              styles: [{name: 'normal', title: 'Normal', value: 'normal'}],
+              decorators: [],
+              annotations: [],
+              lists: [],
+              inlineObjects: [],
+            },
+          ],
+        },
+        of: [{textBlock: {kind: 'textBlock', type: 'codeLine'}}],
+      })
+      expect(warnSpy.mock.calls).toEqual([
+        [
+          'registerNode: type "missing" not found in the schema (nested inside "callout"). Registration skipped.',
         ],
       ])
     } finally {
