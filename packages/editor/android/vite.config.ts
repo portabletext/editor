@@ -16,6 +16,7 @@ export default defineConfig({
         editor: page('editor.html'),
         gherkin: page('gherkin.html'),
         plain: page('plain.html'),
+        crash: page('crash.html'),
         textarea: page('textarea.html'),
       },
     },

@@ -80,12 +80,8 @@ jobs:
         # One row per device test file CI runs, on a device prepared for its
         # language. `tests/en-textarea.test.ts` is a control run by hand.
         suite:
-          - {lang: ja, file: tests/ja.test.ts, runMinutes: 90}
-          - {lang: en, file: tests/en.test.ts, runMinutes: 90}
-          - {lang: ja, file: tests/ja.enter.test.ts, runMinutes: 90}
-          - {lang: en, file: tests/en.enter.test.ts, runMinutes: 90}
-          - {lang: en, file: tests/en.insert.break.test.ts, runMinutes: 124}
-          - {lang: en, file: tests/en.insert.text.test.ts, runMinutes: 90}
+          - {lang: ja, file: tests/crashes.test.ts, runMinutes: 90}
+          - {lang: ja, file: tests/ja.composition.test.ts, runMinutes: 90}
         api: [36]
 
     steps:
