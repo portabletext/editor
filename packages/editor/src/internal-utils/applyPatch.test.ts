@@ -10,17 +10,17 @@ import {createTestSnapshot} from '../../test-utils/create-test-snapshot'
 import {inTestChange} from '../engine/core/change.test-utils'
 import {createEditor} from '../engine/create-editor'
 import type {PortableTextEditorEngine} from '../types/editor-engine'
-import {createApplyPatch} from './applyPatch'
+import {applyPatch} from './applyPatch'
 import {BlockIndexMap} from './block-index-map'
 import {buildIndexMaps} from './build-index-maps'
 
-describe(createApplyPatch.name, () => {
+describe(applyPatch.name, () => {
   describe('unset', () => {
     test('an `unset` of a range on a value that is not an array changes nothing', () => {
       const {editor, blockKey, spanKey} = createFooEditor()
 
       expect(
-        applyPatch(editor, unset([{_key: blockKey}, 'style', [0, '']])),
+        applyPatchInChange(editor, unset([{_key: blockKey}, 'style', [0, '']])),
       ).toEqual(false)
       expect(editor.snapshot.context.value).toEqual([
         {
@@ -99,7 +99,7 @@ describe(createApplyPatch.name, () => {
       const {editor, blockKey, spanKey} = createFooEditor()
 
       expect(
-        applyPatch(editor, {
+        applyPatchInChange(editor, {
           type: 'diffMatchPatch',
           path: [{_key: blockKey}, 'style'],
           value:
@@ -121,7 +121,7 @@ describe(createApplyPatch.name, () => {
       const {editor, blockKey, spanKey} = createFooEditor()
 
       expect(
-        applyPatch(
+        applyPatchInChange(
           editor,
           diffMatchPatch('baz baz baz baz', 'baz baz bar baz', [
             {_key: blockKey},
@@ -144,7 +144,7 @@ describe(createApplyPatch.name, () => {
       const {editor, blockKey, spanKey} = createFooEditor()
 
       expect(
-        applyPatch(
+        applyPatchInChange(
           editor,
           diffMatchPatch('normal', 'normal', [{_key: blockKey}, 'style']),
         ),
@@ -162,16 +162,11 @@ describe(createApplyPatch.name, () => {
   })
 })
 
-function applyPatch(editor: PortableTextEditorEngine, patch: Patch) {
-  const apply = createApplyPatch({
-    schema: editor.snapshot.context.schema,
-    keyGenerator: editor.snapshot.context.keyGenerator,
-    initialValue: undefined,
-  })
+function applyPatchInChange(editor: PortableTextEditorEngine, patch: Patch) {
   let changed: boolean | undefined
 
   inTestChange(editor, () => {
-    changed = apply(editor, patch)
+    changed = applyPatch(editor, patch)
   })
 
   return changed

@@ -18,7 +18,6 @@ import {
   makeDiff,
   parsePatch,
 } from '@sanity/diff-match-patch'
-import type {EditorContext} from '../editor/editor-snapshot'
 import type {Node} from '../engine/interfaces/node'
 import {hasUsableKey, isAddressableByKey} from '../paths/node-segment'
 import {getSpan} from '../traversal/get-span'
@@ -31,53 +30,50 @@ import {getValue} from './get-value'
 import {parseRangeSegment, resolveRange} from './range-segment'
 
 /**
- * Creates a function that can apply a patch onto a PortableTextEditorEngine.
+ * Applies a patch onto a PortableTextEditorEngine.
  */
-export function createApplyPatch(
-  _context: Pick<EditorContext, 'schema' | 'keyGenerator'> & {
-    initialValue: Array<PortableTextBlock> | undefined
-  },
-): (editor: PortableTextEditorEngine, patch: Patch) => boolean {
-  return (editor: PortableTextEditorEngine, incomingPatch: Patch): boolean => {
-    const patch = resolveNegativeIndexes(
-      editor.snapshot.context.value,
-      incomingPatch,
-    )
+export function applyPatch(
+  editor: PortableTextEditorEngine,
+  incomingPatch: Patch,
+): boolean {
+  const patch = resolveNegativeIndexes(
+    editor.snapshot.context.value,
+    incomingPatch,
+  )
 
-    if (!patch) {
-      return false
-    }
-
-    let changed = false
-
-    try {
-      switch (patch.type) {
-        case 'insert':
-          changed = insertPatch(editor, patch)
-          break
-        case 'unset':
-          changed = unsetPatch(editor, patch)
-          break
-        case 'set':
-          changed = setPatch(editor, patch)
-          break
-        case 'setIfMissing':
-          changed = setPatch(editor, patch)
-          break
-        case 'diffMatchPatch':
-          changed = diffMatchPatch(editor, patch)
-          break
-        case 'inc':
-        case 'dec':
-          changed = incDecPatch(editor, patch)
-          break
-      }
-    } catch (err) {
-      console.error(err)
-    }
-
-    return changed
+  if (!patch) {
+    return false
   }
+
+  let changed = false
+
+  try {
+    switch (patch.type) {
+      case 'insert':
+        changed = insertPatch(editor, patch)
+        break
+      case 'unset':
+        changed = unsetPatch(editor, patch)
+        break
+      case 'set':
+        changed = setPatch(editor, patch)
+        break
+      case 'setIfMissing':
+        changed = setPatch(editor, patch)
+        break
+      case 'diffMatchPatch':
+        changed = diffMatchPatch(editor, patch)
+        break
+      case 'inc':
+      case 'dec':
+        changed = incDecPatch(editor, patch)
+        break
+    }
+  } catch (err) {
+    console.error(err)
+  }
+
+  return changed
 }
 
 /**

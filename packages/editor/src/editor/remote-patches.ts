@@ -6,7 +6,7 @@ import {withoutPatching} from '../engine-plugins/engine-plugin.without-patching'
 import {withChange} from '../engine/core/change'
 import {normalize, withoutNormalizing} from '../engine/editor/normalize'
 import {applySelect} from '../internal-utils/apply-selection'
-import {createApplyPatch} from '../internal-utils/applyPatch'
+import {applyPatch} from '../internal-utils/applyPatch'
 import {debug} from '../internal-utils/debug'
 import {toKeyedPatchPath} from '../internal-utils/operation-to-patches'
 import {safeStringify} from '../internal-utils/safe-json'
@@ -27,8 +27,6 @@ export function setupRemotePatches({
   subscriptions: Array<() => () => void>
   editor: PortableTextEditorEngine
 }): void {
-  const applyPatch = createApplyPatch(editorActor.getSnapshot().context)
-
   let bufferedPatches: Patch[] = []
 
   const handleBufferedRemotePatches = () => {
