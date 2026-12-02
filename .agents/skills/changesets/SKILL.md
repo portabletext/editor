@@ -27,7 +27,7 @@ description: How to write changesets in the Portable Text Editor monorepo. Use w
 <1–2 paragraphs for the CONSUMER: present tense, observable behavior>
 ```
 
-- First line repeats the commit subject **verbatim**. Since the frontmatter names the package, the commit subject (and thus this line) uses bare `fix:`/`feat:`, no scope.
+- First line repeats the commit subject **verbatim**. Since the frontmatter names the package, the commit subject (and thus this line) uses bare `fix:`/`feat:`, no scope. Write the changeset first: its first line is a consumer-facing summary that names only public API, and the commit takes it as its subject. A line that names internals (a function the package does not export, a class, a build detail) is rewritten here, not copied from a mechanism-first subject.
 - The prose is written for the consumer reading a changelog: what they observe, in present tense ("Backspacing through empty blocks ... no longer slows down"). Not the diagnosis, not test references, not PR numbers, not internal function archaeology, that lives in the commit body and PR description.
 - **API changesets enumerate the exact exported names** and show a fenced usage example. Include a resolution-order list when the API has ordering semantics (see the `defineX` render-prop-types and `'*'` catch-all entries in `editor/CHANGELOG.md`).
 - Call out the upgrade action explicitly when the change shifts something consumers iterate, switch over, or type against: "Code that iterates the map will see the new serialized-path keys", "exhaustive switches over `event.type` gain a case".

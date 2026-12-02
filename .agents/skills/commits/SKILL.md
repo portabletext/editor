@@ -9,10 +9,14 @@ description: How to write commit messages in the Portable Text Editor monorepo. 
 
 - Conventional, lowercase, imperative: `fix:`, `feat:`, `refactor:`, `test:`, `chore:`, `docs:`, `ci:`.
 - Human commit subjects take no scope, since the changeset frontmatter already names the package. Only bot commits (Renovate's `chore(deps):`/`fix(deps):`) keep one.
-- The subject names the **actual mechanism or contract**, never vague intent:
+- The subject names the **actual change or contract**, never vague intent:
   - ✅ `fix: return a path that identifies the node from getNode`
   - ✅ `fix: only rewrite the DOM selection when it disagrees with the model`
   - ❌ `fix: getNode path bug`, ❌ `fix: improve selection handling`
+- A `fix:`/`feat:` subject is also the changeset's first line, so it is written for the consumer: what they observe, naming only public API. Write the changeset first and take its first line as the subject. Internal names (functions, classes, modules, build output) go in the body.
+  - ✅ `fix: make path lookups faster`
+  - ❌ `fix: assign WalkedNodeImpl's fields in its constructor instead of declaring them as class fields`
+- `refactor:`, `test:`, `chore:` and other subjects with no changeset name the internal mechanism directly.
 - Backticks around code identifiers in subject and body.
 - No em dashes and no semicolons in subject or body. Use commas, colons, parentheses or separate sentences.
 - Never "save", "saved" or "stored" for what the editor sends. Name the patch or event: "emits an `unset` patch", "the `change` event carries".
