@@ -73,7 +73,8 @@ function resolveBound(
     return null
   }
 
-  return walk.nodes.at(-1)?.path ?? null
+  // The empty path walks no nodes and names the document.
+  return walk.nodes.at(-1)?.path ?? []
 }
 
 /**

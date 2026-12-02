@@ -177,8 +177,10 @@ describe(getText.name, () => {
     expect(getText(testbed.snapshot, [{_key: 'nonexistent'}])).toBeUndefined()
   })
 
-  test('empty path returns undefined', () => {
-    expect(getText(testbed.snapshot, [])).toBeUndefined()
+  test('text of the document at the empty path', () => {
+    expect(getText(testbed.snapshot, [])).toEqual(
+      'hello  worldsecond blockconst a = 1console.log(a)a bc',
+    )
   })
 
   test('text of table includes all cell text', () => {
