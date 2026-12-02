@@ -1,5 +1,6 @@
 import {isTextBlock, type PortableTextObject} from '@portabletext/schema'
 import type {Path} from '../engine/interfaces/path'
+import {nodeSegmentAt} from '../paths/node-segment'
 import {isKeyedSegment} from '../utils/util.is-keyed-segment'
 import {isBlock} from './is-block'
 import type {TraversalSnapshot} from './traversal-snapshot'
@@ -12,7 +13,9 @@ import {walkPath} from './walk-path'
  * rather than inside it, so they aren't reachable through `getNode`.
  * `getAnnotation` resolves a path of the shape
  * `[..., {_key: block}, 'markDefs', {_key: annotation}, ...]` to the
- * annotation node on the enclosing text block.
+ * annotation node on the enclosing text block. The annotation segment can
+ * also be an index into `markDefs`, and a negative index counts from the
+ * end.
  *
  * @public
  */
@@ -32,7 +35,8 @@ export function getAnnotation(
   if (
     !block ||
     fieldSegment !== 'markDefs' ||
-    !isKeyedSegment(annotationSegment) ||
+    (!isKeyedSegment(annotationSegment) &&
+      typeof annotationSegment !== 'number') ||
     fieldPath.some((segment) => typeof segment !== 'string') ||
     !isBlock(snapshot, block.path) ||
     !isTextBlock({schema: snapshot.context.schema}, block.node)
@@ -40,16 +44,20 @@ export function getAnnotation(
     return undefined
   }
 
-  const annotation = block.node.markDefs?.find(
-    (markDef) => markDef._key === annotationSegment._key,
-  )
+  const markDefs = block.node.markDefs ?? []
+  const index = isKeyedSegment(annotationSegment)
+    ? markDefs.findIndex((markDef) => markDef._key === annotationSegment._key)
+    : annotationSegment < 0
+      ? markDefs.length + annotationSegment
+      : annotationSegment
+  const annotation = markDefs[index]
 
-  if (!annotation) {
+  if (index < 0 || !annotation) {
     return undefined
   }
 
   return {
     node: annotation,
-    path: [...block.path, 'markDefs', {_key: annotation._key}],
+    path: [...block.path, 'markDefs', nodeSegmentAt(markDefs, index)],
   }
 }

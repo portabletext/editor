@@ -126,6 +126,95 @@ describe(getAnnotation.name, () => {
     expect(entry?.node).toBe(testbed.link2)
   })
 
+  test('annotation by index', () => {
+    expect(getAnnotation(testbed.snapshot, [0, 'markDefs', 0])).toEqual({
+      node: testbed.link1,
+      path: [{_key: testbed.textBlock._key}, 'markDefs', {_key: 'mark1'}],
+    })
+  })
+
+  test('annotation by negative index', () => {
+    expect(
+      getAnnotation(testbed.snapshot, [
+        {_key: testbed.textBlock._key},
+        'markDefs',
+        -1,
+      ]),
+    ).toEqual({
+      node: testbed.link2,
+      path: [{_key: testbed.textBlock._key}, 'markDefs', {_key: 'mark2'}],
+    })
+  })
+
+  test('annotation by index with trailing field segment', () => {
+    expect(
+      getAnnotation(testbed.snapshot, [
+        {_key: testbed.textBlock._key},
+        'markDefs',
+        1,
+        'href',
+      ]),
+    ).toEqual({
+      node: testbed.link2,
+      path: [{_key: testbed.textBlock._key}, 'markDefs', {_key: 'mark2'}],
+    })
+  })
+
+  test('an index outside markDefs or not an integer returns no annotation', () => {
+    expect(
+      getAnnotation(testbed.snapshot, [
+        {_key: testbed.textBlock._key},
+        'markDefs',
+        2,
+      ]),
+    ).toEqual(undefined)
+    expect(
+      getAnnotation(testbed.snapshot, [
+        {_key: testbed.textBlock._key},
+        'markDefs',
+        -3,
+      ]),
+    ).toEqual(undefined)
+    expect(
+      getAnnotation(testbed.snapshot, [
+        {_key: testbed.textBlock._key},
+        'markDefs',
+        0.5,
+      ]),
+    ).toEqual(undefined)
+  })
+
+  test('annotations sharing a key', () => {
+    const schema = compileSchema(
+      defineSchema({
+        annotations: [{name: 'link', fields: [{name: 'href', type: 'string'}]}],
+      }),
+    )
+    const link1 = {_key: 'l0', _type: 'link', href: 'https://a'}
+    const link2 = {_key: 'l0', _type: 'link', href: 'https://b'}
+    const value = [
+      {
+        _type: 'block',
+        _key: 'b0',
+        children: [{_type: 'span', _key: 's0', text: 'foo', marks: ['l0']}],
+        markDefs: [link1, link2],
+        style: 'normal',
+      },
+    ]
+    const snapshot = createTestSnapshot({context: {schema, value}})
+
+    expect(getAnnotation(snapshot, [{_key: 'b0'}, 'markDefs', 1])).toEqual({
+      node: link2,
+      path: [{_key: 'b0'}, 'markDefs', 1],
+    })
+    expect(
+      getAnnotation(snapshot, [{_key: 'b0'}, 'markDefs', {_key: 'l0'}]),
+    ).toEqual({
+      node: link1,
+      path: [{_key: 'b0'}, 'markDefs', {_key: 'l0'}],
+    })
+  })
+
   test('annotation with trailing field segment', () => {
     const entry = getAnnotation(testbed.snapshot, [
       {_key: testbed.textBlock._key},
