@@ -1,3 +1,4 @@
+import {getValue} from '../../internal-utils/get-value'
 import {
   hasNodeSegmentFrom,
   walkPath,
@@ -80,7 +81,9 @@ export function resolveOperationTarget(
   }
 
   if (hasNodeSegmentFrom(walk.rest, 0)) {
-    return {kind: 'data', nodes: walk.nodes, dataPath: walk.rest}
+    return indexesIntoPrimitive(walk.nodes.at(-1)!.node, walk.rest)
+      ? undefined
+      : {kind: 'data', nodes: walk.nodes, dataPath: walk.rest}
   }
 
   return {
@@ -88,4 +91,28 @@ export function resolveOperationTarget(
     nodes: walk.nodes,
     propertyPath: walk.rest as Array<string>,
   }
+}
+
+/**
+ * Whether an index or key in `path` addresses into a string, number or
+ * boolean in `value`. Sanity leaves the value unchanged for such a path,
+ * where `applyAll` throws.
+ */
+function indexesIntoPrimitive(value: unknown, path: Path): boolean {
+  let current = value
+
+  for (const segment of path) {
+    if (
+      typeof segment !== 'string' &&
+      (typeof current === 'string' ||
+        typeof current === 'number' ||
+        typeof current === 'boolean')
+    ) {
+      return true
+    }
+
+    current = getValue(current, [segment])
+  }
+
+  return false
 }

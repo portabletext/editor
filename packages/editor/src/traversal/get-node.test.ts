@@ -377,6 +377,45 @@ describe(`${getNode.name} at a path into data returns the node that owns it`, ()
       ],
     })
   })
+
+  test('nested arrays in a block object', () => {
+    expect(getNode(testbed.snapshot, [{_key: 'k4'}, 'data', 0, 0])).toEqual({
+      node: testbed.image,
+      path: [{_key: 'k4'}],
+    })
+  })
+
+  test('a keyed entry in nested arrays in a span inside registered containers', () => {
+    expect(
+      getNode(testbed.snapshot, [
+        {_key: 'k26'},
+        'rows',
+        {_key: 'k21'},
+        'cells',
+        {_key: 'k17'},
+        'content',
+        {_key: 'k14'},
+        'children',
+        {_key: 'k12'},
+        'data',
+        0,
+        {_key: 'k0'},
+      ]),
+    ).toEqual({
+      node: testbed.cellSpan1,
+      path: [
+        {_key: 'k26'},
+        'rows',
+        {_key: 'k21'},
+        'cells',
+        {_key: 'k17'},
+        'content',
+        {_key: 'k14'},
+        'children',
+        {_key: 'k12'},
+      ],
+    })
+  })
 })
 
 describe(`${getNode.name} strips trailing field-name segments`, () => {

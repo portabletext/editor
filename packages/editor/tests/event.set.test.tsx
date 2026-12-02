@@ -1025,7 +1025,7 @@ const propertyDataSchemaDefinition = defineSchema({
 })
 
 describe('event.set with a path into an array inside an array at the root', () => {
-  test('Scenario: `set` at a path into an array inside an array changes nothing', async () => {
+  test('Scenario: `set` at a path into an array inside an array sets the value there', async () => {
     const consoleError = vi.spyOn(console, 'error')
     const consoleWarn = vi.spyOn(console, 'warn')
     onTestFinished(() => {
@@ -1074,6 +1074,30 @@ describe('event.set with a path into an array inside an array at the root', () =
         operations: [
           {
             type: 'set',
+            path: [{_key: 'i0'}, 'data', 'matrix', 0, 0, 'text'],
+            value: 'bar',
+            inverse: {
+              type: 'set',
+              path: [{_key: 'i0'}, 'data', 'matrix', 0, 0, 'text'],
+              value: 'foo',
+            },
+          },
+        ],
+        patches: [
+          {
+            origin: 'local',
+            type: 'set',
+            path: [{_key: 'i0'}, 'data', 'matrix', 0, 0, 'text'],
+            value: 'bar',
+          },
+        ],
+      },
+      {
+        type: 'change',
+        origin: 'local',
+        operations: [
+          {
+            type: 'set',
             path: [{_key: 'i0'}, 'data', 'caption'],
             value: 'baz',
             inverse: {type: 'unset', path: [{_key: 'i0'}, 'data', 'caption']},
@@ -1093,7 +1117,7 @@ describe('event.set with a path into an array inside an array at the root', () =
       {
         _type: 'image',
         _key: 'i0',
-        data: {matrix: [[{text: 'foo'}]], caption: 'baz'},
+        data: {matrix: [[{text: 'bar'}]], caption: 'baz'},
       },
     ])
     expect(consoleError.mock.calls).toEqual([])
@@ -1102,7 +1126,7 @@ describe('event.set with a path into an array inside an array at the root', () =
 })
 
 describe('event.set with a path into an array inside an array inside a callout', () => {
-  test('Scenario: `set` at a path into an array inside an array changes nothing', async () => {
+  test('Scenario: `set` at a path into an array inside an array sets the value there', async () => {
     const consoleError = vi.spyOn(console, 'error')
     const consoleWarn = vi.spyOn(console, 'warn')
     onTestFinished(() => {
@@ -1166,6 +1190,57 @@ describe('event.set with a path into an array inside an array inside a callout',
         operations: [
           {
             type: 'set',
+            path: [
+              {_key: 'c0'},
+              'content',
+              {_key: 'i0'},
+              'data',
+              'matrix',
+              0,
+              0,
+              'text',
+            ],
+            value: 'bar',
+            inverse: {
+              type: 'set',
+              path: [
+                {_key: 'c0'},
+                'content',
+                {_key: 'i0'},
+                'data',
+                'matrix',
+                0,
+                0,
+                'text',
+              ],
+              value: 'foo',
+            },
+          },
+        ],
+        patches: [
+          {
+            origin: 'local',
+            type: 'set',
+            path: [
+              {_key: 'c0'},
+              'content',
+              {_key: 'i0'},
+              'data',
+              'matrix',
+              0,
+              0,
+              'text',
+            ],
+            value: 'bar',
+          },
+        ],
+      },
+      {
+        type: 'change',
+        origin: 'local',
+        operations: [
+          {
+            type: 'set',
             path: [{_key: 'c0'}, 'content', {_key: 'i0'}, 'data', 'caption'],
             value: 'baz',
             inverse: {
@@ -1192,12 +1267,74 @@ describe('event.set with a path into an array inside an array inside a callout',
           {
             _type: 'image',
             _key: 'i0',
-            data: {matrix: [[{text: 'foo'}]], caption: 'baz'},
+            data: {matrix: [[{text: 'bar'}]], caption: 'baz'},
           },
         ],
       },
     ])
     expect(consoleError.mock.calls).toEqual([])
     expect(consoleWarn.mock.calls).toEqual([])
+  })
+})
+
+describe('event.set with an index path into a string', () => {
+  test("Scenario: `set` at an index into a block's `style` changes nothing", async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => {
+      consoleError.mockRestore()
+    })
+    const events: Array<EditorEmittedEvent> = []
+
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: defineSchema({
+        styles: [{name: 'normal'}, {name: 'h1'}],
+      }),
+      initialValue: [
+        {
+          _type: 'block',
+          _key: blockKey,
+          children: [{_type: 'span', _key: spanKey, text: 'foo', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+      ],
+      children: (
+        <EventListenerPlugin
+          on={(event) => {
+            if (event.type === 'change') {
+              events.push(event)
+            }
+          }}
+        />
+      ),
+    })
+
+    editor.send({
+      type: 'set',
+      at: [{_key: blockKey}, 'style', 0, 0],
+      value: 'h1',
+    })
+
+    expect({
+      events,
+      value: editor.getSnapshot().context.value,
+      consoleErrors: consoleError.mock.calls,
+    }).toEqual({
+      events: [],
+      value: [
+        {
+          _type: 'block',
+          _key: blockKey,
+          children: [{_type: 'span', _key: spanKey, text: 'foo', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+      ],
+      consoleErrors: [],
+    })
   })
 })

@@ -374,4 +374,26 @@ describe(comparePoints.name, () => {
       ),
     ).toEqual(1)
   })
+
+  test('returns undefined for a compact pair after a field name inside a structural child field', () => {
+    const testbed = createNodeTraversalTestbed()
+
+    expect(
+      comparePoints(
+        testbed.snapshot,
+        {
+          path: [{_key: testbed.textBlock1._key}, 'children', 'foo', 0, 0],
+          offset: 0,
+        },
+        {path: [{_key: testbed.textBlock1._key}], offset: 0},
+      ),
+    ).toEqual(undefined)
+    expect(
+      comparePoints(
+        testbed.snapshot,
+        {path: [{_key: testbed.table._key}, 'rows', 'foo', 0, 0], offset: 0},
+        {path: [{_key: testbed.textBlock1._key}], offset: 0},
+      ),
+    ).toEqual(undefined)
+  })
 })

@@ -25,13 +25,7 @@ const knownDifferences = new Set<PatchPathRule['id']>([
   'primitive-null-deep-setIfMissing',
   'path-number-explicit-unset',
   'path-object-explicit-unset',
-  'nested-array-set',
-  'nested-array-unset',
-  'nested-array-inc',
-  'nested-array-dec',
-  'nested-array-insert-before',
   'nested-array-insert-after',
-  'nested-array-insert-replace',
 ])
 
 const knownConsoleErrors: Partial<

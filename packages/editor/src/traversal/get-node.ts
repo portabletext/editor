@@ -1,9 +1,8 @@
 import type {Node} from '../engine/interfaces/node'
 import type {Path} from '../engine/interfaces/path'
-import {resolveContainerAt} from '../schema/resolve-container-at'
 import {isNonArrayObject} from '../utils/is-non-array-object'
 import type {TraversalSnapshot} from './traversal-snapshot'
-import {hasNodeSegmentFrom, walkPath, type WalkedNode} from './walk-path'
+import {hasNodeSegmentFrom, structuralFieldName, walkPath} from './walk-path'
 
 /**
  * Get the node at a given path.
@@ -89,37 +88,9 @@ export function resolveNode(
   if (hasNodeSegmentFrom(walk.rest, 0)) {
     return {
       status: 'unreachable',
-      owner:
-        walk.rest[0] === structuralFieldName(snapshot, node)
-          ? undefined
-          : entry,
+      owner: walk.rest[0] === structuralFieldName(node) ? undefined : entry,
     }
   }
 
   return {status: 'found', entry}
-}
-
-/**
- * The node's structural child field, named by its kind or registration even
- * when the field holds no array.
- */
-function structuralFieldName(
-  snapshot: TraversalSnapshot,
-  node: WalkedNode,
-): string | undefined {
-  if (node.children) {
-    return node.children.fieldName
-  }
-
-  if (node.kind === 'text block') {
-    return 'children'
-  }
-
-  const container = resolveContainerAt(
-    snapshot.context.containers,
-    snapshot.context.value,
-    node.path,
-  )
-
-  return container && 'field' in container ? container.field.name : undefined
 }
