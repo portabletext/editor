@@ -4,4 +4,4 @@
 
 fix(plugin-list-index): write list index keys in the editor's path format
 
-`useListIndex` finds the list number for a block by a string built from its path. That string now follows the editor's path format. An array index is written as `[2]` instead of `.2`, so it can no longer match a field named `"2"`, and a nested field named `true`, `false` or `null` is written as `["null"]`. List numbers for keyed paths are unchanged.
+`useListIndex` no longer mixes up an array index with a field of the same name: a path with the index `2` no longer returns the list number of a block whose path has a field named `"2"` in the same place. List numbers for keyed paths, including blocks inside a field named `true`, `false` or `null`, are unchanged.
