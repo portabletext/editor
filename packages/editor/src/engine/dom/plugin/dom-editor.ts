@@ -747,6 +747,11 @@ export const DOMEditor: DOMEditorInterface = {
       if (suppressThrow) {
         return null as T extends true ? Point | null : Point
       }
+      // TEMP DEBUG (#3816): drop before review
+      // eslint-disable-next-line no-console
+      console.log(
+        `[pt-dbg] unmapped point=${(domPoint[0] as Element).outerHTML ?? `#text"${domPoint[0].textContent}"`}:${domPoint[1]} nearest=${(nearestNode as Element).outerHTML?.slice(0, 300) ?? `#text"${nearestNode.textContent}"`}:${nearestOffset} parent=${parentNode?.outerHTML?.slice(0, 300)}`,
+      )
       throw new Error(
         `Cannot map DOM position to an editor location: ${domPoint}`,
       )
