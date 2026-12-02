@@ -4,7 +4,8 @@ import {describe, expect, test, vi} from 'vitest'
 import {userEvent} from 'vitest/browser'
 import {defineSchema} from '../src'
 import {defineBehavior, type InsertPlacement} from '../src/behaviors'
-import {BehaviorPlugin} from '../src/plugins'
+import {BehaviorPlugin, NodePlugin} from '../src/plugins'
+import {defineContainer} from '../src/renderers/renderer.types'
 import {createTestEditor} from '../src/test/vitest'
 import {getTextBlockText} from '../src/utils'
 
@@ -2372,5 +2373,133 @@ describe('event.insert.blocks', () => {
         ].join('\n'),
       )
     })
+  })
+
+  describe('Inserting with `auto` at a path with numeric segments', () => {
+    const blocks = ['x1', 'x2', 'x3'].map((text) => ({
+      _type: 'block',
+      children: [{_type: 'span', text}],
+    }))
+
+    test('Scenario: Inserting three blocks with `auto` at a numeric `at` inside a text block', async () => {
+      const {editor} = await createEditor()
+      const point = {path: [0, 'children', 0], offset: 1}
+
+      editor.send({
+        type: 'insert.blocks',
+        blocks,
+        placement: 'auto',
+        at: {anchor: point, focus: point},
+      })
+
+      await vi.waitFor(() => {
+        expect(toTextspec(editor.getSnapshot().context)).toEqual(
+          [
+            'B: fx1',
+            'B: x2',
+            'B: x3|oo',
+            'CALLOUT:',
+            '  B: bar',
+            '  B: baz',
+          ].join('\n'),
+        )
+      })
+    })
+
+    test('Scenario: Inserting three blocks with `auto` at a numeric `at` inside a container', async () => {
+      const {editor} = await createEditor()
+      const point = {path: [1, 'content', 0, 'children', 0], offset: 1}
+
+      editor.send({
+        type: 'insert.blocks',
+        blocks,
+        placement: 'auto',
+        at: {anchor: point, focus: point},
+      })
+
+      await vi.waitFor(() => {
+        expect(toTextspec(editor.getSnapshot().context)).toEqual(
+          [
+            'B: foo',
+            'CALLOUT:',
+            '  B: bx1',
+            '  B: x2',
+            '  B: x3|ar',
+            '  B: baz',
+          ].join('\n'),
+        )
+      })
+    })
+
+    function createEditor() {
+      const keyGenerator = createTestKeyGenerator()
+      const fooKey = keyGenerator()
+      const fooSpanKey = keyGenerator()
+      const calloutKey = keyGenerator()
+      const barKey = keyGenerator()
+      const barSpanKey = keyGenerator()
+      const bazKey = keyGenerator()
+      const bazSpanKey = keyGenerator()
+
+      return createTestEditor({
+        keyGenerator,
+        schemaDefinition: defineSchema({
+          blockObjects: [
+            {
+              name: 'callout',
+              fields: [{name: 'content', type: 'array', of: [{type: 'block'}]}],
+            },
+          ],
+        }),
+        initialValue: [
+          {
+            _type: 'block',
+            _key: fooKey,
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: fooSpanKey, text: 'foo', marks: []},
+            ],
+          },
+          {
+            _type: 'callout',
+            _key: calloutKey,
+            content: [
+              {
+                _type: 'block',
+                _key: barKey,
+                style: 'normal',
+                markDefs: [],
+                children: [
+                  {_type: 'span', _key: barSpanKey, text: 'bar', marks: []},
+                ],
+              },
+              {
+                _type: 'block',
+                _key: bazKey,
+                style: 'normal',
+                markDefs: [],
+                children: [
+                  {_type: 'span', _key: bazSpanKey, text: 'baz', marks: []},
+                ],
+              },
+            ],
+          },
+        ],
+        children: (
+          <NodePlugin
+            nodes={[
+              defineContainer({
+                type: 'callout',
+                arrayField: 'content',
+                render: ({attributes, children}) => (
+                  <div {...attributes}>{children}</div>
+                ),
+              }),
+            ]}
+          />
+        ),
+      })
+    }
   })
 })
