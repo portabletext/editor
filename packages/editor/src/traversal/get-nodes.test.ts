@@ -503,6 +503,22 @@ describe(getNodes.name, () => {
       ])
     })
 
+    test('from the empty path starts at the beginning of the document', () => {
+      const nodes = [
+        ...getNodes(testbed.snapshot, {
+          from: [],
+          to: [{_key: 'k3'}, 'children', {_key: 'k1'}],
+        }),
+      ]
+      const nodeValues = nodes.map((entry) => entry.node)
+
+      expect(nodeValues).toEqual([
+        testbed.textBlock1,
+        testbed.span1,
+        testbed.stockTicker1,
+      ])
+    })
+
     test('to at document end', () => {
       const nodes = [
         ...getNodes(testbed.snapshot, {
