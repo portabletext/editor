@@ -244,25 +244,28 @@ function walkNodesImpl<TParent>(
  * when asked for: most callers only read the last node's node.
  */
 class WalkedNodeImpl<TParent> implements WalkedNode<TParent> {
-  readonly node: Node
-  readonly segmentIndex: number
-  readonly index: number
-  readonly siblings: Array<Node>
-  readonly container: TParent | undefined
-  private readonly previous: WalkedNodeImpl<TParent> | undefined
-  private readonly childrenOf: (
+  // `declare` plus constructor assignment, never field initializers: the
+  // build target includes iOS 15, where class fields compile to one
+  // `_defineProperty` call per field on every node the walk visits.
+  declare readonly node: Node
+  declare readonly segmentIndex: number
+  declare readonly index: number
+  declare readonly siblings: Array<Node>
+  declare readonly container: TParent | undefined
+  declare private readonly previous: WalkedNodeImpl<TParent> | undefined
+  declare private readonly childrenOf: (
     entry: WalkedNode<TParent>,
     fieldName: string | undefined,
   ) => NodeChildren<TParent> | undefined
-  private readonly fieldName: string | undefined
-  private cachedSegment: number | {_key: string} | undefined
-  private cachedPath: Path | undefined
-  private cachedKey: string | undefined
-  private readonly context: TraversalSnapshot['context'] | undefined
-  private kindResolved = false
-  private cachedKind: NodeKind | undefined
-  private childrenResolved = false
-  private cachedChildren: NodeChildren<TParent> | undefined
+  declare private readonly fieldName: string | undefined
+  declare private cachedSegment: number | {_key: string} | undefined
+  declare private cachedPath: Path | undefined
+  declare private cachedKey: string | undefined
+  declare private readonly context: TraversalSnapshot['context'] | undefined
+  declare private kindResolved: boolean
+  declare private cachedKind: NodeKind | undefined
+  declare private childrenResolved: boolean
+  declare private cachedChildren: NodeChildren<TParent> | undefined
 
   /**
    * `keyedSegment` is the keyed segment the walk resolved the node by, which
@@ -283,16 +286,22 @@ class WalkedNodeImpl<TParent> implements WalkedNode<TParent> {
     ) => NodeChildren<TParent> | undefined,
     fieldName: string | undefined,
   ) {
-    this.context = context
     this.node = node
-    this.cachedSegment = keyedSegment
-    this.previous = previous
     this.segmentIndex = segmentIndex
     this.index = index
     this.siblings = siblings
     this.container = container
+    this.previous = previous
     this.childrenOf = childrenOf
     this.fieldName = fieldName
+    this.cachedSegment = keyedSegment
+    this.cachedPath = undefined
+    this.cachedKey = undefined
+    this.context = context
+    this.kindResolved = false
+    this.cachedKind = undefined
+    this.childrenResolved = false
+    this.cachedChildren = undefined
   }
 
   get kind(): NodeKind | undefined {
