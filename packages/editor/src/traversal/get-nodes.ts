@@ -2,6 +2,7 @@ import type {EditorSchema} from '../editor/editor-schema'
 import type {Node} from '../engine/interfaces/node'
 import type {Path} from '../engine/interfaces/path'
 import {isAncestorPath} from '../engine/path/is-ancestor-path'
+import type {TextDirection} from '../engine/types/types'
 import {nodeSegments} from '../paths/node-segment'
 import {serializePath} from '../paths/serialize-path'
 import type {
@@ -20,7 +21,8 @@ import {walkPath} from './walk-path'
  * When `from` and `to` are provided, performs a range-bounded DFS traversal,
  * yielding only nodes between `from` and `to` (inclusive). Both paths are
  * always in document order: `from` is the earlier path, `to` is the later
- * path. The `reverse` flag controls iteration direction within that range.
+ * path. `direction` sets the iteration order within that range:
+ * `'forward'` in document order, `'backward'` in reverse document order.
  *
  * When `match` is provided, only yields nodes where the predicate returns true.
  * The traversal still visits all nodes in range - `match` is a filter, not a
@@ -36,10 +38,11 @@ export function* getNodes(
     from?: Path
     to?: Path
     match?: (node: Node, path: Path) => boolean
-    reverse?: boolean
+    direction?: TextDirection
   } = {},
 ): Generator<{node: Node; path: Path}, void, undefined> {
-  const {at = [], match, reverse = false} = options
+  const {at = [], match, direction = 'forward'} = options
+  const reverse = direction === 'backward'
   const from = resolveBound(snapshot, options.from)
   const to = resolveBound(snapshot, options.to)
 
@@ -454,6 +457,4 @@ function canStopTraversal(
   }
 
   return (
-    comparePathsInTree(snapshot, siblingsByPrefixLength, nodePath, to) === 1
-  )
-}
+    comparePa

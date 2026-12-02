@@ -75,7 +75,9 @@ export const addAnnotationOperationImplementation: OperationImplementation<
       match: (node, path) =>
         isTextBlock({schema: editor.snapshot.context.schema}, node) &&
         isBlock(editor.snapshot, path),
-      reverse: isBackwardRange(effectiveSelection, editor.snapshot.context),
+      direction: isBackwardRange(effectiveSelection, editor.snapshot.context)
+        ? 'backward'
+        : 'forward',
     }),
   )
 

@@ -71,7 +71,7 @@ export function unhangRange(snapshot: TraversalSnapshot, range: Range): Range {
     from: start.path,
     to: end.path,
     match: (n) => isSpan({schema: context.schema}, n),
-    reverse: true,
+    direction: 'backward',
   })) {
     if (skip) {
       skip = false

@@ -203,9 +203,12 @@ describe(getNodes.name, () => {
     expect(nodes).toEqual([])
   })
 
-  test('reverse order', () => {
+  test('backward order', () => {
     const nodes = [
-      ...getNodes(testbed.snapshot, {at: [{_key: 'k11'}], reverse: true}),
+      ...getNodes(testbed.snapshot, {
+        at: [{_key: 'k11'}],
+        direction: 'backward',
+      }),
     ]
     const nodeValues = nodes.map((entry) => entry.node)
 
@@ -301,12 +304,12 @@ describe(getNodes.name, () => {
       ])
     })
 
-    test('match with reverse', () => {
+    test('match with backward direction', () => {
       const nodes = [
         ...getNodes(testbed.snapshot, {
           at: [{_key: 'k3'}],
           match: (node) => isSpan({schema: testbed.schema}, node),
-          reverse: true,
+          direction: 'backward',
         }),
       ]
       const nodeValues = nodes.map((entry) => entry.node)
@@ -754,13 +757,13 @@ describe(getNodes.name, () => {
     })
   })
 
-  describe('reverse with from/to', () => {
-    test('reverse range within flat blocks', () => {
+  describe('backward with from/to', () => {
+    test('backward range within flat blocks', () => {
       const nodes = [
         ...getNodes(testbed.snapshot, {
           from: [{_key: 'k3'}, 'children', {_key: 'k0'}],
           to: [{_key: 'k4'}],
-          reverse: true,
+          direction: 'backward',
         }),
       ]
       const nodeValues = nodes.map((entry) => entry.node)
@@ -774,12 +777,12 @@ describe(getNodes.name, () => {
       ])
     })
 
-    test('reverse range within a single block', () => {
+    test('backward range within a single block', () => {
       const nodes = [
         ...getNodes(testbed.snapshot, {
           from: [{_key: 'k3'}, 'children', {_key: 'k1'}],
           to: [{_key: 'k3'}, 'children', {_key: 'k2'}],
-          reverse: true,
+          direction: 'backward',
         }),
       ]
       const nodeValues = nodes.map((entry) => entry.node)
@@ -791,12 +794,12 @@ describe(getNodes.name, () => {
       ])
     })
 
-    test('reverse range spanning container', () => {
+    test('backward range spanning container', () => {
       const nodes = [
         ...getNodes(testbed.snapshot, {
           from: [{_key: 'k6'}],
           to: [{_key: 'k11'}, 'code', {_key: 'k8'}],
-          reverse: true,
+          direction: 'backward',
         }),
       ]
       const nodeValues = nodes.map((entry) => entry.node)
@@ -809,12 +812,12 @@ describe(getNodes.name, () => {
       ])
     })
 
-    test('reverse from equals to (single node)', () => {
+    test('backward from equals to (single node)', () => {
       const nodes = [
         ...getNodes(testbed.snapshot, {
           from: [{_key: 'k4'}],
           to: [{_key: 'k4'}],
-          reverse: true,
+          direction: 'backward',
         }),
       ]
       const nodeValues = nodes.map((entry) => entry.node)
@@ -822,12 +825,12 @@ describe(getNodes.name, () => {
       expect(nodeValues).toEqual([testbed.image])
     })
 
-    test('reverse with match', () => {
+    test('backward with match', () => {
       const nodes = [
         ...getNodes(testbed.snapshot, {
           from: [{_key: 'k3'}, 'children', {_key: 'k0'}],
           to: [{_key: 'k11'}, 'code', {_key: 'k10'}, 'children', {_key: 'k9'}],
-          reverse: true,
+          direction: 'backward',
           match: (node) => isSpan({schema: testbed.schema}, node),
         }),
       ]
@@ -842,7 +845,7 @@ describe(getNodes.name, () => {
       ])
     })
 
-    test('reverse range within container', () => {
+    test('backward range within container', () => {
       const nodes = [
         ...getNodes(testbed.snapshot, {
           from: [
@@ -863,7 +866,7 @@ describe(getNodes.name, () => {
             'content',
             {_key: 'k16'},
           ],
-          reverse: true,
+          direction: 'backward',
         }),
       ]
       const nodeValues = nodes.map((entry) => entry.node)
