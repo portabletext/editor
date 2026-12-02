@@ -21,7 +21,7 @@ export const getPreviousInlineObject: EditorSelector<
   }
 
   const sibling = getSibling(snapshot, point.path, {
-    direction: 'previous',
+    direction: 'backward',
     match: (node): node is PortableTextObject => isObject(snapshot, node),
   })
 

@@ -24,7 +24,7 @@ export const getPreviousBlock: EditorSelector<
   }
 
   const previous = getSibling(snapshot, selectionStartBlock.path, {
-    direction: 'previous',
+    direction: 'backward',
   })
 
   if (!previous) {

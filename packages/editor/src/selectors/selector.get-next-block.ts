@@ -23,7 +23,9 @@ export const getNextBlock: EditorSelector<
     return undefined
   }
 
-  const next = getSibling(snapshot, selectionEndBlock.path, {direction: 'next'})
+  const next = getSibling(snapshot, selectionEndBlock.path, {
+    direction: 'forward',
+  })
 
   if (!next) {
     return undefined

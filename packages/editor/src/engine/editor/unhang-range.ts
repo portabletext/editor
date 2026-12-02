@@ -36,7 +36,7 @@ export function unhangRange(snapshot: TraversalSnapshot, range: Range): Range {
     start.offset !== 0 ||
     end.offset !== 0 ||
     isCollapsedRange(range) ||
-    getSibling(snapshot, end.path, {direction: 'previous'}) !== undefined
+    getSibling(snapshot, end.path, {direction: 'backward'}) !== undefined
   ) {
     return range
   }

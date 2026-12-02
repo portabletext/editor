@@ -75,7 +75,7 @@ export function createNavBehaviors(config: TableConfig) {
         }
         const cells = getChildren(snapshot, position.row.path)
         const nextRow = getSibling(snapshot, position.row.path, {
-          direction: 'next',
+          direction: 'forward',
         })
         const target =
           cells[indexOf(cells, position.cell) + 1] ??
@@ -105,7 +105,7 @@ export function createNavBehaviors(config: TableConfig) {
         const cells = getChildren(snapshot, position.row.path)
         const columnIndex = indexOf(cells, position.cell)
         const previousRow = getSibling(snapshot, position.row.path, {
-          direction: 'previous',
+          direction: 'backward',
         })
         const target =
           (columnIndex > 0 ? cells[columnIndex - 1] : undefined) ??
@@ -146,11 +146,11 @@ export function createNavBehaviors(config: TableConfig) {
           return false
         }
         const rowBelow = getSibling(snapshot, position.row.path, {
-          direction: 'next',
+          direction: 'forward',
         })
         if (!rowBelow) {
           const siblingBelow = getSibling(snapshot, position.table.path, {
-            direction: 'next',
+            direction: 'forward',
           })
           if (siblingBelow) {
             // Native ArrowDown at the bottom row walks forward through the
@@ -212,11 +212,11 @@ export function createNavBehaviors(config: TableConfig) {
           return false
         }
         const rowAbove = getSibling(snapshot, position.row.path, {
-          direction: 'previous',
+          direction: 'backward',
         })
         if (!rowAbove) {
           const siblingAbove = getSibling(snapshot, position.table.path, {
-            direction: 'previous',
+            direction: 'backward',
           })
           if (siblingAbove) {
             // Native ArrowUp at the top row walks backwards through the

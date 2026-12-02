@@ -20,7 +20,7 @@ export const getNextSpan: EditorSelector<
   }
 
   return getSibling(snapshot, point.path, {
-    direction: 'next',
+    direction: 'forward',
     match: (node): node is PortableTextSpan => isSpan(snapshot.context, node),
   })
 }

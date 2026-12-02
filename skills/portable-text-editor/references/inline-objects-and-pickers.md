@@ -53,7 +53,7 @@ export const caretAfterInlineObject = defineBehavior<
 >({
   on: 'custom.caret after inline object',
   guard: ({snapshot, event}) => {
-    const nextSibling = getSibling(snapshot, event.path, {direction: 'next'})
+    const nextSibling = getSibling(snapshot, event.path, {direction: 'forward'})
 
     return nextSibling ? {nextSibling} : false
   },

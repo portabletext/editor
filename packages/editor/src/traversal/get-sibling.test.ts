@@ -18,16 +18,16 @@ describe(getSibling.name, () => {
 
   test('empty path returns undefined', () => {
     expect(
-      getSibling(testbed.snapshot, [], {direction: 'next'}),
+      getSibling(testbed.snapshot, [], {direction: 'forward'}),
     ).toBeUndefined()
     expect(
-      getSibling(testbed.snapshot, [], {direction: 'previous'}),
+      getSibling(testbed.snapshot, [], {direction: 'backward'}),
     ).toBeUndefined()
   })
 
   test('next sibling of first top-level block', () => {
     const entry = getSibling(testbed.snapshot, [{_key: 'k3'}], {
-      direction: 'next',
+      direction: 'forward',
     })
     expect(entry?.node).toBe(testbed.image)
     expect(entry?.path).toEqual([{_key: 'k4'}])
@@ -35,7 +35,7 @@ describe(getSibling.name, () => {
 
   test('previous sibling of second top-level block', () => {
     const entry = getSibling(testbed.snapshot, [{_key: 'k4'}], {
-      direction: 'previous',
+      direction: 'backward',
     })
     expect(entry?.node).toBe(testbed.textBlock1)
     expect(entry?.path).toEqual([{_key: 'k3'}])
@@ -43,13 +43,13 @@ describe(getSibling.name, () => {
 
   test('next sibling of last top-level block returns undefined', () => {
     expect(
-      getSibling(testbed.snapshot, [{_key: 'k26'}], {direction: 'next'}),
+      getSibling(testbed.snapshot, [{_key: 'k26'}], {direction: 'forward'}),
     ).toBeUndefined()
   })
 
   test('previous sibling of first top-level block returns undefined', () => {
     expect(
-      getSibling(testbed.snapshot, [{_key: 'k3'}], {direction: 'previous'}),
+      getSibling(testbed.snapshot, [{_key: 'k3'}], {direction: 'backward'}),
     ).toBeUndefined()
   })
 
@@ -57,7 +57,7 @@ describe(getSibling.name, () => {
     const entry = getSibling(
       testbed.snapshot,
       [{_key: 'k3'}, 'children', {_key: 'k0'}],
-      {direction: 'next'},
+      {direction: 'forward'},
     )
     expect(entry?.node).toBe(testbed.stockTicker1)
     expect(entry?.path).toEqual([{_key: 'k3'}, 'children', {_key: 'k1'}])
@@ -67,7 +67,7 @@ describe(getSibling.name, () => {
     const entry = getSibling(
       testbed.snapshot,
       [{_key: 'k3'}, 'children', {_key: 'k2'}],
-      {direction: 'previous'},
+      {direction: 'backward'},
     )
     expect(entry?.node).toBe(testbed.stockTicker1)
     expect(entry?.path).toEqual([{_key: 'k3'}, 'children', {_key: 'k1'}])
@@ -76,7 +76,7 @@ describe(getSibling.name, () => {
   test('next sibling of last span in text block returns undefined', () => {
     expect(
       getSibling(testbed.snapshot, [{_key: 'k3'}, 'children', {_key: 'k2'}], {
-        direction: 'next',
+        direction: 'forward',
       }),
     ).toBeUndefined()
   })
@@ -84,7 +84,7 @@ describe(getSibling.name, () => {
   test('previous sibling of first span in text block returns undefined', () => {
     expect(
       getSibling(testbed.snapshot, [{_key: 'k3'}, 'children', {_key: 'k0'}], {
-        direction: 'previous',
+        direction: 'backward',
       }),
     ).toBeUndefined()
   })
@@ -101,7 +101,7 @@ describe(getSibling.name, () => {
         'content',
         {_key: 'k14'},
       ],
-      {direction: 'next'},
+      {direction: 'forward'},
     )
     expect(entry?.node).toBe(testbed.cellBlock2)
     expect(entry?.path).toEqual([
@@ -127,7 +127,7 @@ describe(getSibling.name, () => {
         'content',
         {_key: 'k16'},
       ],
-      {direction: 'previous'},
+      {direction: 'backward'},
     )
     expect(entry?.node).toBe(testbed.cellBlock1)
     expect(entry?.path).toEqual([
@@ -154,7 +154,7 @@ describe(getSibling.name, () => {
           'content',
           {_key: 'k16'},
         ],
-        {direction: 'next'},
+        {direction: 'forward'},
       ),
     ).toBeUndefined()
   })
@@ -163,7 +163,7 @@ describe(getSibling.name, () => {
     const entry = getSibling(
       testbed.snapshot,
       [{_key: 'k26'}, 'rows', {_key: 'k21'}, 'cells', {_key: 'k17'}],
-      {direction: 'next'},
+      {direction: 'forward'},
     )
     expect(entry?.node).toBe(testbed.cell2)
     expect(entry?.path).toEqual([
@@ -179,7 +179,7 @@ describe(getSibling.name, () => {
     const entry = getSibling(
       testbed.snapshot,
       [{_key: 'k26'}, 'rows', {_key: 'k21'}, 'cells', {_key: 'k20'}],
-      {direction: 'previous'},
+      {direction: 'backward'},
     )
     expect(entry?.node).toBe(testbed.cell1)
     expect(entry?.path).toEqual([
@@ -195,7 +195,7 @@ describe(getSibling.name, () => {
     const entry = getSibling(
       testbed.snapshot,
       [{_key: 'k26'}, 'rows', {_key: 'k21'}],
-      {direction: 'next'},
+      {direction: 'forward'},
     )
     expect(entry?.node).toBe(testbed.row2)
     expect(entry?.path).toEqual([{_key: 'k26'}, 'rows', {_key: 'k25'}])
@@ -205,7 +205,7 @@ describe(getSibling.name, () => {
     const entry = getSibling(
       testbed.snapshot,
       [{_key: 'k26'}, 'rows', {_key: 'k25'}],
-      {direction: 'previous'},
+      {direction: 'backward'},
     )
     expect(entry?.node).toBe(testbed.row1)
     expect(entry?.path).toEqual([{_key: 'k26'}, 'rows', {_key: 'k21'}])
@@ -225,7 +225,7 @@ describe(getSibling.name, () => {
         'children',
         {_key: 'k12'},
       ],
-      {direction: 'next'},
+      {direction: 'forward'},
     )
     expect(entry?.node).toBe(testbed.stockTicker2)
     expect(entry?.path).toEqual([
@@ -255,7 +255,7 @@ describe(getSibling.name, () => {
         'children',
         {_key: 'k13'},
       ],
-      {direction: 'previous'},
+      {direction: 'backward'},
     )
     expect(entry?.node).toBe(testbed.cellSpan1)
     expect(entry?.path).toEqual([
@@ -274,12 +274,12 @@ describe(getSibling.name, () => {
   test('out of bounds path returns undefined', () => {
     expect(
       getSibling(testbed.snapshot, [{_key: 'nonexistent'}], {
-        direction: 'next',
+        direction: 'forward',
       }),
     ).toBeUndefined()
     expect(
       getSibling(testbed.snapshot, [{_key: 'nonexistent'}], {
-        direction: 'previous',
+        direction: 'backward',
       }),
     ).toBeUndefined()
   })
@@ -288,7 +288,7 @@ describe(getSibling.name, () => {
     const entry = getSibling(
       testbed.snapshot,
       [{_key: 'k11'}, 'code', {_key: 'k8'}],
-      {direction: 'next'},
+      {direction: 'forward'},
     )
     expect(entry?.node).toBe(testbed.codeLine2)
     expect(entry?.path).toEqual([{_key: 'k11'}, 'code', {_key: 'k10'}])
@@ -298,21 +298,21 @@ describe(getSibling.name, () => {
     const entry = getSibling(
       testbed.snapshot,
       [{_key: 'k11'}, 'code', {_key: 'k10'}],
-      {direction: 'previous'},
+      {direction: 'backward'},
     )
     expect(entry?.node).toBe(testbed.codeLine1)
     expect(entry?.path).toEqual([{_key: 'k11'}, 'code', {_key: 'k8'}])
   })
 
   test('numeric last segment resolves as a literal index', () => {
-    const entry = getSibling(testbed.snapshot, [1], {direction: 'next'})
+    const entry = getSibling(testbed.snapshot, [1], {direction: 'forward'})
     expect(entry?.node).toBe(testbed.textBlock2)
     expect(entry?.path).toEqual([{_key: testbed.textBlock2._key}])
   })
 
   test('out-of-range numeric last segment returns undefined', () => {
     expect(
-      getSibling(testbed.snapshot, [99], {direction: 'next'}),
+      getSibling(testbed.snapshot, [99], {direction: 'forward'}),
     ).toBeUndefined()
   })
 
@@ -325,7 +325,7 @@ describe(getSibling.name, () => {
       blockIndexMap: new Map<string, number>(),
     }
 
-    const entry = getSibling(snapshot, [{_key: 'k3'}], {direction: 'next'})
+    const entry = getSibling(snapshot, [{_key: 'k3'}], {direction: 'forward'})
     expect(entry?.node).toBe(testbed.image)
     expect(entry?.path).toEqual([{_key: 'k4'}])
   })
@@ -339,7 +339,7 @@ describe(getSibling.name, () => {
       blockIndexMap: new Map<string, number>([['[_key=="k3"]', 2]]),
     }
 
-    const entry = getSibling(snapshot, [{_key: 'k3'}], {direction: 'next'})
+    const entry = getSibling(snapshot, [{_key: 'k3'}], {direction: 'forward'})
     expect(entry?.node).toBe(testbed.image)
     expect(entry?.path).toEqual([{_key: 'k4'}])
   })
@@ -351,7 +351,7 @@ describe(getSibling.name, () => {
     }
 
     const entry = getSibling(snapshot, [{_key: 'k3'}], {
-      direction: 'next',
+      direction: 'forward',
       match: (node) => node._type === 'block',
     })
     expect(entry?.node).toBe(testbed.textBlock2)
@@ -377,7 +377,9 @@ describe(`${getSibling.name} with a compact path to a text block`, () => {
     ]
     const snapshot = createTestSnapshot({context: {schema, containers, value}})
 
-    expect(getSibling(snapshot, [0, 0], {direction: 'next'})).toEqual(undefined)
+    expect(getSibling(snapshot, [0, 0], {direction: 'forward'})).toEqual(
+      undefined,
+    )
   })
 
   test('inside a callout, a compact span path (indexed) returns no sibling', () => {
@@ -402,7 +404,7 @@ describe(`${getSibling.name} with a compact path to a text block`, () => {
     const snapshot = createTestSnapshot({context: {schema, containers, value}})
 
     expect(
-      getSibling(snapshot, [0, 'content', 0, 0], {direction: 'next'}),
+      getSibling(snapshot, [0, 'content', 0, 0], {direction: 'forward'}),
     ).toEqual(undefined)
   })
 
@@ -435,7 +437,7 @@ describe(`${getSibling.name} with a compact path to a text block`, () => {
 
     expect(
       getSibling(snapshot, [0, 'content', 0, 'content', 0, 0], {
-        direction: 'next',
+        direction: 'forward',
       }),
     ).toEqual(undefined)
   })
@@ -462,7 +464,7 @@ describe(`${getSibling.name} with a compact path to a text block`, () => {
     const snapshot = createTestSnapshot({context: {schema, containers, value}})
 
     expect(
-      getSibling(snapshot, [0, 'body', 0, 0], {direction: 'next'}),
+      getSibling(snapshot, [0, 'body', 0, 0], {direction: 'forward'}),
     ).toEqual(undefined)
   })
 })
@@ -500,11 +502,11 @@ describe(`${getSibling.name} at a data path`, () => {
   test('an annotation path returns the siblings of the text block', () => {
     const path = [{_key: 'k3'}, 'markDefs', {_key: 'mark1'}]
 
-    expect(getSibling(testbed.snapshot, path, {direction: 'next'})).toEqual({
+    expect(getSibling(testbed.snapshot, path, {direction: 'forward'})).toEqual({
       node: testbed.image,
       path: [{_key: 'k4'}],
     })
-    expect(getSibling(testbed.snapshot, path, {direction: 'previous'})).toEqual(
+    expect(getSibling(testbed.snapshot, path, {direction: 'backward'})).toEqual(
       undefined,
     )
   })
@@ -513,11 +515,11 @@ describe(`${getSibling.name} at a data path`, () => {
     const blockPath = [...cellPath, 'content', {_key: 'k14'}]
     const path = [...blockPath, 'markDefs', {_key: 'mark1'}]
 
-    expect(getSibling(testbed.snapshot, path, {direction: 'next'})).toEqual({
+    expect(getSibling(testbed.snapshot, path, {direction: 'forward'})).toEqual({
       node: testbed.cellBlock2,
       path: [...cellPath, 'content', {_key: 'k16'}],
     })
-    expect(getSibling(testbed.snapshot, path, {direction: 'previous'})).toEqual(
+    expect(getSibling(testbed.snapshot, path, {direction: 'backward'})).toEqual(
       undefined,
     )
   })
@@ -526,22 +528,24 @@ describe(`${getSibling.name} at a data path`, () => {
     const path = [{_key: 'k11'}, 'code', {_key: 'k8'}]
 
     expect(
-      getSibling(codeBlockNotRegistered, path, {direction: 'next'}),
+      getSibling(codeBlockNotRegistered, path, {direction: 'forward'}),
     ).toEqual({node: testbed.table, path: [{_key: 'k26'}]})
     expect(
-      getSibling(codeBlockNotRegistered, path, {direction: 'previous'}),
+      getSibling(codeBlockNotRegistered, path, {direction: 'backward'}),
     ).toEqual({node: testbed.textBlock2, path: [{_key: 'k6'}]})
   })
 
   test('a path into a cell that is not registered returns the siblings of the cell', () => {
     const path = [...cellPath, 'content', {_key: 'k14'}]
 
-    expect(getSibling(cellNotRegistered, path, {direction: 'next'})).toEqual({
-      node: testbed.cell2,
-      path: [{_key: 'k26'}, 'rows', {_key: 'k21'}, 'cells', {_key: 'k20'}],
-    })
+    expect(getSibling(cellNotRegistered, path, {direction: 'forward'})).toEqual(
+      {
+        node: testbed.cell2,
+        path: [{_key: 'k26'}, 'rows', {_key: 'k21'}, 'cells', {_key: 'k20'}],
+      },
+    )
     expect(
-      getSibling(cellNotRegistered, path, {direction: 'previous'}),
+      getSibling(cellNotRegistered, path, {direction: 'backward'}),
     ).toEqual(undefined)
   })
 })
@@ -561,11 +565,11 @@ describe(`${getSibling.name} with siblings that share a key`, () => {
       context: {schema, containers, value: [fooBlock, barBlock]},
     })
 
-    expect(getSibling(snapshot, [0], {direction: 'next'})).toEqual({
+    expect(getSibling(snapshot, [0], {direction: 'forward'})).toEqual({
       node: barBlock,
       path: [1],
     })
-    expect(getSibling(snapshot, [1], {direction: 'previous'})).toEqual({
+    expect(getSibling(snapshot, [1], {direction: 'backward'})).toEqual({
       node: fooBlock,
       path: [{_key: 'k0'}],
     })

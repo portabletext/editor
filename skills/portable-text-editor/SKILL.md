@@ -158,7 +158,7 @@ Block paths are keyed, not indexed, and blocks can sit inside containers (`[{_ke
 
 - `@portabletext/editor/selectors` answers questions about the selection: `getFocusTextBlock`, `getFocusBlock`, `getFocusBlockObject`, `getBlockTextBefore`, `isSelectionCollapsed`, `isSelectionExpanded`, `isAtTheStartOfBlock`, `getActiveStyle`, `isActiveDecorator`, `isActiveAnnotation`.
 - `getFirstBlock`, `getLastBlock`, `getNextBlock` and `getPreviousBlock` are scoped to the focus block's container. Inside a container, `getLastBlock` is its last line, not the document's last block.
-- `@portabletext/editor/traversal` answers questions about any path: `getAncestor(snapshot, path, {match})`, `getParent`, `getSibling(snapshot, path, {direction: 'next'})`, `getChildren`, `getNode`, `getContainer`, `getEnclosingBlock`.
+- `@portabletext/editor/traversal` answers questions about any path: `getAncestor(snapshot, path, {match})`, `getParent`, `getSibling(snapshot, path, {direction: 'forward'})`, `getChildren`, `getNode`, `getContainer`, `getEnclosingBlock`.
 - `@portabletext/editor/utils` builds positions: `getBlockStartPoint({context, block})`, `getBlockEndPoint`, `blockOffsetsToSelection({snapshot, offsets})`, `getTextBlockText`, `isTextBlock`, `isEmptyTextBlock`.
 
 To leave a container, raise `insert.block` with `placement: 'after'`, `at` a collapsed selection on the container's path, and `select: 'start'`. Core uses the same shape.

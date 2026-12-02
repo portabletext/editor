@@ -1,5 +1,6 @@
 import type {Node} from '../engine/interfaces/node'
 import type {Path} from '../engine/interfaces/path'
+import type {TextDirection} from '../engine/types/types'
 import {getNode} from './get-node'
 import type {TraversalSnapshot} from './traversal-snapshot'
 import {childEntries, walkedNode, walkPath} from './walk-path'
@@ -7,7 +8,10 @@ import {childEntries, walkedNode, walkPath} from './walk-path'
 /**
  * Get a sibling of the node at a given path.
  *
- * Without `match`, returns the immediate next or previous sibling.
+ * Without `match`, returns the immediate sibling: the next one when
+ * `direction` is `'forward'`, the previous one when it is `'backward'`.
+ * The direction is document order (array order), not writing direction:
+ * `'forward'` returns the next sibling in right-to-left text too.
  * With `match`, returns the first sibling in `direction` that satisfies
  * the predicate.
  *
@@ -19,7 +23,7 @@ export function getSibling<TMatch extends Node>(
   snapshot: TraversalSnapshot,
   path: Path,
   options: {
-    direction: 'next' | 'previous'
+    direction: TextDirection
     match: (node: Node, path: Path) => node is TMatch
   },
 ): {node: TMatch; path: Path} | undefined
@@ -30,7 +34,7 @@ export function getSibling(
   snapshot: TraversalSnapshot,
   path: Path,
   options: {
-    direction: 'next' | 'previous'
+    direction: TextDirection
     match?: (node: Node, path: Path) => boolean
   },
 ): {node: Node; path: Path} | undefined
@@ -38,7 +42,7 @@ export function getSibling(
   snapshot: TraversalSnapshot,
   path: Path,
   options: {
-    direction: 'next' | 'previous'
+    direction: TextDirection
     match?: (node: Node, path: Path) => boolean
   },
 ): {node: Node; path: Path} | undefined {
@@ -71,7 +75,7 @@ export function getSibling(
 
   if (!match) {
     const siblingIndex =
-      direction === 'next' ? currentIndex + 1 : currentIndex - 1
+      direction === 'forward' ? currentIndex + 1 : currentIndex - 1
 
     if (siblingIndex < 0 || siblingIndex >= children.length) {
       return undefined
@@ -81,7 +85,7 @@ export function getSibling(
   }
 
   const candidates =
-    direction === 'next'
+    direction === 'forward'
       ? children.slice(currentIndex + 1)
       : children.slice(0, currentIndex).reverse()
 

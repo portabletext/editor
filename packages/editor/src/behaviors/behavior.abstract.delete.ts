@@ -64,7 +64,7 @@ export const abstractDeleteBehaviors = [
       const previousSibling = getSibling(
         adjustedSnapshot,
         focusTextBlock.path,
-        {direction: 'previous'},
+        {direction: 'backward'},
       )
 
       if (!previousSibling) {
@@ -176,7 +176,7 @@ export const abstractDeleteBehaviors = [
       }
 
       const nextSibling = getSibling(adjustedSnapshot, focusTextBlock.path, {
-        direction: 'next',
+        direction: 'forward',
       })
 
       if (!nextSibling) {
@@ -242,7 +242,7 @@ export const abstractDeleteBehaviors = [
       }
 
       const nextSibling = getSibling(adjustedSnapshot, focusTextBlock.path, {
-        direction: 'next',
+        direction: 'forward',
       })
 
       if (!nextSibling) {

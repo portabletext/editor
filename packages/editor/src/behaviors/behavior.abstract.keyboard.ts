@@ -189,7 +189,7 @@ export const abstractKeyboardBehaviors = [
       }
 
       const previousSibling = getSibling(snapshot, focusTextBlock.path, {
-        direction: 'previous',
+        direction: 'backward',
       })
 
       if (!previousSibling) {

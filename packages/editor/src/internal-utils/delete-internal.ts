@@ -6,7 +6,7 @@ import {commonPath} from '../engine/path/common-path'
 import {parentPath} from '../engine/path/parent-path'
 import {pathEquals} from '../engine/path/path-equals'
 import {rangeEdges} from '../engine/range/range-edges'
-import type {TextUnit} from '../engine/types/types'
+import type {TextDirection, TextUnit} from '../engine/types/types'
 import {getEnclosingContainer} from '../schema/get-enclosing-container'
 import {resolveContainerByPath} from '../schema/resolve-container-by-path'
 import {getChildren} from '../traversal/get-children'
@@ -229,7 +229,7 @@ function deleteSameBlockRange(
   removeChildrenBetween(editor, start.path, end.path)
 
   const adjustedEnd = getSibling(editor.snapshot, start.path, {
-    direction: 'next',
+    direction: 'forward',
   })
   if (!adjustedEnd) {
     return removed
@@ -276,7 +276,7 @@ function deleteSameParentCrossBlockRange(
       removeAllChildren(editor, startBlockPath)
     } else {
       removeTextRange(editor, start.path, start.offset, undefined, false)
-      removeSiblings(editor, start.path, 'next')
+      removeSiblings(editor, start.path, 'forward')
     }
   }
 
@@ -307,7 +307,7 @@ function deleteSameParentCrossBlockRange(
 
   // Both text: trim the end block, then merge it into the start.
   const adjustedEndBlock = getSibling(editor.snapshot, startBlockPath, {
-    direction: 'next',
+    direction: 'forward',
   })
   const adjustedEndBlockPath = adjustedEndBlock?.path ?? startBlockPath
 
@@ -356,7 +356,7 @@ function deleteCrossParentRange(
   //    trailing children inside the same block.
   if (!pathEquals(start.path, startBlockPath)) {
     removeTextRange(editor, start.path, start.offset, undefined, false)
-    removeSiblings(editor, start.path, 'next')
+    removeSiblings(editor, start.path, 'forward')
   }
 
   // 2. Walk up the start branch. At every level above the start block
@@ -371,7 +371,7 @@ function deleteCrossParentRange(
     removeSiblings(
       editor,
       startLevel,
-      'next',
+      'forward',
       !parentAcceptsTextBlock(editor, startLevel),
     )
     startLevel = parentPath(startLevel)
@@ -386,12 +386,12 @@ function deleteCrossParentRange(
     removeChildrenBetween(editor, startBranchRoot, endBranchRoot)
   } else {
     let cursor = getSibling(editor.snapshot, startBranchRoot, {
-      direction: 'next',
+      direction: 'forward',
     })
     while (cursor && !pathEquals(cursor.path, endBranchRoot)) {
       const cursorPath = cursor.path
       clearContainerContents(editor, cursorPath)
-      cursor = getSibling(editor.snapshot, cursorPath, {direction: 'next'})
+      cursor = getSibling(editor.snapshot, cursorPath, {direction: 'forward'})
     }
   }
 
@@ -406,7 +406,7 @@ function deleteCrossParentRange(
     removeSiblings(
       editor,
       endLevel,
-      'previous',
+      'backward',
       !parentAcceptsTextBlock(editor, endLevel),
     )
     endLevel = parentPath(endLevel)
@@ -489,10 +489,12 @@ function removeChildrenBetween(
   startChildPath: Path,
   endChildPath: Path,
 ): void {
-  let cursor = getSibling(editor.snapshot, startChildPath, {direction: 'next'})
+  let cursor = getSibling(editor.snapshot, startChildPath, {
+    direction: 'forward',
+  })
   while (cursor && !pathEquals(cursor.path, endChildPath)) {
     removeNodeAt(editor, cursor.path)
-    cursor = getSibling(editor.snapshot, startChildPath, {direction: 'next'})
+    cursor = getSibling(editor.snapshot, startChildPath, {direction: 'forward'})
   }
 }
 
@@ -563,7 +565,7 @@ function clearContainerContents(
 function removeSiblings(
   editor: PortableTextEditorEngine,
   startChildPath: Path,
-  direction: 'next' | 'previous',
+  direction: TextDirection,
   clear?: boolean,
 ): void {
   let cursor = getSibling(editor.snapshot, startChildPath, {direction})
@@ -654,11 +656,11 @@ function removeBlocksBetween(
   endBlockPath: Path,
 ): void {
   let cursor = getSibling(editor.snapshot, endBlockPath, {
-    direction: 'previous',
+    direction: 'backward',
   })
   while (cursor && !pathEquals(cursor.path, startBlockPath)) {
     const previous = getSibling(editor.snapshot, cursor.path, {
-      direction: 'previous',
+      direction: 'backward',
     })
     removeNodeAt(editor, cursor.path)
     cursor = previous

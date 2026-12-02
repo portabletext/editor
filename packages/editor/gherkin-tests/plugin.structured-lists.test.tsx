@@ -278,7 +278,7 @@ const sinkOnTab = defineBehavior({
     }
 
     const prevSibling = getSibling(snapshot, listItem.path, {
-      direction: 'previous',
+      direction: 'backward',
     })
     if (!prevSibling || !isListItem(prevSibling.node)) {
       return false

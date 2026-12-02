@@ -38,7 +38,7 @@ const arrowDownOnLonelyBlockObject = defineBehavior({
     }
 
     const nextBlock = getSibling(snapshot, focusedBlockObject.path, {
-      direction: 'next',
+      direction: 'forward',
     })
 
     return !nextBlock
@@ -78,7 +78,7 @@ const arrowUpOnLonelyBlockObject = defineBehavior({
     }
 
     const previousBlock = getSibling(snapshot, focusedBlockObject.path, {
-      direction: 'previous',
+      direction: 'backward',
     })
 
     return !previousBlock
@@ -157,7 +157,7 @@ const clickingAboveLonelyBlockObject = defineBehavior({
     }
 
     const previousSibling = getSibling(snapshot, focusBlock.path, {
-      direction: 'previous',
+      direction: 'backward',
     })
 
     if (
@@ -226,7 +226,7 @@ const clickingBelowLonelyBlockObject = defineBehavior({
     }
 
     const nextSibling = getSibling(snapshot, focusBlock.path, {
-      direction: 'next',
+      direction: 'forward',
     })
 
     if (
@@ -285,7 +285,7 @@ const deletingEmptyTextBlockAfterBlockObject = defineBehavior({
     }
 
     const previousSibling = getSibling(snapshot, focusedTextBlock.path, {
-      direction: 'previous',
+      direction: 'backward',
     })
 
     if (!previousSibling) {
@@ -346,7 +346,7 @@ const deletingEmptyTextBlockBeforeBlockObject = defineBehavior({
     }
 
     const nextSibling = getSibling(snapshot, focusedTextBlock.path, {
-      direction: 'next',
+      direction: 'forward',
     })
 
     if (!nextSibling) {

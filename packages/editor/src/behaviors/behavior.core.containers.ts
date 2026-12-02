@@ -166,7 +166,7 @@ function isAtContainerDeadEnd(
   }
 
   const sibling = getSibling(snapshot, outerPath, {
-    direction: edge === 'end' ? 'next' : 'previous',
+    direction: edge === 'end' ? 'forward' : 'backward',
   })
 
   return sibling === undefined
@@ -201,7 +201,7 @@ const breakingOutOfContainer = defineBehavior({
     }
 
     const previousBlock = getSibling(snapshot, focusTextBlock.path, {
-      direction: 'previous',
+      direction: 'backward',
     })
     if (
       !previousBlock ||

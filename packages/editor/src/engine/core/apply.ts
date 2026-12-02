@@ -105,14 +105,14 @@ export const apply: WithEditorFirstArg<Editor['apply']> = (editor, op) => {
             editor.snapshot,
             op.properties.focus.path,
             {
-              direction: 'next',
+              direction: 'forward',
             },
           )
           const previousSibling = getSibling(
             editor.snapshot,
             op.properties.focus.path,
             {
-              direction: 'previous',
+              direction: 'backward',
             },
           )
 

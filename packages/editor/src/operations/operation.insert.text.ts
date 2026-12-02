@@ -49,7 +49,7 @@ export const insertTextOperationImplementation: OperationImplementation<
   // try to move to the adjacent span.
   if (isLeafObject(editor.snapshot, node, nodeEntry.path)) {
     const nextSibling = getSibling(editor.snapshot, nodeEntry.path, {
-      direction: 'next',
+      direction: 'forward',
     })
 
     if (nextSibling) {

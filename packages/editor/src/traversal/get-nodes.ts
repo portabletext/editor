@@ -457,4 +457,6 @@ function canStopTraversal(
   }
 
   return (
-    comparePa
+    comparePathsInTree(snapshot, siblingsByPrefixLength, nodePath, to) === 1
+  )
+}
