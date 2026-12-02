@@ -245,40 +245,51 @@ describe(getAnnotation.name, () => {
     })
   })
 
-  test('a keyed segment after the annotation key returns no annotation', () => {
+  test("a keyed entry inside the annotation's data returns the annotation", () => {
     expect(
       getAnnotation(testbed.snapshot, [
         {_key: testbed.textBlock._key},
         'markDefs',
         {_key: 'mark1'},
-        'missing',
-        {_key: 'absent'},
+        'data',
+        {_key: 'entry'},
+        'href',
       ]),
-    ).toEqual(undefined)
+    ).toEqual({
+      node: testbed.link1,
+      path: [{_key: testbed.textBlock._key}, 'markDefs', {_key: 'mark1'}],
+    })
   })
 
-  test('an index after the annotation key returns no annotation', () => {
+  test("an index inside the annotation's data returns the annotation", () => {
     expect(
       getAnnotation(testbed.snapshot, [
         {_key: testbed.textBlock._key},
         'markDefs',
         {_key: 'mark1'},
-        'missing',
+        'data',
         0,
+        'href',
       ]),
-    ).toEqual(undefined)
+    ).toEqual({
+      node: testbed.link1,
+      path: [{_key: testbed.textBlock._key}, 'markDefs', {_key: 'mark1'}],
+    })
   })
 
-  test('a range after the annotation key returns no annotation', () => {
+  test("a range inside the annotation's data returns the annotation", () => {
     expect(
       getAnnotation(testbed.snapshot, [
         {_key: testbed.textBlock._key},
         'markDefs',
         {_key: 'mark1'},
-        'missing',
+        'data',
         [0, 1],
       ]),
-    ).toEqual(undefined)
+    ).toEqual({
+      node: testbed.link1,
+      path: [{_key: testbed.textBlock._key}, 'markDefs', {_key: 'mark1'}],
+    })
   })
 
   test('annotation key not found', () => {
