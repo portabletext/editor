@@ -62,6 +62,18 @@ describe(getNode.name, () => {
     expect(getNode(testbed.snapshot, [{_key: 'nonexistent'}])).toBeUndefined()
   })
 
+  test('a segment with a number `_key` after a span field names nothing', () => {
+    expect(
+      getNode(testbed.snapshot, [
+        {_key: 'k3'},
+        'children',
+        {_key: 'k0'},
+        'text',
+        {_key: 1 as unknown as string},
+      ]),
+    ).toEqual(undefined)
+  })
+
   test('code block', () => {
     const entry = getNode(testbed.snapshot, [{_key: 'k11'}])
     expect(entry?.node).toBe(testbed.codeBlock)
@@ -621,14 +633,24 @@ describe(`${getNode.name} keeps numeric segments for keyless nodes`, () => {
     expect(entry?.path).toEqual([1, 'children', 0])
   })
 
-  test('a `{_key: undefined}` segment resolves to the sibling index', () => {
-    const entry = getNode(snapshot, [
-      {_key: undefined as unknown as string},
-      'children',
-      {_key: undefined as unknown as string},
-    ])
-    expect(entry?.node).toBe(keylessSpan1)
-    expect(entry?.path).toEqual([0, 'children', 0])
+  test('a `{_key: undefined}` segment names nothing', () => {
+    expect(
+      getNode(snapshot, [
+        {_key: undefined as unknown as string},
+        'children',
+        {_key: undefined as unknown as string},
+      ]),
+    ).toEqual(undefined)
+  })
+
+  test('a `{_key: undefined}` child segment below an indexed block names nothing', () => {
+    expect(
+      getNode(snapshot, [
+        0,
+        'children',
+        {_key: undefined as unknown as string},
+      ]),
+    ).toEqual(undefined)
   })
 
   test('keyed segments stay keyed below a keyless ancestor', () => {

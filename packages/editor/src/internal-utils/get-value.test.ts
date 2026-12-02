@@ -174,4 +174,22 @@ describe(getValue.name, () => {
   test('returns undefined for empty path', () => {
     expect(getValue([{_key: 'b0'}], [])).toEqual([{_key: 'b0'}])
   })
+
+  test('a segment with a number `_key` names nothing', () => {
+    expect(
+      getValue(
+        [{_key: 'b0', children: [{_key: 's0', text: 'foo'}]}],
+        [{_key: 'b0'}, 'children', {_key: 's0'}, 'text', {_key: 1} as never],
+      ),
+    ).toEqual(undefined)
+  })
+
+  test('a segment with a number `_key` names nothing, even when an item carries that `_key`', () => {
+    expect(
+      getValue(
+        [{_key: 'b0', children: [{_key: 1, text: 'foo'}]}],
+        [{_key: 'b0'}, 'children', {_key: 1} as never, 'text'],
+      ),
+    ).toEqual(undefined)
+  })
 })

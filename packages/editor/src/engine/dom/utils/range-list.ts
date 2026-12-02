@@ -1,4 +1,5 @@
 import {isTextBlock} from '@portabletext/schema'
+import {isKeyedSegment} from '../../../utils/util.is-keyed-segment'
 import {isEditor} from '../../editor/is-editor'
 import {range as editorRange} from '../../editor/range'
 import type {Editor} from '../../interfaces/editor'
@@ -164,7 +165,7 @@ export const splitDecorationsByChild = (
     // For non-root (level>0), child key is at path[level+1] (after field name at path[level])
     const childSegmentIndex = level === 0 ? 0 : level + 1
     const segment = point.path[childSegmentIndex]
-    if (segment && typeof segment === 'object' && '_key' in segment) {
+    if (isKeyedSegment(segment)) {
       return keyToIndex.get(segment._key)
     }
     return undefined
