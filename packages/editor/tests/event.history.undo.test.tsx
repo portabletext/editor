@@ -1194,15 +1194,14 @@ describe('event.history.undo', () => {
 
     editor.send({type: 'history.undo'})
 
-    const children = editor
-      .getSnapshot()
-      .context.value.flatMap((block) =>
-        'children' in block && Array.isArray(block.children)
-          ? block.children
-          : [],
-      )
-    expect(children.filter((child) => child._key === spanKey)).toEqual([
-      {_type: 'span', _key: spanKey, text: 'barbaz', marks: []},
+    expect(editor.getSnapshot().context.value).toEqual([
+      {
+        _type: 'block',
+        _key: blockKey,
+        style: 'normal',
+        markDefs: [],
+        children: [{_type: 'span', _key: spanKey, text: 'barbaz', marks: []}],
+      },
     ])
     expect(editor.getSnapshot().context.selection).toEqual({
       anchor: {path: spanPath, offset: 3},
@@ -1361,15 +1360,16 @@ describe('event.history.undo', () => {
 
     editor.send({type: 'history.undo'})
 
-    const children = editor
-      .getSnapshot()
-      .context.value.flatMap((block) =>
-        'children' in block && Array.isArray(block.children)
-          ? block.children
-          : [],
-      )
-    expect(children.filter((child) => child._key === newSpanKey)).toEqual([
-      {_type: 'span', _key: newSpanKey, text: 'barbaz', marks: []},
+    expect(editor.getSnapshot().context.value).toEqual([
+      {
+        _type: 'block',
+        _key: blockKey,
+        style: 'normal',
+        markDefs: [],
+        children: [
+          {_type: 'span', _key: newSpanKey, text: 'barbaz', marks: []},
+        ],
+      },
     ])
     expect(consoleError.mock.calls).toEqual([])
     consoleError.mockRestore()
