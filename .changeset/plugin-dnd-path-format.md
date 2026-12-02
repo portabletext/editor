@@ -4,4 +4,4 @@
 
 fix(plugin-dnd): write drop position keys in the editor's path format
 
-`useDropPosition` finds the drop position for a block by a string built from its path. That string now follows the editor's path format. An array index is written as `[2]` instead of `.2`, so it can no longer match a field named `"2"`, and a nested field named `true`, `false` or `null` is written as `["null"]`. Drop positions for keyed paths are found as before.
+`useDropPosition` no longer mixes up an array index with a field of the same name: a path with the index `2` no longer reports the drop position of a block whose path has a field named `"2"` in the same place. Drop positions for keyed paths, including blocks inside a field named `true`, `false` or `null`, are found as before.
