@@ -1,12 +1,13 @@
 import {compileSchema, type PortableTextBlock} from '@portabletext/schema'
 import {createTestKeyGenerator} from '@portabletext/test'
 import {describe, expect, onTestFinished, test, vi} from 'vitest'
+import {userEvent} from 'vitest/browser'
 import {defineSchema, type EditorEmittedEvent} from '../src'
 import type {Path} from '../src/engine/interfaces/path'
 import {EventListenerPlugin} from '../src/plugins/plugin.event-listener'
 import {NodePlugin} from '../src/plugins/plugin.node'
 import {defineContainer} from '../src/renderers/renderer.types'
-import {createTestEditor} from '../src/test/vitest'
+import {createTestEditor, syncDOMCaret} from '../src/test/vitest'
 import {
   textBlockDepthsContainers,
   textBlockDepthsSchemaDefinition,
@@ -377,6 +378,1116 @@ describe.each([
   })
 })
 
+describe('event.set of a block array at the root', () => {
+  test('Scenario: removing the first block moves the caret to the start of the next block', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const fooKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const barKey = keyGenerator()
+    const barSpanKey = keyGenerator()
+    const bazKey = keyGenerator()
+    const bazSpanKey = keyGenerator()
+    const fooSpanPath = [{_key: fooKey}, 'children', {_key: fooSpanKey}]
+    const barSpanPath = [{_key: barKey}, 'children', {_key: barSpanKey}]
+
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: removalSchemaDefinition,
+      initialValue: [
+        block(fooKey, fooSpanKey, 'foo'),
+        block(barKey, barSpanKey, 'bar'),
+        block(bazKey, bazSpanKey, 'baz'),
+      ],
+      children: <NodePlugin nodes={removalContainers} />,
+    })
+
+    await userEvent.click(locator)
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {path: fooSpanPath, offset: 2},
+        focus: {path: fooSpanPath, offset: 2},
+      },
+    })
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.selection).toEqual({
+        anchor: {path: fooSpanPath, offset: 2},
+        focus: {path: fooSpanPath, offset: 2},
+        backward: false,
+      })
+    })
+
+    editor.send({
+      type: 'set',
+      at: [],
+      value: [
+        block(barKey, barSpanKey, 'bar'),
+        block(bazKey, bazSpanKey, 'baz'),
+      ],
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.selection).toEqual({
+        anchor: {path: barSpanPath, offset: 0},
+        focus: {path: barSpanPath, offset: 0},
+        backward: false,
+      })
+    })
+
+    await syncDOMCaret(editor)
+    await userEvent.keyboard('x')
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        block(barKey, barSpanKey, 'xbar'),
+        block(bazKey, bazSpanKey, 'baz'),
+      ])
+    })
+  })
+  test('Scenario: a remote set removing the first block moves the caret to the start of the next block', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const fooKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const barKey = keyGenerator()
+    const barSpanKey = keyGenerator()
+    const bazKey = keyGenerator()
+    const bazSpanKey = keyGenerator()
+    const fooSpanPath = [{_key: fooKey}, 'children', {_key: fooSpanKey}]
+    const barSpanPath = [{_key: barKey}, 'children', {_key: barSpanKey}]
+
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: removalSchemaDefinition,
+      initialValue: [
+        block(fooKey, fooSpanKey, 'foo'),
+        block(barKey, barSpanKey, 'bar'),
+        block(bazKey, bazSpanKey, 'baz'),
+      ],
+      children: <NodePlugin nodes={removalContainers} />,
+    })
+
+    await userEvent.click(locator)
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {path: fooSpanPath, offset: 2},
+        focus: {path: fooSpanPath, offset: 2},
+      },
+    })
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.selection).toEqual({
+        anchor: {path: fooSpanPath, offset: 2},
+        focus: {path: fooSpanPath, offset: 2},
+        backward: false,
+      })
+    })
+
+    editor.send({
+      type: 'apply',
+      patches: [
+        {
+          type: 'set',
+          path: [],
+          value: [
+            {
+              _type: 'block',
+              _key: barKey,
+              children: [
+                {_type: 'span', _key: barSpanKey, text: 'bar', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+            {
+              _type: 'block',
+              _key: bazKey,
+              children: [
+                {_type: 'span', _key: bazSpanKey, text: 'baz', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+          origin: 'remote',
+        },
+      ],
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.selection).toEqual({
+        anchor: {path: barSpanPath, offset: 0},
+        focus: {path: barSpanPath, offset: 0},
+        backward: false,
+      })
+    })
+
+    await syncDOMCaret(editor)
+    await userEvent.keyboard('x')
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        block(barKey, barSpanKey, 'xbar'),
+        block(bazKey, bazSpanKey, 'baz'),
+      ])
+    })
+  })
+  test('Scenario: removing the middle block moves the caret to the start of the next block', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const fooKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const barKey = keyGenerator()
+    const barSpanKey = keyGenerator()
+    const bazKey = keyGenerator()
+    const bazSpanKey = keyGenerator()
+    const barSpanPath = [{_key: barKey}, 'children', {_key: barSpanKey}]
+    const bazSpanPath = [{_key: bazKey}, 'children', {_key: bazSpanKey}]
+
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: removalSchemaDefinition,
+      initialValue: [
+        block(fooKey, fooSpanKey, 'foo'),
+        block(barKey, barSpanKey, 'bar'),
+        block(bazKey, bazSpanKey, 'baz'),
+      ],
+      children: <NodePlugin nodes={removalContainers} />,
+    })
+
+    await userEvent.click(locator)
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {path: barSpanPath, offset: 2},
+        focus: {path: barSpanPath, offset: 2},
+      },
+    })
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.selection).toEqual({
+        anchor: {path: barSpanPath, offset: 2},
+        focus: {path: barSpanPath, offset: 2},
+        backward: false,
+      })
+    })
+
+    editor.send({
+      type: 'set',
+      at: [],
+      value: [
+        block(fooKey, fooSpanKey, 'foo'),
+        block(bazKey, bazSpanKey, 'baz'),
+      ],
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.selection).toEqual({
+        anchor: {path: bazSpanPath, offset: 0},
+        focus: {path: bazSpanPath, offset: 0},
+        backward: false,
+      })
+    })
+
+    await syncDOMCaret(editor)
+    await userEvent.keyboard('x')
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        block(fooKey, fooSpanKey, 'foo'),
+        block(bazKey, bazSpanKey, 'xbaz'),
+      ])
+    })
+  })
+  test('Scenario: removing the last block moves the caret to the end of the previous block', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const fooKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const barKey = keyGenerator()
+    const barSpanKey = keyGenerator()
+    const bazKey = keyGenerator()
+    const bazSpanKey = keyGenerator()
+    const barSpanPath = [{_key: barKey}, 'children', {_key: barSpanKey}]
+    const bazSpanPath = [{_key: bazKey}, 'children', {_key: bazSpanKey}]
+
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: removalSchemaDefinition,
+      initialValue: [
+        block(fooKey, fooSpanKey, 'foo'),
+        block(barKey, barSpanKey, 'bar'),
+        block(bazKey, bazSpanKey, 'baz'),
+      ],
+      children: <NodePlugin nodes={removalContainers} />,
+    })
+
+    await userEvent.click(locator)
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {path: bazSpanPath, offset: 1},
+        focus: {path: bazSpanPath, offset: 1},
+      },
+    })
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.selection).toEqual({
+        anchor: {path: bazSpanPath, offset: 1},
+        focus: {path: bazSpanPath, offset: 1},
+        backward: false,
+      })
+    })
+
+    editor.send({
+      type: 'set',
+      at: [],
+      value: [
+        block(fooKey, fooSpanKey, 'foo'),
+        block(barKey, barSpanKey, 'bar'),
+      ],
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.selection).toEqual({
+        anchor: {path: barSpanPath, offset: 3},
+        focus: {path: barSpanPath, offset: 3},
+        backward: false,
+      })
+    })
+
+    await syncDOMCaret(editor)
+    await userEvent.keyboard('x')
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        block(fooKey, fooSpanKey, 'foo'),
+        block(barKey, barSpanKey, 'barx'),
+      ])
+    })
+  })
+  test('Scenario: removing the last two blocks with the caret in the first of them moves the caret to the end of the block before them', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const fooKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const barKey = keyGenerator()
+    const barSpanKey = keyGenerator()
+    const bazKey = keyGenerator()
+    const bazSpanKey = keyGenerator()
+    const fooSpanPath = [{_key: fooKey}, 'children', {_key: fooSpanKey}]
+    const barSpanPath = [{_key: barKey}, 'children', {_key: barSpanKey}]
+
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: removalSchemaDefinition,
+      initialValue: [
+        block(fooKey, fooSpanKey, 'foo'),
+        block(barKey, barSpanKey, 'bar'),
+        block(bazKey, bazSpanKey, 'baz'),
+      ],
+      children: <NodePlugin nodes={removalContainers} />,
+    })
+
+    await userEvent.click(locator)
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {path: barSpanPath, offset: 1},
+        focus: {path: barSpanPath, offset: 1},
+      },
+    })
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.selection).toEqual({
+        anchor: {path: barSpanPath, offset: 1},
+        focus: {path: barSpanPath, offset: 1},
+        backward: false,
+      })
+    })
+
+    editor.send({
+      type: 'set',
+      at: [],
+      value: [block(fooKey, fooSpanKey, 'foo')],
+    })
+
+    expect(editor.getSnapshot().context.selection).toEqual({
+      anchor: {path: fooSpanPath, offset: 3},
+      focus: {path: fooSpanPath, offset: 3},
+      backward: false,
+    })
+
+    await syncDOMCaret(editor)
+    await userEvent.keyboard('x')
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        block(fooKey, fooSpanKey, 'foox'),
+      ])
+    })
+  })
+  test('Scenario: removing the first two blocks with the caret in the first of them moves the caret to the start of the block after them', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const fooKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const barKey = keyGenerator()
+    const barSpanKey = keyGenerator()
+    const bazKey = keyGenerator()
+    const bazSpanKey = keyGenerator()
+    const fooSpanPath = [{_key: fooKey}, 'children', {_key: fooSpanKey}]
+    const bazSpanPath = [{_key: bazKey}, 'children', {_key: bazSpanKey}]
+
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: removalSchemaDefinition,
+      initialValue: [
+        block(fooKey, fooSpanKey, 'foo'),
+        block(barKey, barSpanKey, 'bar'),
+        block(bazKey, bazSpanKey, 'baz'),
+      ],
+      children: <NodePlugin nodes={removalContainers} />,
+    })
+
+    await userEvent.click(locator)
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {path: fooSpanPath, offset: 1},
+        focus: {path: fooSpanPath, offset: 1},
+      },
+    })
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.selection).toEqual({
+        anchor: {path: fooSpanPath, offset: 1},
+        focus: {path: fooSpanPath, offset: 1},
+        backward: false,
+      })
+    })
+
+    editor.send({
+      type: 'set',
+      at: [],
+      value: [block(bazKey, bazSpanKey, 'baz')],
+    })
+
+    expect(editor.getSnapshot().context.selection).toEqual({
+      anchor: {path: bazSpanPath, offset: 0},
+      focus: {path: bazSpanPath, offset: 0},
+      backward: false,
+    })
+
+    await syncDOMCaret(editor)
+    await userEvent.keyboard('x')
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        block(bazKey, bazSpanKey, 'xbaz'),
+      ])
+    })
+  })
+  test('Scenario: replacing every block puts the caret at the start of the first new block', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const fooKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const barKey = keyGenerator()
+    const barSpanKey = keyGenerator()
+    const newBlock1Key = keyGenerator()
+    const newSpan1Key = keyGenerator()
+    const newBlock2Key = keyGenerator()
+    const newSpan2Key = keyGenerator()
+    const barSpanPath = [{_key: barKey}, 'children', {_key: barSpanKey}]
+    const newSpan1Path = [{_key: newBlock1Key}, 'children', {_key: newSpan1Key}]
+
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: removalSchemaDefinition,
+      initialValue: [
+        block(fooKey, fooSpanKey, 'foo'),
+        block(barKey, barSpanKey, 'bar'),
+      ],
+      children: <NodePlugin nodes={removalContainers} />,
+    })
+
+    await userEvent.click(locator)
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {path: barSpanPath, offset: 1},
+        focus: {path: barSpanPath, offset: 1},
+      },
+    })
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.selection).toEqual({
+        anchor: {path: barSpanPath, offset: 1},
+        focus: {path: barSpanPath, offset: 1},
+        backward: false,
+      })
+    })
+
+    editor.send({
+      type: 'set',
+      at: [],
+      value: [
+        block(newBlock1Key, newSpan1Key, 'new1'),
+        block(newBlock2Key, newSpan2Key, 'new2'),
+      ],
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.selection).toEqual({
+        anchor: {path: newSpan1Path, offset: 0},
+        focus: {path: newSpan1Path, offset: 0},
+        backward: false,
+      })
+    })
+
+    await syncDOMCaret(editor)
+    await userEvent.keyboard('x')
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        block(newBlock1Key, newSpan1Key, 'xnew1'),
+        block(newBlock2Key, newSpan2Key, 'new2'),
+      ])
+    })
+  })
+})
+
+describe('event.set of a block array inside a callout', () => {
+  test('Scenario: removing the first block moves the caret to the start of the next block', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const fooKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const barKey = keyGenerator()
+    const barSpanKey = keyGenerator()
+    const bazKey = keyGenerator()
+    const bazSpanKey = keyGenerator()
+    const fooSpanPath = [
+      {_key: calloutKey},
+      'content',
+      {_key: fooKey},
+      'children',
+      {_key: fooSpanKey},
+    ]
+    const barSpanPath = [
+      {_key: calloutKey},
+      'content',
+      {_key: barKey},
+      'children',
+      {_key: barSpanKey},
+    ]
+
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: removalSchemaDefinition,
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: calloutKey,
+          content: [
+            block(fooKey, fooSpanKey, 'foo'),
+            block(barKey, barSpanKey, 'bar'),
+            block(bazKey, bazSpanKey, 'baz'),
+          ],
+        },
+      ],
+      children: <NodePlugin nodes={removalContainers} />,
+    })
+
+    await userEvent.click(locator)
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {path: fooSpanPath, offset: 2},
+        focus: {path: fooSpanPath, offset: 2},
+      },
+    })
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.selection).toEqual({
+        anchor: {path: fooSpanPath, offset: 2},
+        focus: {path: fooSpanPath, offset: 2},
+        backward: false,
+      })
+    })
+
+    editor.send({
+      type: 'set',
+      at: [{_key: calloutKey}, 'content'],
+      value: [
+        block(barKey, barSpanKey, 'bar'),
+        block(bazKey, bazSpanKey, 'baz'),
+      ],
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.selection).toEqual({
+        anchor: {path: barSpanPath, offset: 0},
+        focus: {path: barSpanPath, offset: 0},
+        backward: false,
+      })
+    })
+
+    await syncDOMCaret(editor)
+    await userEvent.keyboard('x')
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: calloutKey,
+          content: [
+            block(barKey, barSpanKey, 'xbar'),
+            block(bazKey, bazSpanKey, 'baz'),
+          ],
+        },
+      ])
+    })
+  })
+  test('Scenario: removing the middle block moves the caret to the start of the next block', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const fooKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const barKey = keyGenerator()
+    const barSpanKey = keyGenerator()
+    const bazKey = keyGenerator()
+    const bazSpanKey = keyGenerator()
+    const barSpanPath = [
+      {_key: calloutKey},
+      'content',
+      {_key: barKey},
+      'children',
+      {_key: barSpanKey},
+    ]
+    const bazSpanPath = [
+      {_key: calloutKey},
+      'content',
+      {_key: bazKey},
+      'children',
+      {_key: bazSpanKey},
+    ]
+
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: removalSchemaDefinition,
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: calloutKey,
+          content: [
+            block(fooKey, fooSpanKey, 'foo'),
+            block(barKey, barSpanKey, 'bar'),
+            block(bazKey, bazSpanKey, 'baz'),
+          ],
+        },
+      ],
+      children: <NodePlugin nodes={removalContainers} />,
+    })
+
+    await userEvent.click(locator)
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {path: barSpanPath, offset: 2},
+        focus: {path: barSpanPath, offset: 2},
+      },
+    })
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.selection).toEqual({
+        anchor: {path: barSpanPath, offset: 2},
+        focus: {path: barSpanPath, offset: 2},
+        backward: false,
+      })
+    })
+
+    editor.send({
+      type: 'set',
+      at: [{_key: calloutKey}, 'content'],
+      value: [
+        block(fooKey, fooSpanKey, 'foo'),
+        block(bazKey, bazSpanKey, 'baz'),
+      ],
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.selection).toEqual({
+        anchor: {path: bazSpanPath, offset: 0},
+        focus: {path: bazSpanPath, offset: 0},
+        backward: false,
+      })
+    })
+
+    await syncDOMCaret(editor)
+    await userEvent.keyboard('x')
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: calloutKey,
+          content: [
+            block(fooKey, fooSpanKey, 'foo'),
+            block(bazKey, bazSpanKey, 'xbaz'),
+          ],
+        },
+      ])
+    })
+  })
+  test('Scenario: removing the last block moves the caret to the end of the previous block', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const fooKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const barKey = keyGenerator()
+    const barSpanKey = keyGenerator()
+    const bazKey = keyGenerator()
+    const bazSpanKey = keyGenerator()
+    const barSpanPath = [
+      {_key: calloutKey},
+      'content',
+      {_key: barKey},
+      'children',
+      {_key: barSpanKey},
+    ]
+    const bazSpanPath = [
+      {_key: calloutKey},
+      'content',
+      {_key: bazKey},
+      'children',
+      {_key: bazSpanKey},
+    ]
+
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: removalSchemaDefinition,
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: calloutKey,
+          content: [
+            block(fooKey, fooSpanKey, 'foo'),
+            block(barKey, barSpanKey, 'bar'),
+            block(bazKey, bazSpanKey, 'baz'),
+          ],
+        },
+      ],
+      children: <NodePlugin nodes={removalContainers} />,
+    })
+
+    await userEvent.click(locator)
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {path: bazSpanPath, offset: 1},
+        focus: {path: bazSpanPath, offset: 1},
+      },
+    })
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.selection).toEqual({
+        anchor: {path: bazSpanPath, offset: 1},
+        focus: {path: bazSpanPath, offset: 1},
+        backward: false,
+      })
+    })
+
+    editor.send({
+      type: 'set',
+      at: [{_key: calloutKey}, 'content'],
+      value: [
+        block(fooKey, fooSpanKey, 'foo'),
+        block(barKey, barSpanKey, 'bar'),
+      ],
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.selection).toEqual({
+        anchor: {path: barSpanPath, offset: 3},
+        focus: {path: barSpanPath, offset: 3},
+        backward: false,
+      })
+    })
+
+    await syncDOMCaret(editor)
+    await userEvent.keyboard('x')
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: calloutKey,
+          content: [
+            block(fooKey, fooSpanKey, 'foo'),
+            block(barKey, barSpanKey, 'barx'),
+          ],
+        },
+      ])
+    })
+  })
+})
+
+describe('event.set of a block array inside a table cell', () => {
+  test('Scenario: removing the first block moves the caret to the start of the next block', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const tableKey = keyGenerator()
+    const rowKey = keyGenerator()
+    const cellKey = keyGenerator()
+    const fooKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const barKey = keyGenerator()
+    const barSpanKey = keyGenerator()
+    const bazKey = keyGenerator()
+    const bazSpanKey = keyGenerator()
+    const fooSpanPath = [
+      {_key: tableKey},
+      'rows',
+      {_key: rowKey},
+      'cells',
+      {_key: cellKey},
+      'content',
+      {_key: fooKey},
+      'children',
+      {_key: fooSpanKey},
+    ]
+    const barSpanPath = [
+      {_key: tableKey},
+      'rows',
+      {_key: rowKey},
+      'cells',
+      {_key: cellKey},
+      'content',
+      {_key: barKey},
+      'children',
+      {_key: barSpanKey},
+    ]
+
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: removalSchemaDefinition,
+      initialValue: [
+        {
+          _type: 'table',
+          _key: tableKey,
+          rows: [
+            {
+              _type: 'row',
+              _key: rowKey,
+              cells: [
+                {
+                  _type: 'cell',
+                  _key: cellKey,
+                  content: [
+                    block(fooKey, fooSpanKey, 'foo'),
+                    block(barKey, barSpanKey, 'bar'),
+                    block(bazKey, bazSpanKey, 'baz'),
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+      children: <NodePlugin nodes={removalContainers} />,
+    })
+
+    await userEvent.click(locator)
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {path: fooSpanPath, offset: 2},
+        focus: {path: fooSpanPath, offset: 2},
+      },
+    })
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.selection).toEqual({
+        anchor: {path: fooSpanPath, offset: 2},
+        focus: {path: fooSpanPath, offset: 2},
+        backward: false,
+      })
+    })
+
+    editor.send({
+      type: 'set',
+      at: [
+        {_key: tableKey},
+        'rows',
+        {_key: rowKey},
+        'cells',
+        {_key: cellKey},
+        'content',
+      ],
+      value: [
+        block(barKey, barSpanKey, 'bar'),
+        block(bazKey, bazSpanKey, 'baz'),
+      ],
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.selection).toEqual({
+        anchor: {path: barSpanPath, offset: 0},
+        focus: {path: barSpanPath, offset: 0},
+        backward: false,
+      })
+    })
+
+    await syncDOMCaret(editor)
+    await userEvent.keyboard('x')
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'table',
+          _key: tableKey,
+          rows: [
+            {
+              _type: 'row',
+              _key: rowKey,
+              cells: [
+                {
+                  _type: 'cell',
+                  _key: cellKey,
+                  content: [
+                    block(barKey, barSpanKey, 'xbar'),
+                    block(bazKey, bazSpanKey, 'baz'),
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ])
+    })
+  })
+})
+
+describe('event.set of a block array under a range', () => {
+  test('Scenario: removing the block one end of a forward range is in at the root keeps the other end', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const fooKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const barKey = keyGenerator()
+    const barSpanKey = keyGenerator()
+    const bazKey = keyGenerator()
+    const bazSpanKey = keyGenerator()
+    const newKey = keyGenerator()
+    const newSpanKey = keyGenerator()
+    const fooSpanPath = [{_key: fooKey}, 'children', {_key: fooSpanKey}]
+    const barSpanPath = [{_key: barKey}, 'children', {_key: barSpanKey}]
+    const bazSpanPath = [{_key: bazKey}, 'children', {_key: bazSpanKey}]
+
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: removalSchemaDefinition,
+      initialValue: [
+        block(fooKey, fooSpanKey, 'foo'),
+        block(barKey, barSpanKey, 'bar'),
+        block(bazKey, bazSpanKey, 'baz'),
+      ],
+      children: <NodePlugin nodes={removalContainers} />,
+    })
+
+    await userEvent.click(locator)
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {path: fooSpanPath, offset: 1},
+        focus: {path: bazSpanPath, offset: 2},
+      },
+    })
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.selection).toEqual({
+        anchor: {path: fooSpanPath, offset: 1},
+        focus: {path: bazSpanPath, offset: 2},
+        backward: false,
+      })
+    })
+
+    editor.send({
+      type: 'set',
+      at: [],
+      value: [
+        block(newKey, newSpanKey, 'new'),
+        block(barKey, barSpanKey, 'bar'),
+        block(bazKey, bazSpanKey, 'baz'),
+      ],
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.selection).toEqual({
+        anchor: {path: barSpanPath, offset: 0},
+        focus: {path: bazSpanPath, offset: 2},
+        backward: false,
+      })
+    })
+
+    await userEvent.keyboard('x')
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        block(newKey, newSpanKey, 'new'),
+        block(bazKey, bazSpanKey, 'xz'),
+      ])
+    })
+  })
+
+  test('Scenario: removing the block one end of a backward range is in at the root keeps the other end', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const fooKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const barKey = keyGenerator()
+    const barSpanKey = keyGenerator()
+    const bazKey = keyGenerator()
+    const bazSpanKey = keyGenerator()
+    const newKey = keyGenerator()
+    const newSpanKey = keyGenerator()
+    const fooSpanPath = [{_key: fooKey}, 'children', {_key: fooSpanKey}]
+    const barSpanPath = [{_key: barKey}, 'children', {_key: barSpanKey}]
+    const bazSpanPath = [{_key: bazKey}, 'children', {_key: bazSpanKey}]
+
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: removalSchemaDefinition,
+      initialValue: [
+        block(fooKey, fooSpanKey, 'foo'),
+        block(barKey, barSpanKey, 'bar'),
+        block(bazKey, bazSpanKey, 'baz'),
+      ],
+      children: <NodePlugin nodes={removalContainers} />,
+    })
+
+    await userEvent.click(locator)
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {path: bazSpanPath, offset: 2},
+        focus: {path: fooSpanPath, offset: 1},
+      },
+    })
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.selection).toEqual({
+        anchor: {path: bazSpanPath, offset: 2},
+        focus: {path: fooSpanPath, offset: 1},
+        backward: true,
+      })
+    })
+
+    editor.send({
+      type: 'set',
+      at: [],
+      value: [
+        block(newKey, newSpanKey, 'new'),
+        block(barKey, barSpanKey, 'bar'),
+        block(bazKey, bazSpanKey, 'baz'),
+      ],
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.selection).toEqual({
+        anchor: {path: bazSpanPath, offset: 2},
+        focus: {path: barSpanPath, offset: 0},
+        backward: true,
+      })
+    })
+
+    await userEvent.keyboard('x')
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        block(newKey, newSpanKey, 'new'),
+        block(bazKey, bazSpanKey, 'xz'),
+      ])
+    })
+  })
+
+  test('Scenario: removing the block one end of a forward range is in inside a callout keeps the end outside the callout', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const fooKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const barKey = keyGenerator()
+    const barSpanKey = keyGenerator()
+    const bazKey = keyGenerator()
+    const bazSpanKey = keyGenerator()
+    const newKey = keyGenerator()
+    const newSpanKey = keyGenerator()
+    const fooSpanPath = [
+      {_key: calloutKey},
+      'content',
+      {_key: fooKey},
+      'children',
+      {_key: fooSpanKey},
+    ]
+    const barSpanPath = [
+      {_key: calloutKey},
+      'content',
+      {_key: barKey},
+      'children',
+      {_key: barSpanKey},
+    ]
+    const bazSpanPath = [{_key: bazKey}, 'children', {_key: bazSpanKey}]
+
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: removalSchemaDefinition,
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: calloutKey,
+          content: [
+            block(fooKey, fooSpanKey, 'foo'),
+            block(barKey, barSpanKey, 'bar'),
+          ],
+        },
+        block(bazKey, bazSpanKey, 'baz'),
+      ],
+      children: <NodePlugin nodes={removalContainers} />,
+    })
+
+    await userEvent.click(locator)
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {path: fooSpanPath, offset: 1},
+        focus: {path: bazSpanPath, offset: 2},
+      },
+    })
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.selection).toEqual({
+        anchor: {path: fooSpanPath, offset: 1},
+        focus: {path: bazSpanPath, offset: 2},
+        backward: false,
+      })
+    })
+
+    editor.send({
+      type: 'set',
+      at: [{_key: calloutKey}, 'content'],
+      value: [
+        block(newKey, newSpanKey, 'new'),
+        block(barKey, barSpanKey, 'bar'),
+      ],
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.selection).toEqual({
+        anchor: {path: barSpanPath, offset: 0},
+        focus: {path: bazSpanPath, offset: 2},
+        backward: false,
+      })
+    })
+
+    await userEvent.keyboard('x')
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: calloutKey,
+          content: [
+            block(newKey, newSpanKey, 'new'),
+            block(barKey, barSpanKey, 'x'),
+          ],
+        },
+        block(bazKey, bazSpanKey, 'z'),
+      ])
+    })
+  })
+})
+
 const nestingSchemaDefinition = defineSchema({
   blockObjects: [
     {
@@ -411,6 +1522,63 @@ const nestingSchemaDefinition = defineSchema({
 const nestingContainers = [
   defineContainer({type: 'callout', arrayField: 'content'}),
   defineContainer({type: 'note', arrayField: 'body'}),
+]
+
+const removalSchemaDefinition = defineSchema({
+  blockObjects: [
+    {name: 'image'},
+    {
+      name: 'callout',
+      fields: [
+        {
+          name: 'content',
+          type: 'array',
+          of: [{type: 'block'}, {type: 'image'}],
+        },
+      ],
+    },
+    {
+      name: 'table',
+      fields: [
+        {
+          name: 'rows',
+          type: 'array',
+          of: [
+            {
+              type: 'object',
+              name: 'row',
+              fields: [
+                {
+                  name: 'cells',
+                  type: 'array',
+                  of: [
+                    {
+                      type: 'object',
+                      name: 'cell',
+                      fields: [
+                        {
+                          name: 'content',
+                          type: 'array',
+                          of: [{type: 'block'}, {type: 'image'}],
+                        },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  ],
+})
+
+const removalContainers = [
+  defineContainer({type: 'callout', arrayField: 'content'}),
+  defineContainer({type: 'table', arrayField: 'rows'}),
+  defineContainer({type: 'row', arrayField: 'cells'}),
+  defineContainer({type: 'cell', arrayField: 'content'}),
 ]
 
 type Wrap = (keyGenerator: () => string) => {
