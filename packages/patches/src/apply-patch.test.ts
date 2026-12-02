@@ -585,6 +585,27 @@ describe(applyPatch.name, () => {
   })
 })
 
+describe('a segment whose `_key` is not a string', () => {
+  test('an `unset` at an undefined `_key` keeps a keyless item', () => {
+    expect(
+      applyPatch([{_type: 'image'}], {
+        type: 'unset',
+        path: [{_key: undefined} as never],
+      }),
+    ).toEqual([{_type: 'image'}])
+  })
+
+  test('a `set` through a number `_key` leaves an item carrying that `_key` unchanged', () => {
+    expect(
+      applyPatch([{_type: 'image', _key: 1}], {
+        type: 'set',
+        path: [{_key: 1} as never, 'alt'],
+        value: 'foo',
+      }),
+    ).toEqual([{_type: 'image', _key: 1}])
+  })
+})
+
 describe('paths without a field name between two array items', () => {
   const keyGenerator = createTestKeyGenerator()
   const spanKey = keyGenerator()
