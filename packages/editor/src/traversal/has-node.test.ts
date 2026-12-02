@@ -73,6 +73,26 @@ describe(hasNode.name, () => {
     ).toBe(false)
   })
 
+  test('an indexed path into a registered container whose child field is missing', () => {
+    const {code: _code, ...codeBlock} = testbed.codeBlock
+    const snapshot = {
+      ...testbed.snapshot,
+      context: {...testbed.snapshot.context, value: [codeBlock]},
+    }
+
+    expect(hasNode(snapshot, [{_key: 'k11'}, 'code', 0])).toBe(false)
+  })
+
+  test('a keyed path into a registered container whose child field is missing', () => {
+    const {code: _code, ...codeBlock} = testbed.codeBlock
+    const snapshot = {
+      ...testbed.snapshot,
+      context: {...testbed.snapshot.context, value: [codeBlock]},
+    }
+
+    expect(hasNode(snapshot, [{_key: 'k11'}, 'code', {_key: 'k8'}])).toBe(false)
+  })
+
   test('out of bounds', () => {
     expect(hasNode(testbed.snapshot, [{_key: 'nonexistent'}])).toBe(false)
   })

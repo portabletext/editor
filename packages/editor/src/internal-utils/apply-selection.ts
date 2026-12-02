@@ -7,6 +7,7 @@ import type {Range} from '../engine/interfaces/range'
 import {isPoint} from '../engine/point/is-point'
 import {pointEquals} from '../engine/point/point-equals'
 import {isRange} from '../engine/range/is-range'
+import {isEditableContainer} from '../schema/is-editable-container'
 import {getChildren} from '../traversal/get-children'
 import {getLeaf} from '../traversal/get-leaf'
 import {getNode} from '../traversal/get-node'
@@ -185,6 +186,12 @@ function resolveSelectionPoint(
   }
 
   const leaf = getLeaf(snapshot, blockEntry.path, {edge: 'start'})
+
+  if (leaf && isEditableContainer(snapshot, leaf.path)) {
+    // A container with no content is not a position, so a point inside
+    // it, such as one in a missing child field, names nothing.
+    return undefined
+  }
 
   return leaf
     ? {path: leaf.path, offset: 0}
