@@ -15,6 +15,7 @@ import type {EngineOperation} from '../engine/interfaces/operation'
 import {resolveContainers} from '../schema/resolve-containers-batch'
 import type {PortableTextEditorEngine} from '../types/editor-engine'
 import {applySplitNode} from './apply-split-node'
+import {BlockIndexMap} from './block-index-map'
 import {buildIndexMaps} from './build-index-maps'
 
 describe(applySplitNode.name, () => {
@@ -290,7 +291,7 @@ function createBareEditor(
   const schema = compileSchema(defineSchema({}))
   const editor = createEditor() as PortableTextEditorEngine
   const containers = resolveContainers(schema, [])
-  const blockIndexMap = new Map<string, number>()
+  const blockIndexMap = new BlockIndexMap()
   buildIndexMaps({schema, containers, value}, {blockIndexMap})
 
   editor.containers = new Map()

@@ -1,6 +1,7 @@
 import {compileSchema, defineSchema} from '@portabletext/schema'
 import {createTestKeyGenerator} from '@portabletext/test'
 import type {EditorSnapshot} from '../src/editor/editor-snapshot'
+import {BlockIndexMap} from '../src/internal-utils/block-index-map'
 import {buildIndexMaps} from '../src/internal-utils/build-index-maps'
 
 export function createTestSnapshot(snapshot: {
@@ -16,7 +17,7 @@ export function createTestSnapshot(snapshot: {
     value: snapshot.context?.value ?? [],
     selection: snapshot.context?.selection ?? null,
   }
-  const blockIndexMap = new Map<string, number>()
+  const blockIndexMap = new BlockIndexMap()
   buildIndexMaps(
     {
       schema: context.schema,

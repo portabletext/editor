@@ -8,6 +8,7 @@ import {serializePath} from '../paths/serialize-path'
 import {getNodes} from '../traversal/get-nodes'
 import {createNodeTraversalTestbed} from '../traversal/node-traversal-testbed'
 import type {TraversalSnapshot} from '../traversal/traversal-snapshot'
+import {BlockIndexMap} from './block-index-map'
 import {buildIndexMaps} from './build-index-maps'
 import {findNearestSpans, type SpanEntry} from './find-nearest-spans'
 
@@ -213,7 +214,7 @@ function createObjectRunSnapshot(): TraversalSnapshot {
       children: [{_key: 'span2', _type: 'span', text: 'after', marks: []}],
     },
   ]
-  const blockIndexMap = new Map<string, number>()
+  const blockIndexMap = new BlockIndexMap()
   const containers = new Map()
 
   buildIndexMaps({schema, value, containers}, {blockIndexMap})
@@ -228,7 +229,7 @@ function createSpanlessSnapshot(): TraversalSnapshot {
     {_key: 'image2', _type: 'image'},
     {_key: 'image3', _type: 'image'},
   ]
-  const blockIndexMap = new Map<string, number>()
+  const blockIndexMap = new BlockIndexMap()
   const containers = new Map()
 
   buildIndexMaps({schema, value, containers}, {blockIndexMap})

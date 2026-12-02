@@ -5,6 +5,7 @@ import {
 } from '@portabletext/schema'
 import {createTestKeyGenerator} from '@portabletext/test'
 import {describe, expect, test} from 'vitest'
+import {BlockIndexMap} from '../../internal-utils/block-index-map'
 import type {PortableTextEditorEngine} from '../../types/editor-engine'
 import {createEditor} from '../create-editor'
 import type {EngineOperation} from '../interfaces/operation'
@@ -326,7 +327,7 @@ function createBareEngine(
   const editor = createEditor() as PortableTextEditorEngine
 
   editor.containers = new Map()
-  editor.blockIndexMap = new Map()
+  editor.blockIndexMap = new BlockIndexMap()
   editor.verifiedUniqueChildGroups = new Set()
   editor.isPatching = true
   // The bare engine lacks the fields that `withDOM` and `createEditorEngine`

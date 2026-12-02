@@ -615,4 +615,99 @@ describe('event.decorator.add', () => {
       ])
     })
   })
+
+  test("Scenario: Adding a decorator right after a block takes an earlier sibling's key decorates every block in the range", async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const spanA = {_key: keyGenerator(), _type: 'span', text: 'foo', marks: []}
+    const spanB = {_key: keyGenerator(), _type: 'span', text: 'bar', marks: []}
+    const spanC = {_key: keyGenerator(), _type: 'span', text: 'baz', marks: []}
+    const blockA = {
+      _key: keyGenerator(),
+      _type: 'block',
+      children: [spanA],
+      markDefs: [],
+      style: 'normal',
+    }
+    const blockB = {
+      _key: keyGenerator(),
+      _type: 'block',
+      children: [spanB],
+      markDefs: [],
+      style: 'normal',
+    }
+    const blockC = {
+      _key: keyGenerator(),
+      _type: 'block',
+      children: [spanC],
+      markDefs: [],
+      style: 'normal',
+    }
+    const {editor} = await createTestEditor({
+      children: (
+        <BehaviorPlugin
+          behaviors={[
+            defineBehavior({
+              on: 'custom.rename and bold',
+              actions: [
+                () => [
+                  execute({
+                    type: 'block.set',
+                    at: [{_key: blockB._key}],
+                    props: {_key: blockA._key},
+                  }),
+                  execute({
+                    type: 'decorator.add',
+                    decorator: 'strong',
+                    at: {
+                      anchor: {
+                        path: [
+                          {_key: blockA._key},
+                          'children',
+                          {_key: spanA._key},
+                        ],
+                        offset: 0,
+                      },
+                      focus: {
+                        path: [
+                          {_key: blockC._key},
+                          'children',
+                          {_key: spanC._key},
+                        ],
+                        offset: 3,
+                      },
+                    },
+                  }),
+                ],
+              ],
+            }),
+          ]}
+        />
+      ),
+      keyGenerator,
+      schemaDefinition: defineSchema({decorators: [{name: 'strong'}]}),
+      initialValue: [blockA, blockB, blockC],
+    })
+
+    await vi.waitFor(() => {
+      return expect(editor.getSnapshot().context.value).toEqual([
+        blockA,
+        blockB,
+        blockC,
+      ])
+    })
+
+    editor.send({type: 'custom.rename and bold'})
+
+    await vi.waitFor(() => {
+      return expect(editor.getSnapshot().context.value).toEqual([
+        {...blockA, children: [{...spanA, marks: ['strong']}]},
+        {
+          ...blockB,
+          _key: 'k8',
+          children: [{...spanB, marks: ['strong']}],
+        },
+        {...blockC, children: [{...spanC, marks: ['strong']}]},
+      ])
+    })
+  })
 })

@@ -5,6 +5,7 @@ import {serializePath} from '../paths/serialize-path'
 import type {RegisteredContainer} from '../schema/container-types'
 import {getNodeChildren} from '../traversal/get-children'
 import type {KeyedSegment} from '../types/paths'
+import type {BlockIndexMap} from './block-index-map'
 
 /**
  * Mutates `blockIndexMap` in place. Used for initial engine population and
@@ -16,7 +17,7 @@ export function buildIndexMaps(
   {
     blockIndexMap,
   }: {
-    blockIndexMap: Map<string, number>
+    blockIndexMap: BlockIndexMap
   },
 ): void {
   blockIndexMap.clear()
@@ -31,9 +32,7 @@ export function buildIndexMaps(
     const blockSegment: KeyedSegment = {_key: block._key}
     const blockPath: Path = [blockSegment]
     const blockKey = serializePath(blockPath)
-    if (!blockIndexMap.has(blockKey)) {
-      blockIndexMap.set(blockKey, blockIndex)
-    }
+    blockIndexMap.add(blockKey, blockIndex)
     collectDescendantIndexes(
       context,
       block,
@@ -49,7 +48,7 @@ export function collectDescendantIndexes(
   node: Node,
   nodePath: Path,
   parent: RegisteredContainer | undefined,
-  blockIndexMap: Map<string, number>,
+  blockIndexMap: BlockIndexMap,
 ): void {
   const result = getNodeChildren(context, node, parent)
   if (!result) {
@@ -65,9 +64,7 @@ export function collectDescendantIndexes(
     const childSegment: KeyedSegment = {_key: child._key}
     const childPath: Path = [...nodePath, result.fieldName, childSegment]
     const childKey = serializePath(childPath)
-    if (!blockIndexMap.has(childKey)) {
-      blockIndexMap.set(childKey, i)
-    }
+    blockIndexMap.add(childKey, i)
 
     collectDescendantIndexes(
       context,

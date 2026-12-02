@@ -4,6 +4,7 @@ import {
   type PortableTextBlock,
 } from '@portabletext/schema'
 import {describe, expect, test} from 'vitest'
+import {BlockIndexMap} from './block-index-map'
 import {buildIndexMaps} from './build-index-maps'
 
 function textBlock(_key: string): PortableTextBlock {
@@ -28,11 +29,11 @@ const schema = compileSchema(
 )
 
 describe(buildIndexMaps.name, () => {
-  const blockIndexMap = new Map<string, number>()
+  const blockIndexMap = new BlockIndexMap()
 
   test('empty', () => {
     buildIndexMaps({schema, containers: new Map(), value: []}, {blockIndexMap})
-    expect(blockIndexMap).toEqual(new Map())
+    expect(blockIndexMap).toEqual(new BlockIndexMap())
   })
 
   test('text blocks with children', () => {
@@ -45,7 +46,7 @@ describe(buildIndexMaps.name, () => {
       {blockIndexMap},
     )
     expect(blockIndexMap).toEqual(
-      new Map([
+      new BlockIndexMap([
         ['[_key=="k0"]', 0],
         ['[_key=="k0"].children[_key=="k0-s0"]', 0],
         ['[_key=="k1"]', 1],
@@ -64,7 +65,7 @@ describe(buildIndexMaps.name, () => {
       {blockIndexMap},
     )
     expect(blockIndexMap).toEqual(
-      new Map([
+      new BlockIndexMap([
         ['[_key=="k0"]', 0],
         ['[_key=="k0"].children[_key=="k0-s0"]', 0],
         ['[_key=="k1"]', 1],
