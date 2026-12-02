@@ -701,7 +701,7 @@ function removeAdjacentEmptyTextBlock(args: {
 }): void {
   const {editor, context, insertedPath} = args
 
-  for (const direction of ['next', 'previous'] as const) {
+  for (const direction of ['forward', 'backward'] as const) {
     const sibling = getSibling(editor.snapshot, insertedPath, {direction})
     if (sibling && isEmptyTextBlock(context, sibling.node)) {
       editor.apply({type: 'unset', path: sibling.path})

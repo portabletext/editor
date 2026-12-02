@@ -50,7 +50,7 @@ export function verifyDiffState(editor: Editor, textDiff: TextDiff): boolean {
     )
   }
 
-  const nextSibling = getSibling(editor.snapshot, path, {direction: 'next'})
+  const nextSibling = getSibling(editor.snapshot, path, {direction: 'forward'})
   if (!nextSibling) {
     return false
   }

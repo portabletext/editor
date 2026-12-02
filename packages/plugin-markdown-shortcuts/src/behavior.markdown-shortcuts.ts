@@ -116,7 +116,7 @@ export function createMarkdownBehaviors(config: MarkdownBehaviorsConfig) {
       }
 
       const previousSibling = getSibling(snapshot, focusTextBlock.path, {
-        direction: 'previous',
+        direction: 'backward',
       })
 
       const previousSiblingHasTextContent =

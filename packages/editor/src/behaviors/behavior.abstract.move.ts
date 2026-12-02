@@ -80,7 +80,7 @@ export const abstractMoveBehaviors = [
     on: 'move.block up',
     guard: ({snapshot, event}) => {
       const previousSibling = getSibling(snapshot, event.at, {
-        direction: 'previous',
+        direction: 'backward',
       })
 
       if (previousSibling) {
@@ -113,7 +113,7 @@ export const abstractMoveBehaviors = [
   defineBehavior({
     on: 'move.block down',
     guard: ({snapshot, event}) => {
-      const nextSibling = getSibling(snapshot, event.at, {direction: 'next'})
+      const nextSibling = getSibling(snapshot, event.at, {direction: 'forward'})
 
       if (nextSibling) {
         return {

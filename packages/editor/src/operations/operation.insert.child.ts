@@ -80,7 +80,7 @@ export const insertChildOperationImplementation: OperationImplementation<
         operation.editor.snapshot,
         focusChildPath,
         {
-          direction: 'next',
+          direction: 'forward',
         },
       )
       if (nextSibling) {
@@ -136,7 +136,7 @@ export const insertChildOperationImplementation: OperationImplementation<
         operation.editor.snapshot,
         focusChildPath,
         {
-          direction: 'next',
+          direction: 'forward',
         },
       )
       if (nextSibling) {

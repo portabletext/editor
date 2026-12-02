@@ -211,10 +211,10 @@ export function createUnsetBehaviors(config: TableConfig) {
           return false
         }
         const nextSibling = getSibling(snapshot, enclosingTable.path, {
-          direction: 'next',
+          direction: 'forward',
         })
         const previousSibling = getSibling(snapshot, enclosingTable.path, {
-          direction: 'previous',
+          direction: 'backward',
         })
         return {
           tablePath: enclosingTable.path,

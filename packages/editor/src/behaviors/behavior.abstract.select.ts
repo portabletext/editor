@@ -68,7 +68,7 @@ export const abstractSelectBehaviors = [
       }
 
       const previousSibling = getSibling(snapshot, focusBlockPath, {
-        direction: 'previous',
+        direction: 'backward',
       })
 
       if (!previousSibling) {
@@ -97,7 +97,7 @@ export const abstractSelectBehaviors = [
       }
 
       const nextSibling = getSibling(snapshot, focusBlockPath, {
-        direction: 'next',
+        direction: 'forward',
       })
 
       if (!nextSibling) {

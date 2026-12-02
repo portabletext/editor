@@ -79,14 +79,14 @@ function pointVariants(
   const variants: Array<EditorSelectionPoint> = [point]
 
   if (point.offset === 0) {
-    const previous = getSibling(context, span.path, {direction: 'previous'})
+    const previous = getSibling(context, span.path, {direction: 'backward'})
     if (previous && isSpan({schema: context.context.schema}, previous.node)) {
       variants.push({path: previous.path, offset: previous.node.text.length})
     }
   }
 
   if (point.offset === span.node.text.length) {
-    const next = getSibling(context, span.path, {direction: 'next'})
+    const next = getSibling(context, span.path, {direction: 'forward'})
     if (next && isSpan({schema: context.context.schema}, next.node)) {
       variants.push({path: next.path, offset: 0})
     }

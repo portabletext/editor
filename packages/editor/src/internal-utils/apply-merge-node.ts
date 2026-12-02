@@ -37,7 +37,7 @@ export function applyMergeNode(
   }
 
   const node = nodeEntry.node
-  const prevSibling = getSibling(editor.snapshot, path, {direction: 'previous'})
+  const prevSibling = getSibling(editor.snapshot, path, {direction: 'backward'})
 
   if (!prevSibling) {
     return
