@@ -623,6 +623,26 @@ export const Editable = forwardRef(
     const onDOMBeforeInput = useCallback(
       (event: InputEvent) => {
         handleNativeHistoryEvents(editor, editorActor, event)
+        // TEMP DEBUG (#3816): drop before review
+        {
+          const d = (n: Node | null) =>
+            n
+              ? `${n.nodeName}${
+                  n instanceof Element
+                    ? `[${[...n.attributes]
+                        .map((a) => a.name)
+                        .filter((a) => a.startsWith('data-pt'))
+                        .join(',')}]`
+                    : `"${n.textContent}"`
+                }`
+              : 'null'
+          const s = window.getSelection()
+          const t = event.getTargetRanges()
+          // eslint-disable-next-line no-console
+          console.log(
+            `[pt-dbg] beforeinput ${event.inputType} targets=${t.map((r) => `${d(r.startContainer)}:${r.startOffset}-${d(r.endContainer)}:${r.endOffset}`).join('|')} dom=${s ? `${d(s.anchorNode)}:${s.anchorOffset}` : 'none'} html=${getDomNode(editor, [])?.innerHTML.slice(0, 400)}`,
+          )
+        }
         const el = getDomNode(editor, [])
 
         if (!el) {
@@ -1532,6 +1552,11 @@ export const Editable = forwardRef(
               )}
               onKeyDown={useCallback(
                 (event: React.KeyboardEvent<HTMLDivElement>) => {
+                  // TEMP DEBUG (#3816): drop before review
+                  // eslint-disable-next-line no-console
+                  console.log(
+                    `[pt-dbg] keydown ${event.key} dom=${window.getSelection()?.anchorNode?.nodeName}:${window.getSelection()?.anchorOffset}`,
+                  )
                   if (
                     !readOnly &&
                     DOMEditor.hasEditableTarget(editor, event.target)
