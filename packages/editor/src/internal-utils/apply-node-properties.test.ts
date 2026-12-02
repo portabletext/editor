@@ -15,6 +15,7 @@ import {
   resolveContainersRich,
 } from '../schema/resolve-containers-batch'
 import {applyNodeProperties} from './apply-node-properties'
+import {BlockIndexMap} from './block-index-map'
 import {buildIndexMaps} from './build-index-maps'
 
 test('throws when the path is structurally unreachable', () => {
@@ -151,7 +152,7 @@ function createBareEditor(
 ): Editor {
   const editor = createEditor()
   const containers = resolveContainers(schema, publicContainers)
-  const blockIndexMap = new Map<string, number>()
+  const blockIndexMap = new BlockIndexMap()
   buildIndexMaps({schema, containers, value}, {blockIndexMap})
 
   editor.containers = resolveContainersRich(schema, publicContainers)

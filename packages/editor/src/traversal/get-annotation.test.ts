@@ -6,6 +6,7 @@ import {
   textBlockDepthsContainers,
   textBlockDepthsSchemaDefinition,
 } from '../../test-utils/text-block-depths'
+import {BlockIndexMap} from '../internal-utils/block-index-map'
 import {buildIndexMaps} from '../internal-utils/build-index-maps'
 import {defineContainer} from '../renderers/renderer.types'
 import {getAnnotation} from './get-annotation'
@@ -73,7 +74,7 @@ function createAnnotationTestbed() {
 
   const value = [textBlock, weirdContainer]
   const containers = resolveTestbedContainers(schema, [weirdContainerDef])
-  const blockIndexMap = new Map<string, number>()
+  const blockIndexMap = new BlockIndexMap()
   buildIndexMaps({schema, containers, value}, {blockIndexMap})
 
   const snapshot = {

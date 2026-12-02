@@ -57,7 +57,12 @@ export function transformBlockIndexMap(
         return
       }
       const siblingContext = resolveSiblingContext(context, afterValue, op.path)
-      if (!siblingContext) {
+      const beforeSiblingContext = resolveSiblingContext(
+        context,
+        beforeValue,
+        op.path,
+      )
+      if (!siblingContext || !beforeSiblingContext) {
         return
       }
       // The underlying splice clamps out-of-range numeric inserts to an
@@ -66,12 +71,36 @@ export function transformBlockIndexMap(
         op.position === 'after' ? anchorIndex + 1 : anchorIndex,
         siblingContext.children.length - 1,
       )
+      const insertedNode = siblingContext.children[insertIndex]
+      const insertedKey = insertedNode?._key
+      const insertedPath = keyedChildPath(siblingContext, insertedKey)
+      const sharedKey =
+        insertedPath !== undefined && map.has(serializePath(insertedPath))
+      const firstIndex = keyGroupStart(
+        map,
+        siblingContext,
+        insertedKey,
+        insertIndex,
+      )
       reindexSiblings(map, siblingContext, insertIndex)
-      // The inserted node now sits at `insertIndex` in `afterValue`. Replace
-      // the op path's last segment with the numeric position; preserves any
-      // preceding field-name segment.
-      const insertedNumericPath: Path = [...op.path.slice(0, -1), insertIndex]
-      addSubtree(map, context, afterValue, insertedNumericPath)
+      if (sharedKey) {
+        reindexKeyGroup(
+          map,
+          context,
+          beforeSiblingContext,
+          siblingContext,
+          insertedKey,
+          firstIndex,
+        )
+      } else if (insertedNode && insertedPath) {
+        collectDescendantIndexes(
+          context,
+          insertedNode,
+          insertedPath,
+          siblingContext.container,
+          map,
+        )
+      }
       return
     }
     case 'unset': {
@@ -90,6 +119,20 @@ export function transformBlockIndexMap(
         return
       }
       const removeIndex = childIndexFromMap(map, beforeValue, op.path)
+      const beforeSiblingContext = resolveSiblingContext(
+        context,
+        beforeValue,
+        op.path,
+      )
+      const removedKey = beforeSiblingContext?.children[removeIndex]?._key
+      const firstIndex = beforeSiblingContext
+        ? keyGroupStart(map, beforeSiblingContext, removedKey, removeIndex)
+        : removeIndex
+      const removedPath = beforeSiblingContext
+        ? keyedChildPath(beforeSiblingContext, removedKey)
+        : undefined
+      const sharedKey =
+        removedPath !== undefined && map.isRepeated(serializePath(removedPath))
       pruneSubtreeAtPath(map, beforeValue, op.path)
       if (removeIndex >= 0) {
         const siblingContext = resolveSiblingContext(
@@ -97,8 +140,18 @@ export function transformBlockIndexMap(
           afterValue,
           op.path,
         )
-        if (siblingContext) {
+        if (siblingContext && beforeSiblingContext) {
           reindexSiblings(map, siblingContext, removeIndex)
+          if (sharedKey) {
+            reindexKeyGroup(
+              map,
+              context,
+              beforeSiblingContext,
+              siblingContext,
+              removedKey,
+              firstIndex,
+            )
+          }
         }
       }
       return
@@ -148,12 +201,8 @@ export function transformBlockIndexMap(
       // replacement may carry a different `_key` than the path
       // addresses, so locate the new node by index instead of by key.
       const childIndex = childIndexFromMap(map, beforeValue, op.path)
-      pruneSubtreeAtPath(map, beforeValue, op.path)
       if (childIndex >= 0) {
-        addSubtree(map, context, afterValue, [
-          ...op.path.slice(0, -1),
-          childIndex,
-        ])
+        replaceChild(map, context, beforeValue, afterValue, op.path, childIndex)
       }
       return
     }
@@ -223,14 +272,14 @@ function resolveSiblingContext(
   context: PureTransformContext,
   value: ReadonlyArray<Node>,
   opPath: Path,
-):
-  | {
-      children: ReadonlyArray<Node>
-      serializedPrefix: string
-    }
-  | undefined {
+): SiblingContext | undefined {
   if (opPath.length === 1) {
-    return {children: value, serializedPrefix: ''}
+    return {
+      children: value,
+      container: undefined,
+      keyedPrefix: [],
+      serializedPrefix: '',
+    }
   }
   const fieldSegment = opPath[opPath.length - 2]
   if (typeof fieldSegment !== 'string') {
@@ -252,10 +301,22 @@ function resolveSiblingContext(
   if (!childrenResult || childrenResult.fieldName !== fieldSegment) {
     return undefined
   }
+  const keyedPrefix: Path = [...keyedParentPath, fieldSegment]
   return {
     children: childrenResult.children,
-    serializedPrefix: serializePath([...keyedParentPath, fieldSegment]),
+    container: childrenResult.parent,
+    keyedPrefix,
+    serializedPrefix: serializePath(keyedPrefix),
   }
+}
+
+type SiblingContext = {
+  children: ReadonlyArray<Node>
+  // The container entry of the siblings' parent, which
+  // `collectDescendantIndexes` needs to descend into each sibling.
+  container: RegisteredContainer | undefined
+  keyedPrefix: Path
+  serializedPrefix: string
 }
 
 /**
@@ -268,14 +329,13 @@ function resolveSiblingContext(
  */
 function reindexSiblings(
   map: BlockIndexMap,
-  siblingContext: {
-    children: ReadonlyArray<Node>
-    serializedPrefix: string
-  },
+  siblingContext: SiblingContext,
   startIndex: number,
 ): void {
+  const firstIndex = Math.max(0, startIndex)
+  const reindexedKeys = new Set<string>()
   for (
-    let childIndex = Math.max(0, startIndex);
+    let childIndex = firstIndex;
     childIndex < siblingContext.children.length;
     childIndex++
   ) {
@@ -283,10 +343,18 @@ function reindexSiblings(
     if (!child || child._key === undefined) {
       continue
     }
-    map.set(
-      `${siblingContext.serializedPrefix}${serializePath([{_key: child._key}])}`,
-      childIndex,
-    )
+    const serializedKey = `${siblingContext.serializedPrefix}${serializePath([{_key: child._key}])}`
+    const existingIndex = map.get(serializedKey)
+    // A key shared by several siblings names the first of them, which may
+    // sit before `startIndex` and so keep its index.
+    if (
+      reindexedKeys.has(serializedKey) ||
+      (existingIndex !== undefined && existingIndex < firstIndex)
+    ) {
+      continue
+    }
+    reindexedKeys.add(serializedKey)
+    map.set(serializedKey, childIndex)
   }
 }
 
@@ -298,7 +366,6 @@ function pruneSubtreeAtPath(
   map: BlockIndexMap,
   beforeValue: ReadonlyArray<Node>,
   nodePath: Path,
-  keepSelf: boolean = false,
 ): void {
   const node = resolveNodeAtPath(beforeValue, nodePath)
   if (!node) {
@@ -308,9 +375,7 @@ function pruneSubtreeAtPath(
   if (keyedPath === undefined) {
     return
   }
-  if (!keepSelf) {
-    map.delete(serializePath(keyedPath))
-  }
+  map.delete(serializePath(keyedPath))
   // Deletion deliberately walks every array-valued field instead of the
   // resolved container chain: stale entries must go even when the value
   // no longer matches the schema, and deleting an absent key is free.
@@ -343,41 +408,6 @@ export function walkKeyedChildrenInValue(
       walkKeyedChildrenInValue(child, childPath, visit)
     }
   }
-}
-
-/**
- * Walk the subtree at `nodePath` in `afterValue` and insert each keyed
- * descendant into the map. The path is validated against the resolved
- * container chain first, so nodes outside registered container fields
- * (e.g. `markDefs` entries) never gain entries.
- */
-function addSubtree(
-  map: BlockIndexMap,
-  context: PureTransformContext,
-  afterValue: ReadonlyArray<Node>,
-  opPath: Path,
-): void {
-  // Resolve the keyed path (op paths may be numeric; the map stores
-  // keyed paths exclusively).
-  const keyedPath = toKeyedPath(afterValue, opPath)
-  if (keyedPath === undefined) {
-    return
-  }
-  const resolved = resolveIndexableNode(context, afterValue, keyedPath)
-  if (!resolved) {
-    return
-  }
-  const childIndex = resolveChildIndexInValue(afterValue, opPath)
-  if (childIndex >= 0) {
-    map.set(serializePath(keyedPath), childIndex)
-  }
-  collectDescendantIndexes(
-    context,
-    resolved.node,
-    keyedPath,
-    resolved.containerOfParent,
-    map,
-  )
 }
 
 /**
@@ -441,7 +471,8 @@ function resolveIndexableNode(
 /**
  * Re-derive the map entries below the node that owns the property at
  * `propertyPath`: prune everything the node had in `beforeValue`, then
- * re-walk it in `afterValue`. Bounded by the owner's subtree size.
+ * re-walk it in `afterValue`. Bounded by the subtrees of the owner and
+ * the siblings that share its key.
  */
 function reconcileOwnerSubtree(
   map: BlockIndexMap,
@@ -454,8 +485,11 @@ function reconcileOwnerSubtree(
   if (ownerPath.length === 0) {
     return
   }
-  pruneSubtreeAtPath(map, beforeValue, ownerPath, /*keepSelf*/ true)
-  addSubtree(map, context, afterValue, ownerPath)
+  const childIndex = resolveChildIndexInValue(beforeValue, ownerPath)
+  if (childIndex < 0) {
+    return
+  }
+  replaceChild(map, context, beforeValue, afterValue, ownerPath, childIndex)
 }
 
 function hasKeyedEntries(value: unknown): boolean {
@@ -500,17 +534,174 @@ function handleKeyChange(
   nodePath: Path,
   context: PureTransformContext,
 ): void {
-  // Drop all map entries that lived under the node's old path.
-  pruneSubtreeAtPath(map, beforeValue, nodePath, /*keepSelf*/ false)
   // The renamed node still sits at the same child index in
-  // `afterValue`; locate it by index to build the new keyed path.
+  // `afterValue`, so locate it by index.
   const childIndex = resolveChildIndexInValue(beforeValue, nodePath)
   if (childIndex < 0) {
     return
   }
-  const parentSegments = nodePath.slice(0, -1)
-  const newKeyedNodePath: Path = [...parentSegments, childIndex]
-  addSubtree(map, context, afterValue, newKeyedNodePath)
+  replaceChild(map, context, beforeValue, afterValue, nodePath, childIndex)
+}
+
+/**
+ * Re-derive the entries of the child at `childIndex`, whose node (and so
+ * possibly its key) differs between `beforeValue` and `afterValue`. Both
+ * its old key and its new key may be shared with siblings.
+ */
+function replaceChild(
+  map: BlockIndexMap,
+  context: PureTransformContext,
+  beforeValue: ReadonlyArray<Node>,
+  afterValue: ReadonlyArray<Node>,
+  nodePath: Path,
+  childIndex: number,
+): void {
+  const beforeSiblingContext = resolveSiblingContext(
+    context,
+    beforeValue,
+    nodePath,
+  )
+  const siblingContext = resolveSiblingContext(context, afterValue, nodePath)
+  if (!beforeSiblingContext || !siblingContext) {
+    pruneSubtreeAtPath(map, beforeValue, nodePath)
+    return
+  }
+  const oldKey = beforeSiblingContext.children[childIndex]?._key
+  const newNode = siblingContext.children[childIndex]
+  const newKey = newNode?._key
+  const oldPath = keyedChildPath(beforeSiblingContext, oldKey)
+  const oldKeyShared =
+    oldPath !== undefined && map.isRepeated(serializePath(oldPath))
+  const oldKeyStart = keyGroupStart(
+    map,
+    beforeSiblingContext,
+    oldKey,
+    childIndex,
+  )
+  // Drop all map entries that lived under the node's old path.
+  pruneSubtreeAtPath(map, beforeValue, nodePath)
+  if (oldKeyShared) {
+    reindexKeyGroup(
+      map,
+      context,
+      beforeSiblingContext,
+      siblingContext,
+      oldKey,
+      oldKeyStart,
+    )
+    if (newKey === oldKey) {
+      return
+    }
+  }
+  const newPath = keyedChildPath(siblingContext, newKey)
+  if (!newNode || newPath === undefined) {
+    return
+  }
+  if (map.has(serializePath(newPath))) {
+    reindexKeyGroup(
+      map,
+      context,
+      beforeSiblingContext,
+      siblingContext,
+      newKey,
+      keyGroupStart(map, siblingContext, newKey, childIndex),
+    )
+    return
+  }
+  // No other sibling has the new key, so the node's own subtree is all
+  // there is to add.
+  map.set(serializePath(newPath), childIndex)
+  collectDescendantIndexes(
+    context,
+    newNode,
+    newPath,
+    siblingContext.container,
+    map,
+  )
+}
+
+function keyedChildPath(
+  siblingContext: SiblingContext,
+  key: string | undefined,
+): Path | undefined {
+  return key === undefined
+    ? undefined
+    : [...siblingContext.keyedPrefix, {_key: key}]
+}
+
+/**
+ * The lowest index a sibling keyed `key` can sit at, before or after an
+ * operation at `childIndex`. The map holds the first such sibling's index
+ * from before the operation, and only the operation itself can move a
+ * sibling earlier than that.
+ */
+function keyGroupStart(
+  map: BlockIndexMap,
+  siblingContext: SiblingContext,
+  key: string | undefined,
+  childIndex: number,
+): number {
+  if (key === undefined) {
+    return childIndex
+  }
+  const firstIndex = map.get(
+    `${siblingContext.serializedPrefix}${serializePath([{_key: key}])}`,
+  )
+  return firstIndex === undefined
+    ? childIndex
+    : Math.min(firstIndex, childIndex)
+}
+
+/**
+ * Re-derive the entries of every sibling keyed `key`, from `startIndex`
+ * on. Siblings that share a key share its entries, so as in
+ * `buildIndexMaps` the key names the first of them, and each descendant
+ * entry comes from the first of them that has the descendant.
+ */
+function reindexKeyGroup(
+  map: BlockIndexMap,
+  context: PureTransformContext,
+  beforeSiblingContext: SiblingContext,
+  siblingContext: SiblingContext,
+  key: string | undefined,
+  startIndex: number,
+): void {
+  if (key === undefined) {
+    return
+  }
+  const keyedPath: Path = [...siblingContext.keyedPrefix, {_key: key}]
+  const serializedKey = serializePath(keyedPath)
+  map.delete(serializedKey)
+  for (
+    let childIndex = startIndex;
+    childIndex < beforeSiblingContext.children.length;
+    childIndex++
+  ) {
+    const child = beforeSiblingContext.children[childIndex]
+    if (child?._key === key) {
+      walkKeyedChildrenInValue(child, keyedPath, (childPath) => {
+        map.delete(serializePath(childPath))
+      })
+    }
+  }
+  for (
+    let childIndex = startIndex;
+    childIndex < siblingContext.children.length;
+    childIndex++
+  ) {
+    const child = siblingContext.children[childIndex]
+    if (child?._key !== key) {
+      continue
+    }
+    map.add(serializedKey, childIndex)
+    collectDescendantIndexes(
+      context,
+      child,
+      keyedPath,
+      siblingContext.container,
+      map,
+    )
+  }
 }
 
 /**

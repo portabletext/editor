@@ -10,6 +10,7 @@ import {withRemoteChanges} from '../../engine-plugins/engine-plugin.remote-chang
 import {pluginUndoing} from '../../engine-plugins/engine-plugin.undoing'
 import {pluginWithoutHistory} from '../../engine-plugins/engine-plugin.without-history'
 import {withoutPatching} from '../../engine-plugins/engine-plugin.without-patching'
+import {BlockIndexMap} from '../../internal-utils/block-index-map'
 import {buildIndexMaps} from '../../internal-utils/build-index-maps'
 import {selectOperationImplementation} from '../../operations/operation.select'
 import {defineContainer, type Container} from '../../renderers/renderer.types'
@@ -31,7 +32,7 @@ function createBareEditor(value: Array<PortableTextBlock>): Editor {
   const editor = createEditor()
 
   editor.containers = new Map()
-  editor.blockIndexMap = new Map()
+  editor.blockIndexMap = new BlockIndexMap()
   editor.verifiedUniqueChildGroups = new Set()
   editor.snapshot = {
     blockIndexMap: editor.blockIndexMap,

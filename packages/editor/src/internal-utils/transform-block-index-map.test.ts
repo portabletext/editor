@@ -3,6 +3,7 @@ import {
   defineSchema,
   type PortableTextBlock,
 } from '@portabletext/schema'
+import {createTestKeyGenerator} from '@portabletext/test'
 import {describe, expect, test} from 'vitest'
 import type {EngineOperation} from '../engine/interfaces/operation'
 import {defineContainer} from '../renderers/renderer.types'
@@ -39,15 +40,41 @@ function assertEquivalent({
     containers,
   })
 
+  expectFreshBuild(incrementalMap, {schema, containers, value: afterValue})
+}
+
+/**
+ * The entries and the repeated-path marks of `blockIndexMap` must equal those
+ * of a map built fresh from `value`.
+ */
+function expectFreshBuild(
+  blockIndexMap: BlockIndexMap,
+  {
+    schema,
+    containers,
+    value,
+  }: {
+    schema: ReturnType<typeof compileSchema>
+    containers: ReturnType<typeof resolveContainers>
+    value: ReadonlyArray<PortableTextBlock>
+  },
+) {
   const oracleMap = new BlockIndexMap()
   buildIndexMaps(
-    {schema, value: afterValue as PortableTextBlock[], containers},
+    {schema, value: value as PortableTextBlock[], containers},
     {blockIndexMap: oracleMap},
   )
+  const paths = [
+    ...new Set([...blockIndexMap.keys(), ...oracleMap.keys()]),
+  ].sort()
 
-  expect(Object.fromEntries([...incrementalMap].sort())).toEqual(
-    Object.fromEntries([...oracleMap].sort()),
-  )
+  expect({
+    entries: Object.fromEntries([...blockIndexMap].sort()),
+    repeatedPaths: paths.filter((path) => blockIndexMap.isRepeated(path)),
+  }).toEqual({
+    entries: Object.fromEntries([...oracleMap].sort()),
+    repeatedPaths: paths.filter((path) => oracleMap.isRepeated(path)),
+  })
 }
 
 const tableSchema = compileSchema(
@@ -738,4 +765,315 @@ describe(transformBlockIndexMap.name, () => {
       },
     })
   })
+
+  test("rename _key on a root block to an earlier sibling's key", () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockA = textBlock(keyGenerator(), keyGenerator(), 'foo')
+    const blockB = textBlock(keyGenerator(), keyGenerator(), 'bar')
+    const blockC = textBlock(keyGenerator(), keyGenerator(), 'baz')
+    assertEquivalent({
+      schema: tableSchema,
+      containers: tableContainers,
+      beforeValue: [blockA, blockB, blockC],
+      afterValue: [blockA, {...blockB, _key: blockA._key}, blockC],
+      op: {
+        type: 'set',
+        path: [{_key: blockB._key}, '_key'],
+        value: blockA._key,
+      },
+    })
+  })
+
+  test("rename _key on a nested span to an earlier sibling's key", () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanA = {_key: keyGenerator(), _type: 'span', text: 'foo'}
+    const spanB = {_key: keyGenerator(), _type: 'span', text: 'bar'}
+    assertEquivalent({
+      schema: tableSchema,
+      containers: tableContainers,
+      beforeValue: [{_key: blockKey, _type: 'block', children: [spanA, spanB]}],
+      afterValue: [
+        {
+          _key: blockKey,
+          _type: 'block',
+          children: [spanA, {...spanB, _key: spanA._key}],
+        },
+      ],
+      op: {
+        type: 'set',
+        path: [{_key: blockKey}, 'children', 1, '_key'],
+        value: spanA._key,
+      },
+    })
+  })
+
+  test('rename _key on the first of two root blocks sharing a key', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockA = textBlock(keyGenerator(), keyGenerator(), 'foo')
+    const blockB = textBlock(blockA._key, blockA.children[0]!._key, 'bar')
+    const blockC = textBlock(keyGenerator(), keyGenerator(), 'baz')
+    const newKey = keyGenerator()
+    assertEquivalent({
+      schema: tableSchema,
+      containers: tableContainers,
+      beforeValue: [blockA, blockB, blockC],
+      afterValue: [{...blockA, _key: newKey}, blockB, blockC],
+      op: {
+        type: 'set',
+        path: [0, '_key'],
+        value: newKey,
+      },
+    })
+  })
+
+  test('rename _key on the second of two root blocks sharing a key', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockA = textBlock(keyGenerator(), keyGenerator(), 'foo')
+    const blockB = textBlock(blockA._key, keyGenerator(), 'bar')
+    const blockC = textBlock(keyGenerator(), keyGenerator(), 'baz')
+    const newKey = keyGenerator()
+    assertEquivalent({
+      schema: tableSchema,
+      containers: tableContainers,
+      beforeValue: [blockA, blockB, blockC],
+      afterValue: [blockA, {...blockB, _key: newKey}, blockC],
+      op: {
+        type: 'set',
+        path: [1, '_key'],
+        value: newKey,
+      },
+    })
+  })
+
+  test('set children on the second of two root blocks sharing a key', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockA = textBlock(keyGenerator(), keyGenerator(), 'foo')
+    const blockB = textBlock(blockA._key, keyGenerator(), 'bar')
+    const blockC = textBlock(keyGenerator(), keyGenerator(), 'baz')
+    const children = [{_key: keyGenerator(), _type: 'span', text: 'bar'}]
+    assertEquivalent({
+      schema: tableSchema,
+      containers: tableContainers,
+      beforeValue: [blockA, blockB, blockC],
+      afterValue: [blockA, {...blockB, children}, blockC],
+      op: {
+        type: 'set',
+        path: [1, 'children'],
+        value: children,
+      },
+    })
+  })
+
+  test('remove the first of two root blocks sharing a key', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockA = textBlock(keyGenerator(), keyGenerator(), 'foo')
+    const blockB = textBlock(blockA._key, blockA.children[0]!._key, 'bar')
+    const blockC = textBlock(keyGenerator(), keyGenerator(), 'baz')
+    assertEquivalent({
+      schema: tableSchema,
+      containers: tableContainers,
+      beforeValue: [blockA, blockB, blockC],
+      afterValue: [blockB, blockC],
+      op: {
+        type: 'unset',
+        path: [{_key: blockA._key}],
+      },
+    })
+  })
+
+  test('remove the second of two root blocks sharing a key', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockA = textBlock(keyGenerator(), keyGenerator(), 'foo')
+    const blockB = textBlock(blockA._key, keyGenerator(), 'bar')
+    const blockC = textBlock(keyGenerator(), keyGenerator(), 'baz')
+    assertEquivalent({
+      schema: tableSchema,
+      containers: tableContainers,
+      beforeValue: [blockA, blockB, blockC],
+      afterValue: [blockA, blockC],
+      op: {
+        type: 'unset',
+        path: [1],
+      },
+    })
+  })
+
+  test("insert a root block with an earlier sibling's key", () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockA = textBlock(keyGenerator(), keyGenerator(), 'foo')
+    const blockB = textBlock(blockA._key, keyGenerator(), 'bar')
+    const blockC = textBlock(keyGenerator(), keyGenerator(), 'baz')
+    assertEquivalent({
+      schema: tableSchema,
+      containers: tableContainers,
+      beforeValue: [blockA, blockC],
+      afterValue: [blockA, blockB, blockC],
+      op: {
+        type: 'insert',
+        path: [{_key: blockA._key}],
+        node: blockB as never,
+        position: 'after',
+      },
+    })
+  })
+
+  test('insert a root block before two siblings sharing a key', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockA = textBlock(keyGenerator(), keyGenerator(), 'foo')
+    const blockB = textBlock(blockA._key, keyGenerator(), 'bar')
+    const blockC = textBlock(keyGenerator(), keyGenerator(), 'baz')
+    assertEquivalent({
+      schema: tableSchema,
+      containers: tableContainers,
+      beforeValue: [blockA, blockB],
+      afterValue: [blockC, blockA, blockB],
+      op: {
+        type: 'insert',
+        path: [0],
+        node: blockC as never,
+        position: 'before',
+      },
+    })
+  })
+
+  test('one map follows a key that root blocks stop and start sharing', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockA = textBlock(keyGenerator(), keyGenerator(), 'foo')
+    const blockB = textBlock(blockA._key, blockA.children[0]!._key, 'bar')
+    const blockC = textBlock(keyGenerator(), keyGenerator(), 'baz')
+    const blockD = textBlock(blockA._key, blockA.children[0]!._key, 'baz')
+    const newKey = keyGenerator()
+    const renamedBlockB = {...blockB, _key: newKey}
+    const context = {schema: tableSchema, containers: tableContainers}
+    const blockIndexMap = new BlockIndexMap()
+    buildIndexMaps(
+      {...context, value: [blockA, blockB, blockC]},
+      {blockIndexMap},
+    )
+
+    transformBlockIndexMap(
+      blockIndexMap,
+      {type: 'set', path: [1, '_key'], value: newKey},
+      [blockA, blockB, blockC],
+      [blockA, renamedBlockB, blockC],
+      context,
+    )
+    expectFreshBuild(blockIndexMap, {
+      ...context,
+      value: [blockA, renamedBlockB, blockC],
+    })
+
+    transformBlockIndexMap(
+      blockIndexMap,
+      {
+        type: 'insert',
+        path: [{_key: blockC._key}],
+        node: blockD as never,
+        position: 'after',
+      },
+      [blockA, renamedBlockB, blockC],
+      [blockA, renamedBlockB, blockC, blockD],
+      context,
+    )
+    expectFreshBuild(blockIndexMap, {
+      ...context,
+      value: [blockA, renamedBlockB, blockC, blockD],
+    })
+
+    transformBlockIndexMap(
+      blockIndexMap,
+      {type: 'unset', path: [0]},
+      [blockA, renamedBlockB, blockC, blockD],
+      [renamedBlockB, blockC, blockD],
+      context,
+    )
+    expectFreshBuild(blockIndexMap, {
+      ...context,
+      value: [renamedBlockB, blockC, blockD],
+    })
+  })
+
+  test('changes to the first of many uniquely keyed root blocks read no other block', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blocks = Array.from({length: 100}, () =>
+      textBlock(keyGenerator(), keyGenerator(), 'foo'),
+    )
+    const firstBlock = blocks[0]!
+    const children = [{_key: keyGenerator(), _type: 'span', text: 'bar'}]
+    const newKey = keyGenerator()
+    const keyReads = new Set<string>()
+    const countingBlocks = blocks.map(
+      (block) =>
+        new Proxy(block, {
+          get(target, property, receiver) {
+            if (property === '_key') {
+              keyReads.add(target._key)
+            }
+            return Reflect.get(target, property, receiver)
+          },
+        }),
+    )
+    const operations: Array<{
+      op: EngineOperation
+      afterValue: Array<PortableTextBlock>
+    }> = [
+      {
+        op: {
+          type: 'set',
+          path: [{_key: firstBlock._key}, 'children'],
+          value: children,
+        },
+        afterValue: [{...firstBlock, children}, ...countingBlocks.slice(1)],
+      },
+      {
+        op: {
+          type: 'set',
+          path: [{_key: firstBlock._key}],
+          value: {...firstBlock, children},
+        },
+        afterValue: [{...firstBlock, children}, ...countingBlocks.slice(1)],
+      },
+      {
+        op: {
+          type: 'set',
+          path: [{_key: firstBlock._key}, '_key'],
+          value: newKey,
+        },
+        afterValue: [{...firstBlock, _key: newKey}, ...countingBlocks.slice(1)],
+      },
+    ]
+
+    const readsPerOperation = operations.map(({op, afterValue}) => {
+      const map = new BlockIndexMap()
+      buildIndexMaps(
+        {
+          schema: tableSchema,
+          containers: tableContainers,
+          value: countingBlocks,
+        },
+        {blockIndexMap: map},
+      )
+      keyReads.clear()
+      transformBlockIndexMap(map, op, countingBlocks, afterValue, {
+        schema: tableSchema,
+        containers: tableContainers,
+      })
+      return [...keyReads]
+    })
+
+    expect(readsPerOperation).toEqual([
+      [firstBlock._key],
+      [firstBlock._key],
+      [firstBlock._key],
+    ])
+  })
 })
+
+function textBlock(blockKey: string, spanKey: string, text: string) {
+  return {
+    _key: blockKey,
+    _type: 'block',
+    children: [{_key: spanKey, _type: 'span', text}],
+  }
+}

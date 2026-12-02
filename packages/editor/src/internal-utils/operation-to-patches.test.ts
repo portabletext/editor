@@ -21,6 +21,7 @@ import {plugins} from '../engine-plugins/engine-plugins'
 import {createEditor} from '../engine/create-editor'
 import type {Node} from '../engine/interfaces/node'
 import {defaultKeyGenerator} from '../utils/key-generator'
+import {BlockIndexMap} from './block-index-map'
 import {buildIndexMaps} from './build-index-maps'
 import {
   insertNodePatch,
@@ -41,7 +42,7 @@ const editorActor = createActor(editorMachine, {
 })
 const e = createEditor()
 e.containers = new Map()
-e.blockIndexMap = new Map()
+e.blockIndexMap = new BlockIndexMap()
 e.snapshot = {
   blockIndexMap: e.blockIndexMap,
   context: {
@@ -238,7 +239,7 @@ describe(textPatch.name, () => {
         value: editor.snapshot.context.value as Array<PortableTextBlock>,
       },
       {
-        blockIndexMap: editor.snapshot.blockIndexMap as Map<string, number>,
+        blockIndexMap: editor.blockIndexMap,
       },
     )
     editor.onChange()

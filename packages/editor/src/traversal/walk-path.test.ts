@@ -5,6 +5,7 @@ import {
   textBlockDepthsContainers,
   textBlockDepthsSchemaDefinition,
 } from '../../test-utils/text-block-depths'
+import {BlockIndexMap} from '../internal-utils/block-index-map'
 import {buildIndexMaps} from '../internal-utils/build-index-maps'
 import {serializePath} from '../paths/serialize-path'
 import {defineContainer} from '../renderers/renderer.types'
@@ -18,7 +19,7 @@ const calloutContainer = containers.get('callout')
 const noteContainer = containers.get('note')
 
 function snapshotOf(value: Array<PortableTextBlock>) {
-  const blockIndexMap = new Map<string, number>()
+  const blockIndexMap = new BlockIndexMap()
   buildIndexMaps({schema, containers, value}, {blockIndexMap})
 
   return {context: {schema, containers, value}, blockIndexMap}
@@ -3570,7 +3571,7 @@ test('cached keys equal serialized paths through null fields and indexes', () =>
       ],
     },
   ]
-  const blockIndexMap = new Map<string, number>()
+  const blockIndexMap = new BlockIndexMap()
   buildIndexMaps({schema, containers, value}, {blockIndexMap})
   const mapGet = vi.spyOn(blockIndexMap, 'get')
   const walk = walkPath({context: {schema, containers, value}, blockIndexMap}, [
