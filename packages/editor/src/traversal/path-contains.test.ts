@@ -57,4 +57,41 @@ describe(pathContains.name, () => {
     const b: Path = [{_key: 'b0'}, 'children', {_key: 's1'}]
     expect(pathContains(a, b)).toBe(false)
   })
+
+  test('a segment with a number `_key` does not contain itself', () => {
+    const segment = {_key: 1} as never
+
+    expect(pathContains([segment], [segment, 'text'])).toBe(false)
+  })
+
+  test('a segment with a number `_key` in the descendant past the ancestor is not contained', () => {
+    const segment = {_key: 1} as never
+
+    expect(
+      pathContains([{_key: 'b0'}], [{_key: 'b0'}, 'children', segment]),
+    ).toBe(false)
+  })
+
+  test('an `undefined` segment does not contain itself', () => {
+    const segment = undefined as never
+
+    expect(pathContains([segment], [segment])).toBe(false)
+    expect(pathContains([], [{_key: 'b0'}, segment])).toBe(false)
+  })
+
+  test('an index tuple in the descendant past the ancestor is contained', () => {
+    expect(
+      pathContains([{_key: 'b0'}], [{_key: 'b0'}, 'children', [0, '']]),
+    ).toBe(true)
+  })
+
+  test('an index tuple in both paths is contained when the bounds are the same', () => {
+    expect(
+      pathContains(
+        [{_key: 'b0'}, 'children', [0, '']],
+        [{_key: 'b0'}, 'children', [0, '']],
+      ),
+    ).toBe(true)
+    expect(pathContains([[0, '']], [[1, '']])).toBe(false)
+  })
 })

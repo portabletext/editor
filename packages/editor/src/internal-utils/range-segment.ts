@@ -46,3 +46,26 @@ export function resolveRange(
     (_, index) => first + index,
   )
 }
+
+/**
+ * Whether two path segments that are not keyed segments name the same thing:
+ * equal strings or numbers, or index ranges with the same bounds.
+ */
+export function primitiveOrRangeSegmentEquals(
+  segment: unknown,
+  other: unknown,
+): boolean {
+  if (typeof segment === 'string' || typeof segment === 'number') {
+    return segment === other
+  }
+
+  const range = parseRangeSegment(segment)
+  const otherRange = parseRangeSegment(other)
+
+  return (
+    range !== undefined &&
+    otherRange !== undefined &&
+    range[0] === otherRange[0] &&
+    range[1] === otherRange[1]
+  )
+}

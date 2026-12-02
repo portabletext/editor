@@ -1,6 +1,7 @@
 import {isTypedObject} from '@portabletext/schema'
 import type {Node} from '../engine/interfaces/node'
 import type {Path} from '../engine/interfaces/path'
+import {parseRangeSegment} from '../internal-utils/range-segment'
 import {hasUsableKey, nodeSegmentAt, nodeSegments} from '../paths/node-segment'
 import {serializePath, serializePathSegment} from '../paths/serialize-path'
 import type {RegisteredContainer} from '../schema/resolve-containers'
@@ -59,7 +60,8 @@ export type NodeChildren<TParent> = {
  * `invalid`: the path cannot address anything in Portable Text, because two
  * node segments sit side by side before any data path (there are no arrays
  * directly inside arrays of nodes), because it starts with a field name, or
- * because a segment is neither a field name nor a node segment.
+ * because a segment is outside the `Path` type (such as `{_key: 1}`),
+ * anywhere in the path.
  */
 export type PathWalk<TParent = RegisteredContainer> =
   | {status: 'found'; nodes: Array<WalkedNode<TParent>>; rest: Path}
@@ -229,8 +231,9 @@ function walkNodesImpl<TParent>(
     if (children === undefined || nextSegment !== children.fieldName) {
       // Arrays directly inside arrays are valid in data, but not in the
       // node's structural child field.
-      return nextSegment === structuralFieldName(visited) &&
-        !followsRule(path, segmentIndex)
+      return !holdsPathSegments(path, segmentIndex) ||
+        (nextSegment === structuralFieldName(visited) &&
+          !followsRule(path, segmentIndex))
         ? {status: 'invalid'}
         : {status: 'found', nodes, rest: path.slice(segmentIndex)}
     }
@@ -380,9 +383,32 @@ export function structuralFieldName<TParent>(
 }
 
 /**
- * Whether a path tail keeps a field name between every two node segments.
+ * Whether a path tail holds only segments of the `Path` type. This holds
+ * everywhere in a path, data included.
+ */
+function holdsPathSegments(path: Path, from: number): boolean {
+  for (let index = from; index < path.length; index++) {
+    const segment = path[index]
+
+    if (
+      typeof segment !== 'string' &&
+      !isNodeSegment(segment) &&
+      !parseRangeSegment(segment)
+    ) {
+      return false
+    }
+  }
+  return true
+}
+
+/**
+ * Whether a path tail holds only segments of the `Path` type and keeps a
+ * field name between every two node segments.
  */
 function followsRule(path: Path, from: number): boolean {
+  if (!holdsPathSegments(path, from)) {
+    return false
+  }
   for (let index = from + 1; index < path.length; index++) {
     if (isNodeSegment(path[index - 1]) && isNodeSegment(path[index])) {
       return false

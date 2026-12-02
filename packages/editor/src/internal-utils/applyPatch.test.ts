@@ -34,6 +34,66 @@ describe(createApplyPatch.name, () => {
     })
   })
 
+  describe('a segment whose `_key` is not a string', () => {
+    test('a `set` through a number `_key` leaves a child carrying that `_key` unchanged', () => {
+      const {editor, blockKey} = createFooEditor()
+      editor.snapshot.context.value = [
+        {
+          _type: 'block',
+          _key: blockKey,
+          children: [{_type: 'span', _key: 1, text: 'foo', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        } as unknown as PortableTextBlock,
+      ]
+
+      expect(
+        applyPatch(editor, {
+          type: 'set',
+          path: [{_key: blockKey}, 'children', {_key: 1} as never, 'text'],
+          value: 'bar',
+        }),
+      ).toEqual(false)
+      expect(editor.snapshot.context.value).toEqual([
+        {
+          _type: 'block',
+          _key: blockKey,
+          children: [{_type: 'span', _key: 1, text: 'foo', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+      ])
+    })
+
+    test('a `diffMatchPatch` through a number `_key` after span text changes nothing', () => {
+      const {editor, blockKey, spanKey} = createFooEditor()
+
+      expect(
+        applyPatch(editor, {
+          type: 'diffMatchPatch',
+          path: [
+            {_key: blockKey},
+            'children',
+            {_key: spanKey},
+            'text',
+            {_key: 1} as never,
+            'text',
+          ],
+          value: '@@ -1,3 +1,3 @@\n-foo\n+bar\n',
+        }),
+      ).toEqual(false)
+      expect(editor.snapshot.context.value).toEqual([
+        {
+          _type: 'block',
+          _key: blockKey,
+          children: [{_type: 'span', _key: spanKey, text: 'foo', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+      ])
+    })
+  })
+
   describe('diffMatchPatch', () => {
     test('a `diffMatchPatch` on a string outside span text whose hunks match in part changes the string', () => {
       const {editor, blockKey, spanKey} = createFooEditor()

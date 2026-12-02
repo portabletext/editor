@@ -710,6 +710,36 @@ describe('walkPath at the root', () => {
     expect(walk).toEqual({status: 'invalid'})
   })
 
+  test('a child segment with a number `_key` is invalid', () => {
+    const fooSpan = {_key: 's0', _type: 'span', text: 'foo'}
+    const block = {_key: 'b0', _type: 'block', children: [fooSpan]}
+    const walk = walkPath(snapshotOf([block]), [
+      {_key: 'b0'},
+      'children',
+      {_key: 1 as unknown as string},
+    ])
+
+    expect(walk).toEqual({status: 'invalid'})
+  })
+
+  test('a segment with an undefined `_key` in a data path is invalid', () => {
+    const fooSpan = {_key: 's0', _type: 'span', text: 'foo'}
+    const block = {
+      _key: 'b0',
+      _type: 'block',
+      children: [fooSpan],
+      markDefs: [],
+    }
+    const walk = walkPath(snapshotOf([block]), [
+      {_key: 'b0'},
+      'markDefs',
+      {_key: undefined as unknown as string},
+      'href',
+    ])
+
+    expect(walk).toEqual({status: 'invalid'})
+  })
+
   test('a middle block is found at its index', () => {
     const b0 = {
       _key: 'b0',

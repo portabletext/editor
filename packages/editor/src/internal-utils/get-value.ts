@@ -33,6 +33,8 @@ export function getValue(
         return undefined
       }
       current = (current as Record<string, unknown>)[segment]
+    } else {
+      return undefined
     }
   }
 

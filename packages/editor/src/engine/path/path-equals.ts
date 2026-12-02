@@ -1,3 +1,4 @@
+import {primitiveOrRangeSegmentEquals} from '../../internal-utils/range-segment'
 import {isKeyedSegment} from '../../utils/util.is-keyed-segment'
 import type {Path} from '../interfaces/path'
 
@@ -14,7 +15,7 @@ export function pathEquals(path: Path, another: Path): boolean {
       if (segment._key !== otherSegment._key) {
         return false
       }
-    } else if (segment !== otherSegment) {
+    } else if (!primitiveOrRangeSegmentEquals(segment, otherSegment)) {
       return false
     }
   }

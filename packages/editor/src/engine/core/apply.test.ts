@@ -1152,6 +1152,103 @@ describe(`${apply.name} at the root path`, () => {
   })
 })
 
+describe(`${apply.name} with a segment whose \`_key\` is not a string`, () => {
+  test('a `set` through a number `_key` in a data path is dropped', () => {
+    const editor = createBareEditor([
+      {
+        _type: 'block',
+        _key: 'b0',
+        children: [{_type: 'span', _key: 's0', text: 'foo', marks: []}],
+        markDefs: [],
+        style: 'normal',
+        meta: {'counter': 3, '[object Object]': {counter: 10}},
+      },
+    ])
+
+    inTestChange(editor, () =>
+      apply(editor, {
+        type: 'set',
+        path: [{_key: 'b0'}, 'meta', {_key: 1} as never, 'counter'],
+        value: 20,
+      }),
+    )
+
+    expect(editor.snapshot.context.value).toEqual([
+      {
+        _type: 'block',
+        _key: 'b0',
+        children: [{_type: 'span', _key: 's0', text: 'foo', marks: []}],
+        markDefs: [],
+        style: 'normal',
+        meta: {'counter': 3, '[object Object]': {counter: 10}},
+      },
+    ])
+    expect(editor.operations).toEqual([])
+  })
+
+  test('an `unset` through a number `_key` after a field name is dropped', () => {
+    const editor = createBareEditor([
+      {
+        _type: 'block',
+        _key: 'b0',
+        children: [{_type: 'span', _key: 's0', text: 'foo', marks: []}],
+        markDefs: [],
+        style: 'normal',
+        meta: {'counter': 3, '[object Object]': {counter: 10}},
+      },
+    ])
+
+    inTestChange(editor, () =>
+      apply(editor, {
+        type: 'unset',
+        path: [{_key: 'b0'}, 'meta', {_key: 1} as never],
+      }),
+    )
+
+    expect(editor.snapshot.context.value).toEqual([
+      {
+        _type: 'block',
+        _key: 'b0',
+        children: [{_type: 'span', _key: 's0', text: 'foo', marks: []}],
+        markDefs: [],
+        style: 'normal',
+        meta: {'counter': 3, '[object Object]': {counter: 10}},
+      },
+    ])
+    expect(editor.operations).toEqual([])
+  })
+
+  test('an `unset` through an undefined `_key` keeps a keyless child', () => {
+    const editor = createBareEditor([
+      {
+        _type: 'block',
+        _key: 'b0',
+        children: [{_type: 'span', text: 'foo', marks: []}],
+        markDefs: [],
+        style: 'normal',
+      } as unknown as PortableTextBlock,
+    ])
+
+    inTestChange(editor, () =>
+      apply(editor, {
+        type: 'unset',
+        path: [{_key: 'b0'}, 'children', {_key: undefined} as never],
+      }),
+    )
+
+    expect(editor.snapshot.context.value).toEqual([
+      {
+        _type: 'block',
+        _key: 'b0',
+        children: [{_type: 'span', text: 'foo', marks: []}],
+        markDefs: [],
+        style: 'normal',
+      },
+    ])
+    expect(editor.operations).toEqual([])
+  })
+})
+
 function createBareEditor(
   value: Array<PortableTextBlock>,
 ): PortableTextEditorEngine {
