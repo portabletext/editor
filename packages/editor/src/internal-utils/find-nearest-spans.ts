@@ -144,7 +144,7 @@ function lastSpanIn(
   for (const entry of getNodes(snapshot, {
     at: path,
     match: (node) => isSpan({schema: snapshot.context.schema}, node),
-    reverse: true,
+    direction: 'backward',
   })) {
     return entry as SpanEntry
   }

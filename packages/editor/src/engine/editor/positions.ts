@@ -74,7 +74,7 @@ export function* positions(
   for (const {node, path: nodePath} of getNodes(editor.snapshot, {
     from: start.path,
     to: end.path,
-    reverse,
+    direction: reverse ? 'backward' : 'forward',
   })) {
     /*
      * ELEMENT NODE - Yield position(s) for object nodes, collect blockText for blocks
