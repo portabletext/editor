@@ -367,7 +367,7 @@ describe(`${getAnnotation.name} with a compact path to a text block`, () => {
   const schema = compileSchema(textBlockDepthsSchemaDefinition)
   const containers = resolveTestbedContainers(schema, textBlockDepthsContainers)
 
-  test('at the root, a compact annotation path (numeric suffix) returns no annotation', () => {
+  test('at the root, a compact annotation path (numeric suffix) returns the annotation', () => {
     const value = [
       {
         _type: 'block',
@@ -384,10 +384,13 @@ describe(`${getAnnotation.name} with a compact path to a text block`, () => {
 
     expect(
       getAnnotation(snapshot, [{_key: 'b0'}, 'markDefs', {_key: 'l0'}, 0]),
-    ).toEqual(undefined)
+    ).toEqual({
+      node: {_key: 'l0', _type: 'link', href: 'https://a'},
+      path: [{_key: 'b0'}, 'markDefs', {_key: 'l0'}],
+    })
   })
 
-  test('inside a callout, a compact annotation path (numeric suffix) returns no annotation', () => {
+  test('inside a callout, a compact annotation path (numeric suffix) returns the annotation', () => {
     const value = [
       {
         _type: 'callout',
@@ -417,10 +420,13 @@ describe(`${getAnnotation.name} with a compact path to a text block`, () => {
         {_key: 'l0'},
         0,
       ]),
-    ).toEqual(undefined)
+    ).toEqual({
+      node: {_key: 'l0', _type: 'link', href: 'https://a'},
+      path: [{_key: 'c0'}, 'content', {_key: 'b0'}, 'markDefs', {_key: 'l0'}],
+    })
   })
 
-  test('inside a callout inside a callout, a compact annotation path (numeric suffix) returns no annotation', () => {
+  test('inside a callout inside a callout, a compact annotation path (numeric suffix) returns the annotation', () => {
     const value = [
       {
         _type: 'callout',
@@ -458,10 +464,21 @@ describe(`${getAnnotation.name} with a compact path to a text block`, () => {
         {_key: 'l0'},
         0,
       ]),
-    ).toEqual(undefined)
+    ).toEqual({
+      node: {_key: 'l0', _type: 'link', href: 'https://a'},
+      path: [
+        {_key: 'c0'},
+        'content',
+        {_key: 'c1'},
+        'content',
+        {_key: 'b0'},
+        'markDefs',
+        {_key: 'l0'},
+      ],
+    })
   })
 
-  test('inside a field with its own sub-schema, a compact annotation path (numeric suffix) returns no annotation', () => {
+  test('inside a field with its own sub-schema, a compact annotation path (numeric suffix) returns the annotation', () => {
     const value = [
       {
         _type: 'note',
@@ -491,6 +508,9 @@ describe(`${getAnnotation.name} with a compact path to a text block`, () => {
         {_key: 'l0'},
         0,
       ]),
-    ).toEqual(undefined)
+    ).toEqual({
+      node: {_key: 'l0', _type: 'link', href: 'https://a'},
+      path: [{_key: 'n0'}, 'body', {_key: 'b0'}, 'markDefs', {_key: 'l0'}],
+    })
   })
 })

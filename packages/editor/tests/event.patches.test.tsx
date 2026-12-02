@@ -8466,7 +8466,7 @@ describe('event.patches with a compact path at the root', () => {
     expect(consoleWarn.mock.calls).toEqual([])
   })
 
-  test('Scenario: an incoming `set` patch at a path into an array inside an array changes nothing', async () => {
+  test('Scenario: an incoming `set` patch at a path into an array inside an array sets the value there', async () => {
     const consoleError = vi.spyOn(console, 'error')
     const consoleWarn = vi.spyOn(console, 'warn')
     onTestFinished(() => {
@@ -8523,6 +8523,11 @@ describe('event.patches with a compact path at the root', () => {
           operations: [
             {
               type: 'set',
+              path: [{_key: 'i0'}, 'data', 'matrix', 0, 0, 'text'],
+              value: 'bar',
+            },
+            {
+              type: 'set',
               path: [{_key: 'i0'}, 'data', 'caption'],
               value: 'baz',
             },
@@ -8534,7 +8539,7 @@ describe('event.patches with a compact path at the root', () => {
       {
         _type: 'image',
         _key: 'i0',
-        data: {matrix: [[{text: 'foo'}]], caption: 'baz'},
+        data: {matrix: [[{text: 'bar'}]], caption: 'baz'},
       },
     ])
     expect(consoleError.mock.calls).toEqual([])
@@ -10326,7 +10331,7 @@ describe('event.patches with a compact path inside a callout', () => {
     expect(consoleWarn.mock.calls).toEqual([])
   })
 
-  test('Scenario: an incoming `set` patch at a path into an array inside an array changes nothing', async () => {
+  test('Scenario: an incoming `set` patch at a path into an array inside an array sets the value there', async () => {
     const consoleError = vi.spyOn(console, 'error')
     const consoleWarn = vi.spyOn(console, 'warn')
     onTestFinished(() => {
@@ -10398,6 +10403,20 @@ describe('event.patches with a compact path inside a callout', () => {
           operations: [
             {
               type: 'set',
+              path: [
+                {_key: 'c0'},
+                'content',
+                {_key: 'i0'},
+                'data',
+                'matrix',
+                0,
+                0,
+                'text',
+              ],
+              value: 'bar',
+            },
+            {
+              type: 'set',
               path: [{_key: 'c0'}, 'content', {_key: 'i0'}, 'data', 'caption'],
               value: 'baz',
             },
@@ -10413,7 +10432,7 @@ describe('event.patches with a compact path inside a callout', () => {
           {
             _type: 'image',
             _key: 'i0',
-            data: {matrix: [[{text: 'foo'}]], caption: 'baz'},
+            data: {matrix: [[{text: 'bar'}]], caption: 'baz'},
           },
         ],
       },

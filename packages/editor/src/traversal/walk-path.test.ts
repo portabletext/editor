@@ -257,6 +257,73 @@ describe('walkPath at the root', () => {
     ])
   })
 
+  test('a data path into nested arrays in a block object is found with the data path as the rest', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const image = {
+      _key: keyGenerator(),
+      _type: 'image',
+      data: [[{_key: keyGenerator(), value: 'foo'}]],
+    }
+    const value = [image]
+    const walk = walkPath(snapshotOf(value), [{_key: 'k0'}, 'data', 0, 0])
+
+    expect(walk.status).toEqual('found')
+    if (walk.status !== 'found') {
+      return
+    }
+    expect(walk.rest).toEqual(['data', 0, 0])
+    expect(
+      walk.nodes.map((n) => ({
+        node: n.node,
+        path: n.path,
+        segmentIndex: n.segmentIndex,
+        index: n.index,
+      })),
+    ).toEqual([{node: image, path: [{_key: 'k0'}], segmentIndex: 0, index: 0}])
+  })
+
+  test('a keyed data path into nested arrays in a span is found with the data path as the rest', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const fooSpan = {
+      _key: keyGenerator(),
+      _type: 'span',
+      text: 'foo',
+      data: [[{_key: keyGenerator(), value: 'bar'}]],
+    }
+    const block = {_key: keyGenerator(), _type: 'block', children: [fooSpan]}
+    const value = [block]
+    const walk = walkPath(snapshotOf(value), [
+      {_key: 'k2'},
+      'children',
+      {_key: 'k0'},
+      'data',
+      0,
+      {_key: 'k1'},
+    ])
+
+    expect(walk.status).toEqual('found')
+    if (walk.status !== 'found') {
+      return
+    }
+    expect(walk.rest).toEqual(['data', 0, {_key: 'k1'}])
+    expect(
+      walk.nodes.map((n) => ({
+        node: n.node,
+        path: n.path,
+        segmentIndex: n.segmentIndex,
+        index: n.index,
+      })),
+    ).toEqual([
+      {node: block, path: [{_key: 'k2'}], segmentIndex: 0, index: 0},
+      {
+        node: fooSpan,
+        path: [{_key: 'k2'}, 'children', {_key: 'k0'}],
+        segmentIndex: 2,
+        index: 0,
+      },
+    ])
+  })
+
   test('a missing span key is missing at the span segment, with the spans searched', () => {
     const fooSpan = {_key: 's0', _type: 'span', text: 'foo'}
     const barSpan = {_key: 's1', _type: 'span', text: 'bar'}
@@ -522,7 +589,7 @@ describe('walkPath at the root', () => {
     expect(walk).toEqual({status: 'invalid'})
   })
 
-  test('a compact annotation path (numeric suffix) is invalid', () => {
+  test('an index after an annotation key is found with the data path as the rest', () => {
     const fooSpan = {_key: 's0', _type: 'span', text: 'foo'}
     const barSpan = {_key: 's1', _type: 'span', text: 'bar'}
     const link = {_key: 'l0', _type: 'link', href: 'https://a'}
@@ -540,7 +607,19 @@ describe('walkPath at the root', () => {
       0,
     ])
 
-    expect(walk).toEqual({status: 'invalid'})
+    expect(walk.status).toEqual('found')
+    if (walk.status !== 'found') {
+      return
+    }
+    expect(walk.rest).toEqual(['markDefs', {_key: 'l0'}, 0])
+    expect(
+      walk.nodes.map((n) => ({
+        node: n.node,
+        path: n.path,
+        segmentIndex: n.segmentIndex,
+        index: n.index,
+      })),
+    ).toEqual([{node: block, path: [{_key: 'b0'}], segmentIndex: 0, index: 0}])
   })
 
   test('a compact pair after a missing key is invalid', () => {
@@ -581,6 +660,30 @@ describe('walkPath at the root', () => {
       {_key: 's0'},
       0,
       1,
+    ])
+
+    expect(walk).toEqual({status: 'invalid'})
+  })
+
+  test('a compact pair after a field name inside the children field is invalid', () => {
+    const fooSpan = {_key: 's0', _type: 'span', text: 'foo'}
+    const block = {_key: 'b0', _type: 'block', children: [fooSpan]}
+    const value = [block]
+    const walk = walkPath(snapshotOf(value), [0, 'children', 'foo', 0, 0])
+
+    expect(walk).toEqual({status: 'invalid'})
+  })
+
+  test('a compact pair after a non-segment object inside the children field is invalid', () => {
+    const fooSpan = {_key: 's0', _type: 'span', text: 'foo'}
+    const block = {_key: 'b0', _type: 'block', children: [fooSpan]}
+    const value = [block]
+    const walk = walkPath(snapshotOf(value), [
+      0,
+      'children',
+      {} as unknown as string,
+      0,
+      0,
     ])
 
     expect(walk).toEqual({status: 'invalid'})
@@ -1525,7 +1628,7 @@ describe('walkPath inside a callout', () => {
     expect(walk).toEqual({status: 'invalid'})
   })
 
-  test('a compact annotation path (numeric suffix) is invalid', () => {
+  test('an index after an annotation key is found with the data path as the rest', () => {
     const fooSpan = {_key: 's0', _type: 'span', text: 'foo'}
     const barSpan = {_key: 's1', _type: 'span', text: 'bar'}
     const link = {_key: 'l0', _type: 'link', href: 'https://a'}
@@ -1546,7 +1649,27 @@ describe('walkPath inside a callout', () => {
       0,
     ])
 
-    expect(walk).toEqual({status: 'invalid'})
+    expect(walk.status).toEqual('found')
+    if (walk.status !== 'found') {
+      return
+    }
+    expect(walk.rest).toEqual(['markDefs', {_key: 'l0'}, 0])
+    expect(
+      walk.nodes.map((n) => ({
+        node: n.node,
+        path: n.path,
+        segmentIndex: n.segmentIndex,
+        index: n.index,
+      })),
+    ).toEqual([
+      {node: callout, path: [{_key: 'c0'}], segmentIndex: 0, index: 0},
+      {
+        node: block,
+        path: [{_key: 'c0'}, 'content', {_key: 'b0'}],
+        segmentIndex: 2,
+        index: 0,
+      },
+    ])
   })
 
   test('a compact pair after a missing key is invalid', () => {
@@ -1594,6 +1717,16 @@ describe('walkPath inside a callout', () => {
       0,
       1,
     ])
+
+    expect(walk).toEqual({status: 'invalid'})
+  })
+
+  test('a compact pair after a field name inside the container field is invalid', () => {
+    const fooSpan = {_key: 's0', _type: 'span', text: 'foo'}
+    const block = {_key: 'b0', _type: 'block', children: [fooSpan]}
+    const callout = {_key: 'c0', _type: 'callout', content: [block]}
+    const value = [callout]
+    const walk = walkPath(snapshotOf(value), [0, 'content', 'foo', 0, 0])
 
     expect(walk).toEqual({status: 'invalid'})
   })
@@ -2603,7 +2736,7 @@ describe('walkPath inside a callout inside a callout', () => {
     expect(walk).toEqual({status: 'invalid'})
   })
 
-  test('a compact annotation path (numeric suffix) is invalid', () => {
+  test('an index after an annotation key is found with the data path as the rest', () => {
     const fooSpan = {_key: 's0', _type: 'span', text: 'foo'}
     const barSpan = {_key: 's1', _type: 'span', text: 'bar'}
     const link = {_key: 'l0', _type: 'link', href: 'https://a'}
@@ -2627,7 +2760,33 @@ describe('walkPath inside a callout inside a callout', () => {
       0,
     ])
 
-    expect(walk).toEqual({status: 'invalid'})
+    expect(walk.status).toEqual('found')
+    if (walk.status !== 'found') {
+      return
+    }
+    expect(walk.rest).toEqual(['markDefs', {_key: 'l0'}, 0])
+    expect(
+      walk.nodes.map((n) => ({
+        node: n.node,
+        path: n.path,
+        segmentIndex: n.segmentIndex,
+        index: n.index,
+      })),
+    ).toEqual([
+      {node: outer, path: [{_key: 'c0'}], segmentIndex: 0, index: 0},
+      {
+        node: inner,
+        path: [{_key: 'c0'}, 'content', {_key: 'c1'}],
+        segmentIndex: 2,
+        index: 0,
+      },
+      {
+        node: block,
+        path: [{_key: 'c0'}, 'content', {_key: 'c1'}, 'content', {_key: 'b0'}],
+        segmentIndex: 4,
+        index: 0,
+      },
+    ])
   })
 
   test('a compact pair after a missing key is invalid', () => {
@@ -3404,7 +3563,7 @@ describe('walkPath inside a field with its own sub-schema', () => {
     expect(walk).toEqual({status: 'invalid'})
   })
 
-  test('a compact annotation path (numeric suffix) is invalid', () => {
+  test('an index after an annotation key is found with the data path as the rest', () => {
     const fooSpan = {_key: 's0', _type: 'span', text: 'foo'}
     const barSpan = {_key: 's1', _type: 'span', text: 'bar'}
     const link = {_key: 'l0', _type: 'link', href: 'https://a'}
@@ -3425,7 +3584,27 @@ describe('walkPath inside a field with its own sub-schema', () => {
       0,
     ])
 
-    expect(walk).toEqual({status: 'invalid'})
+    expect(walk.status).toEqual('found')
+    if (walk.status !== 'found') {
+      return
+    }
+    expect(walk.rest).toEqual(['markDefs', {_key: 'l0'}, 0])
+    expect(
+      walk.nodes.map((n) => ({
+        node: n.node,
+        path: n.path,
+        segmentIndex: n.segmentIndex,
+        index: n.index,
+      })),
+    ).toEqual([
+      {node: note, path: [{_key: 'n0'}], segmentIndex: 0, index: 0},
+      {
+        node: block,
+        path: [{_key: 'n0'}, 'body', {_key: 'b0'}],
+        segmentIndex: 2,
+        index: 0,
+      },
+    ])
   })
 
   test('a compact pair after a missing key is invalid', () => {

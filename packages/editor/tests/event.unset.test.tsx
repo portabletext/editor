@@ -929,3 +929,64 @@ describe('event.unset with a compact path inside a field with its own sub-schema
     expect(consoleWarn.mock.calls).toEqual([])
   })
 })
+
+describe('event.unset with an index path into a string', () => {
+  test("Scenario: `unset` at an index into a block's `style` changes nothing", async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => {
+      consoleError.mockRestore()
+    })
+    const events: Array<EditorEmittedEvent> = []
+
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: defineSchema({
+        styles: [{name: 'normal'}, {name: 'h1'}],
+      }),
+      initialValue: [
+        {
+          _type: 'block',
+          _key: blockKey,
+          children: [{_type: 'span', _key: spanKey, text: 'foo', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+      ],
+      children: (
+        <EventListenerPlugin
+          on={(event) => {
+            if (event.type === 'change') {
+              events.push(event)
+            }
+          }}
+        />
+      ),
+    })
+
+    editor.send({
+      type: 'unset',
+      at: [{_key: blockKey}, 'style', 0, 0],
+    })
+
+    expect({
+      events,
+      value: editor.getSnapshot().context.value,
+      consoleErrors: consoleError.mock.calls,
+    }).toEqual({
+      events: [],
+      value: [
+        {
+          _type: 'block',
+          _key: blockKey,
+          children: [{_type: 'span', _key: spanKey, text: 'foo', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+      ],
+      consoleErrors: [],
+    })
+  })
+})

@@ -57,9 +57,9 @@ export type NodeChildren<TParent> = {
  * array that was searched.
  *
  * `invalid`: the path cannot address anything in Portable Text, because two
- * node segments sit side by side (there are no arrays directly inside
- * arrays), because it starts with a field name, or because a segment is
- * neither a field name nor a node segment.
+ * node segments sit side by side before any data path (there are no arrays
+ * directly inside arrays of nodes), because it starts with a field name, or
+ * because a segment is neither a field name nor a node segment.
  */
 export type PathWalk<TParent = RegisteredContainer> =
   | {status: 'found'; nodes: Array<WalkedNode<TParent>>; rest: Path}
@@ -77,9 +77,10 @@ export type PathWalk<TParent = RegisteredContainer> =
  * After a node segment, the next segment must be a field name. When it is
  * the node's structural child field and a node segment follows, the walk
  * descends into that child array. Any other field name ends the structural
- * walk: the rest of the path is data inside the node. The rule keeps
- * holding past the end of the structural walk and past a missing node, so
- * a path that breaks it anywhere is `invalid` no matter which nodes exist.
+ * walk: the rest of the path is data inside the node, and may hold arrays
+ * directly inside arrays. Two node segments side by side are `invalid` up
+ * to the last node, after a missing node, and inside the structural child
+ * field, no matter which nodes exist.
  */
 export function walkPath(snapshot: TraversalSnapshot, path: Path): PathWalk {
   return walkNodesImpl(
@@ -226,9 +227,12 @@ function walkNodesImpl<TParent>(
       : undefined
 
     if (children === undefined || nextSegment !== children.fieldName) {
-      return followsRule(path, segmentIndex)
-        ? {status: 'found', nodes, rest: path.slice(segmentIndex)}
-        : {status: 'invalid'}
+      // Arrays directly inside arrays are valid in data, but not in the
+      // node's structural child field.
+      return nextSegment === structuralFieldName(visited) &&
+        !followsRule(path, segmentIndex)
+        ? {status: 'invalid'}
+        : {status: 'found', nodes, rest: path.slice(segmentIndex)}
     }
 
     siblings = children.children
@@ -359,6 +363,20 @@ function isNodeSegment(
   segment: Path[number] | undefined,
 ): segment is number | {_key: string} {
   return isKeyedSegment(segment) || typeof segment === 'number'
+}
+
+/**
+ * The node's structural child field, named by its kind or registration even
+ * when the field holds no array.
+ */
+export function structuralFieldName<TParent>(
+  node: WalkedNode<TParent>,
+): string | undefined {
+  if (node.children) {
+    return node.children.fieldName
+  }
+
+  return node.kind === 'text block' ? 'children' : undefined
 }
 
 /**
