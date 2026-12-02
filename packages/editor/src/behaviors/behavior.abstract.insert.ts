@@ -9,6 +9,7 @@ import {getFocusInlineObject} from '../selectors/selector.get-focus-inline-objec
 import {getFocusTextBlock} from '../selectors/selector.get-focus-text-block'
 import {getLastBlock} from '../selectors/selector.get-last-block'
 import {isSelectionCollapsed} from '../selectors/selector.is-selection-collapsed'
+import {getNode} from '../traversal/get-node'
 import type {PickFromUnion} from '../type-utils'
 import {getBlockEndPoint} from '../utils/util.get-block-end-point'
 import {getBlockStartPoint} from '../utils/util.get-block-start-point'
@@ -149,12 +150,19 @@ export const abstractInsertBehaviors = [
         return false
       }
 
-      const at = event.at ?? snapshot.context.selection
+      const selection = event.at ?? snapshot.context.selection
+      const focusNode = selection
+        ? getNode(snapshot, selection.focus.path)
+        : undefined
 
-      if (!at) {
+      if (!selection || !focusNode) {
         return false
       }
 
+      const at = {
+        ...selection,
+        focus: {path: focusNode.path, offset: selection.focus.offset},
+      }
       const adjustedSnapshot = {
         ...snapshot,
         context: {
