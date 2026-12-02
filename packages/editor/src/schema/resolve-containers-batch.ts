@@ -12,7 +12,11 @@ import type {
   TextBlockConfig,
 } from '../renderers/renderer.types'
 import {buildPublicContainers} from './build-public-containers'
-import type {Containers, ResolvedContainers} from './container-types'
+import type {
+  ChildArrayField,
+  Containers,
+  ResolvedContainers,
+} from './container-types'
 import {
   resolveContainerFieldResolution,
   type ContainerFieldFailure,
@@ -85,15 +89,11 @@ export function resolveNestedContainer(
     parentOf,
   )
   if ('failure' in resolution) {
-    const location =
-      chain.length > 0
-        ? ` (nested inside ${chain.map((type) => `"${type}"`).join(' inside ')})`
-        : ''
-    const message = `registerNode: ${describeContainerFailure(resolution.failure, container)}${location}. Registration skipped.`
-    if (onFailure === 'throw') {
-      throw new Error(message)
-    }
-    console.warn(message)
+    skipRegistration(
+      describeContainerFailure(resolution.failure, container),
+      chain,
+      onFailure,
+    )
     return undefined
   }
   const field = resolution.field
@@ -112,6 +112,14 @@ export function resolveNestedContainer(
           )
           return resolved ? [resolved] : []
         }
+        if (!isKnownLeafType(schema, field, entry.type)) {
+          skipRegistration(
+            `type "${entry.type}" not found in the schema`,
+            nextChain,
+            onFailure,
+          )
+          return []
+        }
         if (entry.kind === 'textBlock') {
           return [resolveTextBlockConfig(entry)]
         }
@@ -119,6 +127,35 @@ export function resolveNestedContainer(
       })
     : undefined
   return {container, field, ...(resolvedOf ? {of: resolvedOf} : {})}
+}
+
+function skipRegistration(
+  problem: string,
+  chain: ReadonlyArray<string>,
+  onFailure: 'warn' | 'throw',
+): void {
+  const location =
+    chain.length > 0
+      ? ` (nested inside ${chain.map((type) => `"${type}"`).join(' inside ')})`
+      : ''
+  const message = `registerNode: ${problem}${location}. Registration skipped.`
+  if (onFailure === 'throw') {
+    throw new Error(message)
+  }
+  console.warn(message)
+}
+
+function isKnownLeafType(
+  schema: EditorSchema,
+  field: ChildArrayField,
+  type: string,
+): boolean {
+  return (
+    type === '*' ||
+    type === schema.block.name ||
+    schema.blockObjects.some((blockObject) => blockObject.name === type) ||
+    field.of.some((member) => (member.name ?? member.type) === type)
+  )
 }
 
 function describeContainerFailure(
