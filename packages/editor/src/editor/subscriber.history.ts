@@ -9,6 +9,7 @@ import {
   isPlaceholder,
 } from '../engine/core/apply-context'
 import {subscribeToOperations} from '../engine/core/operation-channel'
+import {record} from '../history'
 import type {PortableTextEditorEngine} from '../types/editor-engine'
 import type {EditorActor} from './editor-machine'
 import {recordUndoStep} from './undo-step'
@@ -24,6 +25,15 @@ export function subscribeHistory({
   editor: PortableTextEditorEngine
 }): () => void {
   let previousUndoStepId = editor.undoStepId
+  // Android applies every update of a composition, where desktop applies only
+  // the committed text. The updates of one Android composition land in the
+  // step its first text change landed in, so undo removes the whole word.
+  let composition:
+    | {
+        of: NonNullable<typeof editor.androidComposition>
+        step: (typeof editor.history.undos)[number]
+      }
+    | undefined
 
   return subscribeToOperations(editor, (event) => {
     if (editorActor.getSnapshot().matches({'edit mode': 'read only'})) {
@@ -66,6 +76,21 @@ export function subscribeHistory({
       return
     }
 
+    const currentComposition = editor.androidComposition
+    if (
+      currentComposition &&
+      composition?.of === currentComposition &&
+      editor.history.undos.at(-1) === composition.step
+    ) {
+      record(
+        editor.history,
+        {operations: [operation], timestamp: new Date()},
+        {merge: true},
+      )
+      previousUndoStepId = currentUndoStepId
+      return
+    }
+
     recordUndoStep({
       history: editor.history,
       op: operation,
@@ -75,6 +100,13 @@ export function subscribeHistory({
       isInNormalization: isInNormalization(event.context),
       selectionBeforeApply: event.beforeSelection,
     })
+
+    const lastStep = editor.history.undos.at(-1)
+    if (!currentComposition) {
+      composition = undefined
+    } else if (operation.type !== 'set.selection' && lastStep) {
+      composition = {of: currentComposition, step: lastStep}
+    }
 
     previousUndoStepId = currentUndoStepId
   })
