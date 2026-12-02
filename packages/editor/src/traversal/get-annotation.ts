@@ -30,14 +30,13 @@ export function getAnnotation(
   }
 
   const block = walk.nodes.at(-1)
-  const [fieldSegment, annotationSegment, ...fieldPath] = walk.rest
+  const [fieldSegment, annotationSegment] = walk.rest
 
   if (
     !block ||
     fieldSegment !== 'markDefs' ||
     (!isKeyedSegment(annotationSegment) &&
       typeof annotationSegment !== 'number') ||
-    fieldPath.some((segment) => typeof segment !== 'string') ||
     !isBlock(snapshot, block.path) ||
     !isTextBlock({schema: snapshot.context.schema}, block.node)
   ) {
