@@ -6,7 +6,7 @@ A Portable Text document is an array of blocks, and blocks hold spans, inline ob
 
 Comparing two paths looks easy and isn't. A keyed segment like `{_key: 'b1'}` is a new object every time it is built, so `===` never matches it, and a deep equality check also compares any other properties it carries. The same node can also be reached by key or by index, `[{_key: 'b1'}]` or `[0]`, but only the key keeps pointing at that block after another block is inserted before it. `pathEquals` and `pathContains` compare keyed segments by `_key`, numbers and strings by value and index tuples such as `[0, '']` by their bounds, and they never treat a key and an index as the same segment. A segment with a `_key` that isn't a string, or one that is neither a key, a field name, an index nor an index tuple, matches nothing. They compare path syntax only and never read a document.
 
-This release compares paths. Finding and walking the nodes of a document come in later releases.
+The lookups read a document without an editor: the node at a path, its parent, ancestors, children and siblings, what kind of node it is, its text, every node in a range, and the schema that applies at that position. They take a snapshot of the document, its schema and its containers, the block objects whose array field holds child nodes, which `compileContainers` builds from declarations.
 
 ## Installation
 

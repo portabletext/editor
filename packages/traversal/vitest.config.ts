@@ -8,6 +8,15 @@ export default defineConfig({
         test: {
           name: 'unit',
           environment: 'node',
+          provide: {withIndexMap: true},
+        },
+      },
+      {
+        plugins: [],
+        test: {
+          name: 'unit (no index map)',
+          environment: 'node',
+          provide: {withIndexMap: false},
         },
       },
     ],
