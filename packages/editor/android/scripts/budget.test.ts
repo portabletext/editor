@@ -83,6 +83,8 @@ describe('the workflow', () => {
       {lang: 'en', file: 'tests/en.enter.test.ts', runMinutes: 90},
       {lang: 'en', file: 'tests/en.insert.break.test.ts', runMinutes: 124},
       {lang: 'en', file: 'tests/en.insert.text.test.ts', runMinutes: 90},
+      {lang: 'ja', file: 'tests/crashes.test.ts', runMinutes: 90},
+      {lang: 'ja', file: 'tests/ja.composition.test.ts', runMinutes: 90},
     ])
   })
 
