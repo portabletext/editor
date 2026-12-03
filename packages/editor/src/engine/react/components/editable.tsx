@@ -25,10 +25,10 @@ import {getAncestor} from '../../../traversal/get-ancestor'
 import {getEnclosingBlock} from '../../../traversal/get-enclosing-block'
 import {getNode} from '../../../traversal/get-node'
 import {getParent} from '../../../traversal/get-parent'
-import {getText} from '../../../traversal/get-text'
 import {isBlock} from '../../../traversal/is-block'
 import {isLeafObject} from '../../../traversal/is-leaf-object'
 import type {PortableTextEditorEngine} from '../../../types/editor-engine'
+import {getTextBlockSpanText} from '../../../utils/util.get-text-block-span-text'
 import {collapse} from '../../core/collapse'
 import {move} from '../../core/move'
 import {subscribeToOperations} from '../../core/operation-channel'
@@ -743,14 +743,17 @@ export const Editable = forwardRef(
                   'pre'
               ) {
                 const block = getParent(editor.snapshot, anchor.path, {
-                  match: (node) =>
+                  match: (node): node is PortableTextTextBlock =>
                     isTextBlock({schema: editor.snapshot.context.schema}, node),
                 })
 
                 if (block) {
-                  const blockText = getText(editor.snapshot, block.path)
-
-                  if (blockText?.includes('\t')) {
+                  if (
+                    getTextBlockSpanText(
+                      {schema: editor.snapshot.context.schema},
+                      block.node,
+                    ).includes('\t')
+                  ) {
                     native = false
                   }
                 }
@@ -1553,13 +1556,18 @@ export const Editable = forwardRef(
                             selection.focus.path,
                           )
                         : undefined
-                    const elementText =
-                      focusBlock !== undefined
-                        ? getText(editor.snapshot, focusBlock.path)
-                        : undefined
                     const isRTL =
-                      elementText !== undefined &&
-                      getDirection(elementText) === 'rtl'
+                      focusBlock !== undefined &&
+                      isTextBlock(
+                        {schema: editor.snapshot.context.schema},
+                        focusBlock.node,
+                      ) &&
+                      getDirection(
+                        getTextBlockSpanText(
+                          {schema: editor.snapshot.context.schema},
+                          focusBlock.node,
+                        ),
+                      ) === 'rtl'
 
                     // COMPAT: Certain browsers don't handle the selection updates
                     // properly. In Chrome, the selection isn't properly extended.
