@@ -45,6 +45,11 @@ function Probe() {
           .join('\n')
       },
       actions: {
+        // Undo, as the editor's undo shortcut does.
+        async undo() {
+          editor.send({type: 'history.undo'})
+          await rendered()
+        },
         // A collaborator sets the first span's text, then the caret moves to its end.
         async remoteText(args) {
           if (typeof args !== 'string') {
