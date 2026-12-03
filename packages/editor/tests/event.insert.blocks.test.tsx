@@ -3,7 +3,12 @@ import {createTestKeyGenerator, toTextspec} from '@portabletext/test'
 import {describe, expect, test, vi} from 'vitest'
 import {userEvent} from 'vitest/browser'
 import {defineSchema} from '../src'
-import {defineBehavior, type InsertPlacement} from '../src/behaviors'
+import {
+  defineBehavior,
+  raise,
+  type Behavior,
+  type InsertPlacement,
+} from '../src/behaviors'
 import {BehaviorPlugin, NodePlugin} from '../src/plugins'
 import {defineContainer} from '../src/renderers/renderer.types'
 import {createTestEditor} from '../src/test/vitest'
@@ -2431,7 +2436,143 @@ describe('event.insert.blocks', () => {
       })
     })
 
-    function createEditor() {
+    test.fails('Scenario: Inserting a container last with `auto` inside a text block', async () => {
+      const {editor} = await createEditor()
+      const point = {path: [0, 'children', 0], offset: 1}
+
+      editor.send({
+        type: 'insert.blocks',
+        blocks: [
+          {_type: 'block', children: [{_type: 'span', text: 'x1'}]},
+          {
+            _type: 'callout',
+            content: [
+              {_type: 'block', children: [{_type: 'span', text: 'x2'}]},
+            ],
+          },
+        ],
+        placement: 'auto',
+        at: {anchor: point, focus: point},
+      })
+
+      await vi.waitFor(() => {
+        expect(toTextspec(editor.getSnapshot().context)).toEqual(
+          [
+            'B: fx1',
+            'CALLOUT:',
+            '  B: x2|',
+            'B: oo',
+            'CALLOUT:',
+            '  B: bar',
+            '  B: baz',
+          ].join('\n'),
+        )
+      })
+    })
+
+    test('Scenario: Aborting a container inserted last with `auto` inside a text block', async () => {
+      const {editor} = await createEditor([
+        defineBehavior({
+          on: 'insert.block',
+          guard: ({event}) => event.block._type === 'callout',
+          actions: [],
+        }),
+      ])
+      const point = {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 1}
+
+      editor.send({type: 'select', at: {anchor: point, focus: point}})
+      editor.send({
+        type: 'insert.blocks',
+        blocks: [
+          {_type: 'block', children: [{_type: 'span', text: 'x1'}]},
+          {
+            _type: 'callout',
+            content: [
+              {_type: 'block', children: [{_type: 'span', text: 'x2'}]},
+            ],
+          },
+        ],
+        placement: 'auto',
+      })
+
+      await vi.waitFor(() => {
+        expect(toTextspec(editor.getSnapshot().context)).toEqual(
+          ['B: fx1|oo', 'CALLOUT:', '  B: bar', '  B: baz'].join('\n'),
+        )
+      })
+    })
+
+    test('Scenario: Inserting a container last with `auto` inside a container that does not allow it', async () => {
+      const {editor} = await createEditor()
+      const point = {path: [1, 'content', 0, 'children', 0], offset: 1}
+
+      editor.send({type: 'select', at: {anchor: point, focus: point}})
+      editor.send({
+        type: 'insert.blocks',
+        blocks: [
+          {_type: 'block', children: [{_type: 'span', text: 'x1'}]},
+          {
+            _type: 'callout',
+            content: [
+              {_type: 'block', children: [{_type: 'span', text: 'x2'}]},
+            ],
+          },
+        ],
+        placement: 'auto',
+      })
+
+      await vi.waitFor(() => {
+        expect(toTextspec(editor.getSnapshot().context)).toEqual(
+          ['B: foo', 'CALLOUT:', '  B: bx1|ar', '  B: baz'].join('\n'),
+        )
+      })
+    })
+
+    test.fails('Scenario: Inserting a text block last with `auto` inside a text block when a Behavior turns it into a container', async () => {
+      const {editor} = await createEditor([
+        defineBehavior({
+          on: 'insert.block',
+          guard: ({snapshot, event}) =>
+            isTextBlock(snapshot.context, event.block) &&
+            getTextBlockText(event.block) === 'x2',
+          actions: [
+            ({event}) => [
+              raise({
+                ...event,
+                block: {_type: 'callout', content: [event.block]},
+              }),
+            ],
+          ],
+        }),
+      ])
+      const point = {path: [0, 'children', 0], offset: 1}
+
+      editor.send({
+        type: 'insert.blocks',
+        blocks: [
+          {_type: 'block', children: [{_type: 'span', text: 'x1'}]},
+          {_type: 'block', children: [{_type: 'span', text: 'x2'}]},
+        ],
+        placement: 'auto',
+        at: {anchor: point, focus: point},
+      })
+
+      await vi.waitFor(() => {
+        expect(toTextspec(editor.getSnapshot().context)).toEqual(
+          [
+            'B: fx1',
+            'CALLOUT:',
+            '  B: x2|',
+            'B: oo',
+            'CALLOUT:',
+            '  B: bar',
+            '  B: baz',
+          ].join('\n'),
+        )
+      })
+    })
+
+    function createEditor(behaviors: Array<Behavior> = []) {
       const keyGenerator = createTestKeyGenerator()
       const fooKey = keyGenerator()
       const fooSpanKey = keyGenerator()
@@ -2487,17 +2628,20 @@ describe('event.insert.blocks', () => {
           },
         ],
         children: (
-          <NodePlugin
-            nodes={[
-              defineContainer({
-                type: 'callout',
-                arrayField: 'content',
-                render: ({attributes, children}) => (
-                  <div {...attributes}>{children}</div>
-                ),
-              }),
-            ]}
-          />
+          <>
+            <NodePlugin
+              nodes={[
+                defineContainer({
+                  type: 'callout',
+                  arrayField: 'content',
+                  render: ({attributes, children}) => (
+                    <div {...attributes}>{children}</div>
+                  ),
+                }),
+              ]}
+            />
+            <BehaviorPlugin behaviors={behaviors} />
+          </>
         ),
       })
     }
