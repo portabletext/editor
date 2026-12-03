@@ -53,8 +53,6 @@ Typed lookups narrow to a specific shape and return `undefined` if the node at t
 - `getAnnotation` - resolves an annotation reference. Annotations live in `markDefs` on a text block, alongside `children` rather than inside it, so `getNode` can't reach one; use `getAnnotation` for a path like `[..., {_key: block}, 'markDefs', {_key: annotation}]`.
 - `getContainer` - the registered editable container at a path, or `undefined` if the node there isn't one
 
-`getText` sits alongside these: it returns the concatenated text content of the node at a path, walking its descendants for a span's text when the node itself isn't a span.
-
 Family walkers move relative to a path:
 
 - `getParent` - the enclosing text block or object node
