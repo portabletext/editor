@@ -33,4 +33,12 @@ describe(isKeyedSegment.name, () => {
   test('an object without a `_key` is not a keyed segment', () => {
     expect(isKeyedSegment({_type: 'block'})).toBe(false)
   })
+
+  test('an object with an undefined `_key` is not a keyed segment', () => {
+    expect(isKeyedSegment({_key: undefined})).toBe(false)
+  })
+
+  test('an object with a number `_key` is not a keyed segment', () => {
+    expect(isKeyedSegment({_key: 1})).toBe(false)
+  })
 })

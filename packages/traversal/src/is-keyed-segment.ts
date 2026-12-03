@@ -1,9 +1,10 @@
 import type {KeyedSegment} from '@portabletext/patches'
 
 /**
- * Returns true if `segment` is a keyed path segment: any non-null object with
- * a `_key` property, such as `{_key: 'b1'}`. Numbers, strings, `null`,
- * `undefined` and objects without a `_key` are not keyed segments.
+ * Returns true if `segment` is a keyed path segment: an object with a string
+ * `_key`, such as `{_key: 'b1'}`. Numbers, strings, `null`, `undefined`,
+ * objects without a `_key` and objects whose `_key` is not a string, such as
+ * `{_key: 1}`, are not keyed segments.
  *
  * @example
  * ```ts
@@ -16,5 +17,10 @@ import type {KeyedSegment} from '@portabletext/patches'
  * @public
  */
 export function isKeyedSegment(segment: unknown): segment is KeyedSegment {
-  return typeof segment === 'object' && segment !== null && '_key' in segment
+  return (
+    typeof segment === 'object' &&
+    segment !== null &&
+    '_key' in segment &&
+    typeof segment._key === 'string'
+  )
 }
