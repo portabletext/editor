@@ -45,12 +45,13 @@
     "clean": "del .turbo && del dist && del node_modules",
     "dev": "pkg-utils watch",
     "test": "vitest --run",
-    "test:unit": "vitest --run --project unit",
-    "test:unit:watch": "vitest --project unit",
+    "test:unit": "vitest --run --project 'unit*'",
+    "test:unit:watch": "vitest --project 'unit*'",
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@portabletext/patches": "workspace:^"
+    "@portabletext/patches": "workspace:^",
+    "@portabletext/schema": "workspace:^"
   },
   "devDependencies": {
     "@portabletext/test": "workspace:^",
