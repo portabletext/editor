@@ -197,6 +197,62 @@ describe.each([
   },
 )
 
+test('Scenario: ArrowLeft in an LTR block next to an inline object carrying RTL `text` moves toward the start of the text', async () => {
+  const keyGenerator = createTestKeyGenerator()
+  const blockKey = keyGenerator()
+  const tokenKey = keyGenerator()
+  const spanKey = keyGenerator()
+  const spanPath = [{_key: blockKey}, 'children', {_key: spanKey}]
+
+  const {editor, locator} = await createTestEditor({
+    keyGenerator,
+    schemaDefinition: defineSchema({
+      inlineObjects: [
+        {name: 'token', fields: [{name: 'text', type: 'string'}]},
+      ],
+    }),
+    initialValue: [
+      {
+        _type: 'block',
+        _key: blockKey,
+        style: 'normal',
+        markDefs: [],
+        children: [
+          {_type: 'token', _key: tokenKey, text: rtl},
+          {_type: 'span', _key: spanKey, text: ltr, marks: []},
+        ],
+      },
+    ],
+  })
+
+  await expect.element(locator.getByText(ltr)).toBeVisible()
+  await userEvent.click(locator)
+  editor.send({
+    type: 'select',
+    at: {
+      anchor: {path: spanPath, offset: 1},
+      focus: {path: spanPath, offset: 1},
+    },
+  })
+  await vi.waitFor(() => {
+    expect(editor.getSnapshot().context.selection).toEqual({
+      anchor: {path: spanPath, offset: 1},
+      focus: {path: spanPath, offset: 1},
+      backward: false,
+    })
+  })
+
+  await userEvent.keyboard('{ArrowLeft}')
+
+  await vi.waitFor(() => {
+    expect(editor.getSnapshot().context.selection).toEqual({
+      anchor: {path: spanPath, offset: 0},
+      focus: {path: spanPath, offset: 0},
+      backward: false,
+    })
+  })
+})
+
 type KeyGenerator = () => string
 
 type Wrap = (

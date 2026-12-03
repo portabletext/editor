@@ -1,12 +1,12 @@
-import {isTextBlockNode} from '@portabletext/schema'
+import {isTextBlock} from '@portabletext/schema'
 import type {
   PortableTextObject,
   PortableTextTextBlock,
 } from '@portabletext/schema'
 import React, {type JSX} from 'react'
 import {serializePath} from '../../../paths/serialize-path'
-import {getText} from '../../../traversal/get-text'
 import {isInline as isInlinePath} from '../../../traversal/is-inline'
+import {getTextBlockSpanText} from '../../../utils/util.get-text-block-span-text'
 import {isElementDecorationsEqual} from '../../dom/utils/range-list'
 import type {Path} from '../../interfaces/path'
 import type {DecoratedRange} from '../../interfaces/text'
@@ -79,10 +79,13 @@ const Element = (props: {
   // for text direction.
   if (
     !isInline &&
-    isTextBlockNode({schema: editor.snapshot.context.schema}, element)
+    isTextBlock({schema: editor.snapshot.context.schema}, element)
   ) {
-    const text = getText(editor.snapshot, props.path)
-    const dir = text !== undefined ? getDirection(text) : undefined
+    const text = getTextBlockSpanText(
+      {schema: editor.snapshot.context.schema},
+      element,
+    )
+    const dir = getDirection(text)
 
     if (dir === 'rtl') {
       attributes.dir = dir

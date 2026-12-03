@@ -1,4 +1,5 @@
 import {defineSchema} from '@portabletext/schema'
+import {createTestKeyGenerator} from '@portabletext/test'
 import {describe, expect, test, vi} from 'vitest'
 import {NodePlugin} from '../src/plugins/plugin.node'
 import {defineContainer, defineTextBlock} from '../src/renderers/renderer.types'
@@ -643,6 +644,92 @@ describe('DOM structure', () => {
       const paragraph = document.querySelector('.callout-paragraph')
       expect(paragraph).not.toEqual(null)
       expect(paragraph!.getAttribute('data-pt-block')).toEqual('text')
+    })
+  })
+
+  test('Scenario: A text block with RTL content gets a `dir="rtl"` attribute', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    await createTestEditor({
+      keyGenerator,
+      schemaDefinition: defineSchema({}),
+      initialValue: [
+        {
+          _key: blockKey,
+          _type: 'block',
+          children: [{_key: spanKey, _type: 'span', text: 'אבג', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+      ],
+    })
+    await vi.waitFor(() => {
+      const el = document.querySelector(
+        `[data-pt-path="[_key==\\"${blockKey}\\"]"]`,
+      )
+      expect(el).not.toEqual(null)
+      expect(el!.getAttribute('dir')).toEqual('rtl')
+    })
+  })
+
+  test('Scenario: A text block with LTR content has no `dir` attribute', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    await createTestEditor({
+      keyGenerator,
+      schemaDefinition: defineSchema({}),
+      initialValue: [
+        {
+          _key: blockKey,
+          _type: 'block',
+          children: [{_key: spanKey, _type: 'span', text: 'foo', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+      ],
+    })
+    await vi.waitFor(() => {
+      const el = document.querySelector(
+        `[data-pt-path="[_key==\\"${blockKey}\\"]"]`,
+      )
+      expect(el).not.toEqual(null)
+      expect(el!.getAttribute('dir')).toEqual(null)
+    })
+  })
+
+  test('Scenario: A text block with LTR spans and an inline object carrying RTL `text` has no `dir` attribute', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const tokenKey = keyGenerator()
+    const spanKey = keyGenerator()
+    await createTestEditor({
+      keyGenerator,
+      schemaDefinition: defineSchema({
+        inlineObjects: [
+          {name: 'token', fields: [{name: 'text', type: 'string'}]},
+        ],
+      }),
+      initialValue: [
+        {
+          _key: blockKey,
+          _type: 'block',
+          children: [
+            {_key: tokenKey, _type: 'token', text: 'אבג'},
+            {_key: spanKey, _type: 'span', text: 'foo', marks: []},
+          ],
+          markDefs: [],
+          style: 'normal',
+        },
+      ],
+    })
+    await vi.waitFor(() => {
+      const el = document.querySelector(
+        `[data-pt-path="[_key==\\"${blockKey}\\"]"]`,
+      )
+      expect(el).not.toEqual(null)
+      expect(el!.getAttribute('dir')).toEqual(null)
     })
   })
 
