@@ -11,9 +11,13 @@ import {
   getEnclosingBlock,
   getFirstChild,
   getParent,
-  getText,
 } from '@portabletext/editor/traversal'
-import {getBlockStartPoint, isEqualPaths} from '@portabletext/editor/utils'
+import {
+  getBlockStartPoint,
+  isEqualPaths,
+  isSpan,
+  isTextBlock,
+} from '@portabletext/editor/utils'
 import {
   createContext,
   type CSSProperties,
@@ -436,13 +440,13 @@ export function Table({
       if (!row) {
         return null
       }
-      return getChildren(snapshot, row.path).map(
-        (cell) => getText(snapshot, cell.path) ?? '',
+      return getChildren(snapshot, row.path).map((cell) =>
+        getCellText(snapshot, cell.path),
       )
     }
     return rows.map((row) => {
       const cell = getChildren(snapshot, row.path).at(dragIndex)
-      return cell ? (getText(snapshot, cell.path) ?? '') : ''
+      return cell ? getCellText(snapshot, cell.path) : ''
     })
   }, [dragKind, dragIndex, editor, path])
 
@@ -790,4 +794,20 @@ function isEqualCellRange(a: CellRange | null, b: CellRange | null): boolean {
     return false
   }
   return a.r0 === b.r0 && a.r1 === b.r1 && a.c0 === b.c0 && a.c1 === b.c1
+}
+
+function getCellText(snapshot: EditorSnapshot, path: Path): string {
+  return getChildren(snapshot, path)
+    .map((child) =>
+      isTextBlock({schema: snapshot.context.schema}, child.node)
+        ? child.node.children
+            .map((inlineChild) =>
+              isSpan({schema: snapshot.context.schema}, inlineChild)
+                ? inlineChild.text
+                : '',
+            )
+            .join('')
+        : getCellText(snapshot, child.path),
+    )
+    .join('')
 }
