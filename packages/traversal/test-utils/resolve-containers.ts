@@ -1,9 +1,9 @@
-import type {Schema} from '@portabletext/schema'
 import {
   compileContainers,
   type ContainerDeclaration,
-} from '../src/schema/compile-containers'
-import type {Containers} from '../src/schema/container-types'
+  type Containers,
+  type Schema,
+} from '@portabletext/schema'
 
 /**
  * Stands in for the editor's `resolveContainers` test helper in suites

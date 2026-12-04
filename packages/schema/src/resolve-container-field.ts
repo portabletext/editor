@@ -1,7 +1,6 @@
 // Keep in sync with `packages/editor/src/schema/resolve-container-field.ts`.
-import type {FieldDefinition, OfDefinition} from '@portabletext/schema'
-import type {EditorSchema} from '../editor/editor-schema'
 import type {ChildArrayField} from './container-types'
+import type {FieldDefinition, OfDefinition, Schema} from './schema'
 
 /**
  * JSON primitive type names. Arrays containing only primitive types don't
@@ -71,7 +70,7 @@ function findInlineDeclarationIn(
 }
 
 function findInlineFields(
-  schema: EditorSchema,
+  schema: Schema,
   type: string,
   fieldName: string,
 ): ReadonlyArray<FieldDefinition> | undefined {
@@ -148,7 +147,7 @@ function findInlineFields(
  * the shape with the matching field (rejecting empty-fields placeholders).
  */
 export function resolveContainerFieldResolution(
-  schema: EditorSchema,
+  schema: Schema,
   type: string,
   fieldName: string,
   parentOf?: ReadonlyArray<OfDefinition>,
@@ -190,23 +189,4 @@ export function resolveContainerFieldResolution(
   }
 
   return resolveFieldOn(fields, fieldName)
-}
-
-/**
- * Convenience wrapper over {@link resolveContainerFieldResolution} for
- * callers that only need the field and not the failure reason.
- */
-export function resolveContainerField(
-  schema: EditorSchema,
-  type: string,
-  fieldName: string,
-  parentOf?: ReadonlyArray<OfDefinition>,
-): ChildArrayField | undefined {
-  const resolution = resolveContainerFieldResolution(
-    schema,
-    type,
-    fieldName,
-    parentOf,
-  )
-  return 'field' in resolution ? resolution.field : undefined
 }

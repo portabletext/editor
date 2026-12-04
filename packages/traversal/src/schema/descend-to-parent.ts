@@ -1,9 +1,9 @@
 // Keep in sync with `packages/editor/src/schema/descend-to-parent.ts`.
+import type {RegisteredContainer} from '@portabletext/schema'
 import type {Path} from '../engine/interfaces/path'
 import {getAncestors} from '../traversal/get-ancestors'
 import {isObject} from '../traversal/is-object'
 import type {TraversalSnapshot} from '../traversal/traversal-snapshot'
-import type {RegisteredContainer} from './container-types'
 import {resolveContainerAt} from './resolve-container-at'
 
 /**

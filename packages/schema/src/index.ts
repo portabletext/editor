@@ -1,3 +1,13 @@
+export {compileContainers} from './compile-containers'
+export type {
+  BlockObjectDeclaration,
+  ContainerDeclaration,
+} from './compile-containers'
+export type {
+  Containers,
+  RegisteredContainer,
+  RegisteredPositional,
+} from './container-types'
 export {compileSchema} from './compile-schema'
 export {getSubSchema} from './get-sub-schema'
 export {

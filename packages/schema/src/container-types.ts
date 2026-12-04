@@ -1,5 +1,5 @@
 // Keep in sync with `packages/editor/src/schema/container-types.ts`.
-import type {FieldDefinition, OfDefinition} from '@portabletext/schema'
+import type {FieldDefinition, OfDefinition} from './schema'
 
 /**
  * Public view of a registered editable container, surfaced on

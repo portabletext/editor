@@ -101,6 +101,60 @@ ancestors; it takes exactly one inherited value. When the `of` has no
 `{type: 'block'}` member at all, the container allows objects only, with no
 text formatting.
 
+### `compileContainers`
+
+```ts
+import {
+  compileContainers,
+  compileSchema,
+  defineSchema,
+} from '@portabletext/schema'
+
+const schema = compileSchema(
+  defineSchema({
+    blockObjects: [
+      {
+        name: 'table',
+        fields: [
+          {
+            name: 'rows',
+            type: 'array',
+            of: [
+              {
+                type: 'object',
+                name: 'row',
+                fields: [
+                  {name: 'content', type: 'array', of: [{type: 'block'}]},
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  }),
+)
+
+const containers = compileContainers(schema, [
+  {
+    kind: 'container',
+    type: 'table',
+    arrayField: 'rows',
+    of: [{kind: 'container', type: 'row', arrayField: 'content'}],
+  },
+])
+// containers.get('table')?.field.name === 'rows'
+```
+
+`compileContainers` resolves container declarations against a schema into a
+`Containers` map, keyed by type. A declaration names an object type and the
+array field that holds its child nodes. Declarations nested in `of` apply only
+to the children of that container. A `{kind: 'blockObject', type}` entry in
+`of` makes `type` a block object among that container's children, even where a
+top-level declaration makes it a container. A declaration that doesn't match
+the schema is skipped with a `console.warn`, along with the declarations
+nested inside it.
+
 ## Reference
 
 ### Guards

@@ -4,16 +4,6 @@ export type {TextDirection} from './engine/types/types'
 export {isKeyedSegment} from './is-keyed-segment'
 export {pathContains} from './path-contains'
 export {pathEquals} from './path-equals'
-export {compileContainers} from './schema/compile-containers'
-export type {
-  BlockObjectDeclaration,
-  ContainerDeclaration,
-} from './schema/compile-containers'
-export type {
-  Containers,
-  RegisteredContainer,
-  RegisteredPositional,
-} from './schema/container-types'
 export {comparePoints} from './traversal/compare-points'
 export {getAncestor} from './traversal/get-ancestor'
 export {getAncestors} from './traversal/get-ancestors'

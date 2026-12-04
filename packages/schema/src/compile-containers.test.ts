@@ -1,9 +1,10 @@
-import {compileSchema, defineSchema} from '@portabletext/schema'
 import {describe, expect, test, vi} from 'vitest'
 import {
   compileContainers,
   type ContainerDeclaration,
 } from './compile-containers'
+import {compileSchema} from './compile-schema'
+import {defineSchema} from './define-schema'
 
 describe(compileContainers.name, () => {
   const calloutSchema = compileSchema(
