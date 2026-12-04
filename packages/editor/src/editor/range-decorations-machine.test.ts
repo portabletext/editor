@@ -38,7 +38,7 @@ function createEditorEngineStub(
 function startReadyActor(blockKey: string, spanKey: string) {
   const editorEngine = createEditorEngineStub(blockKey, spanKey)
   const actor = createActor(rangeDecorationsMachine, {
-    input: {readOnly: false, schema: {} as EditorSchema, editorEngine},
+    input: {schema: {} as EditorSchema, editorEngine},
   })
   actor.start()
   actor.send({type: 'ready'})
@@ -1167,7 +1167,6 @@ describe(rangeDecorationsMachine.id, () => {
     }
     const crossBlockActor = createActor(rangeDecorationsMachine, {
       input: {
-        readOnly: false,
         schema: {} as EditorSchema,
         editorEngine: {
           operationListeners: {before: [], after: []},
@@ -1260,7 +1259,6 @@ describe(rangeDecorationsMachine.id, () => {
     }
     const actor = createActor(rangeDecorationsMachine, {
       input: {
-        readOnly: false,
         schema: {} as EditorSchema,
         editorEngine: {
           operationListeners: {before: [], after: []},
@@ -1320,7 +1318,6 @@ describe(rangeDecorationsMachine.id, () => {
     }
     const actor = createActor(rangeDecorationsMachine, {
       input: {
-        readOnly: false,
         schema: {} as EditorSchema,
         editorEngine: {
           operationListeners: {before: [], after: []},
@@ -1630,7 +1627,7 @@ describe(rangeDecorationsMachine.id, () => {
     ])
   })
 
-  test('Scenario: a read-only editor still transforms and delivers mappings for a registered decoration', () => {
+  test('Scenario: a remote `insert.text` before a registered decoration moves it and delivers a remote mapping', () => {
     const keyGenerator = createTestKeyGenerator()
     const blockKey = keyGenerator()
     const spanKey = keyGenerator()
@@ -1641,7 +1638,7 @@ describe(rangeDecorationsMachine.id, () => {
     }
     const editorEngine = createEditorEngineStub(blockKey, spanKey)
     const actor = createActor(rangeDecorationsMachine, {
-      input: {readOnly: true, schema: {} as EditorSchema, editorEngine},
+      input: {schema: {} as EditorSchema, editorEngine},
     })
     actor.start()
     actor.send({type: 'ready'})
@@ -1687,7 +1684,7 @@ describe(rangeDecorationsMachine.id, () => {
     expect(decoratedRangeIds(actor)).toEqual(['a'])
   })
 
-  test("Scenario: a read-only editor keeps not moving the legacy prop's decoration", () => {
+  test("Scenario: a remote `insert.text` before the legacy prop's decoration moves it and calls `onMoved` with a remote origin", () => {
     const keyGenerator = createTestKeyGenerator()
     const blockKey = keyGenerator()
     const spanKey = keyGenerator()
@@ -1698,19 +1695,19 @@ describe(rangeDecorationsMachine.id, () => {
     }
     const editorEngine = createEditorEngineStub(blockKey, spanKey)
     const actor = createActor(rangeDecorationsMachine, {
-      input: {readOnly: true, schema: {} as EditorSchema, editorEngine},
+      input: {schema: {} as EditorSchema, editorEngine},
     })
     actor.start()
     actor.send({type: 'ready'})
 
     const onMoved = vi.fn()
+    const component = () => null as never
+    const rangeDecoration = {component, selection: selectionA, onMoved}
     actor.send({
       type: 'source updated',
       sourceKey: 'prop',
       kind: 'prop',
-      rangeDecorations: [
-        {component: () => null as never, selection: selectionA, onMoved},
-      ],
+      rangeDecorations: [rangeDecoration],
     })
 
     actor.send({
@@ -1721,10 +1718,23 @@ describe(rangeDecorationsMachine.id, () => {
         offset: 0,
         text: 'XY',
       },
-      origin: 'local',
+      origin: 'remote',
     })
 
-    expect(onMoved).not.toHaveBeenCalled()
+    const movedSelectionA = {
+      anchor: {path: spanPath, offset: 2},
+      focus: {path: spanPath, offset: 5},
+    }
+
+    expect(onMoved.mock.calls).toEqual([
+      [
+        {
+          newSelection: movedSelectionA,
+          rangeDecoration,
+          origin: 'remote',
+        },
+      ],
+    ])
     expect(
       actor
         .getSnapshot()
@@ -1732,6 +1742,6 @@ describe(rangeDecorationsMachine.id, () => {
           anchor: decoratedRange.anchor,
           focus: decoratedRange.focus,
         })),
-    ).toEqual([selectionA])
+    ).toEqual([movedSelectionA])
   })
 })
