@@ -33,9 +33,17 @@ function containsOnlyPrimitiveTypes(field: ChildArrayField): boolean {
   return field.of.every((member) => PRIMITIVE_TYPES.has(member.type))
 }
 
-function synthesizeBlockChildrenField(schema: EditorSchema): ChildArrayField {
+function synthesizeBlockChildrenField(
+  schema: EditorSchema,
+  parentOf: ReadonlyArray<OfDefinition> | undefined,
+): ChildArrayField {
+  const blockMember = parentOf?.find((member) => member.type === 'block')
+  const inlineObjects =
+    blockMember && 'inlineObjects' in blockMember && blockMember.inlineObjects
+      ? blockMember.inlineObjects
+      : schema.inlineObjects
   const ofMembers: Array<OfDefinition> = [{type: 'span'}]
-  for (const inlineObject of schema.inlineObjects) {
+  for (const inlineObject of inlineObjects) {
     ofMembers.push({type: inlineObject.name})
   }
   return {name: 'children', type: 'array', of: ofMembers}
@@ -166,7 +174,7 @@ export function resolveContainerFieldResolution(
       // a field mistake, not a type mistake.
       return {failure: 'field-missing'}
     }
-    return {field: synthesizeBlockChildrenField(schema)}
+    return {field: synthesizeBlockChildrenField(schema, parentOf)}
   }
 
   if (parentOf) {

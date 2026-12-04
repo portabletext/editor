@@ -550,6 +550,101 @@ describe(compileContainers.name, () => {
     )
   })
 
+  test('gives a nested text block the inline objects of its container', () => {
+    const schema = compileSchema(
+      defineSchema({
+        inlineObjects: [{name: 'stock'}, {name: 'mention'}],
+        blockObjects: [
+          {
+            name: 'callout',
+            fields: [
+              {
+                name: 'content',
+                type: 'array',
+                of: [{type: 'block', inlineObjects: [{name: 'mention'}]}],
+              },
+            ],
+          },
+        ],
+      }),
+    )
+
+    expect(
+      compileContainers(schema, [
+        {
+          kind: 'container',
+          type: 'callout',
+          arrayField: 'content',
+          of: [{kind: 'container', type: 'block', arrayField: 'children'}],
+        },
+      ]),
+    ).toEqual(
+      new Map([
+        [
+          'callout',
+          {
+            kind: 'container',
+            type: 'callout',
+            field: {
+              name: 'content',
+              type: 'array',
+              of: [
+                {
+                  type: 'block',
+                  annotations: [],
+                  decorators: [],
+                  inlineObjects: [{name: 'mention', fields: []}],
+                  lists: [],
+                  styles: [{name: 'normal', title: 'Normal', value: 'normal'}],
+                },
+              ],
+            },
+            of: [
+              {
+                kind: 'container',
+                type: 'block',
+                field: {
+                  name: 'children',
+                  type: 'array',
+                  of: [{type: 'span'}, {type: 'mention'}],
+                },
+              },
+            ],
+          },
+        ],
+      ]),
+    )
+  })
+
+  test('gives a top-level text block the root inline objects', () => {
+    const schema = compileSchema(
+      defineSchema({
+        inlineObjects: [{name: 'stock'}, {name: 'mention'}],
+      }),
+    )
+
+    expect(
+      compileContainers(schema, [
+        {kind: 'container', type: 'block', arrayField: 'children'},
+      ]),
+    ).toEqual(
+      new Map([
+        [
+          'block',
+          {
+            kind: 'container',
+            type: 'block',
+            field: {
+              name: 'children',
+              type: 'array',
+              of: [{type: 'span'}, {type: 'stock'}, {type: 'mention'}],
+            },
+          },
+        ],
+      ]),
+    )
+  })
+
   test('warns with chain context when a nested registration is unresolvable', () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
     try {
