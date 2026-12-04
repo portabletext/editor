@@ -26,17 +26,15 @@ import {
   isEqualChildren,
   isEqualMarks,
 } from '../internal-utils/equality'
+import {parseBlockAtDestination} from '../internal-utils/parse-block-at-destination'
 import {toEngineBlock} from '../internal-utils/values'
-import {getDeclarationsInScope} from '../schema/declarations-in-scope'
 import {getEnclosingBlock} from '../traversal/get-enclosing-block'
 import {getParent} from '../traversal/get-parent'
-import {getPathSubSchema} from '../traversal/get-path-sub-schema'
 import {getSibling} from '../traversal/get-sibling'
 import {getSpan} from '../traversal/get-span'
 import {getTextBlock} from '../traversal/get-text-block'
 import type {EditorSelection} from '../types/editor'
 import type {PortableTextEditorEngine} from '../types/editor-engine'
-import {parseBlock} from '../utils/parse-blocks'
 import {isEmptyTextBlock} from '../utils/util.is-empty-text-block'
 import {isKeyedSegment} from '../utils/util.is-keyed-segment'
 import type {
@@ -97,18 +95,11 @@ export const insertBlockOperationImplementation: OperationImplementation<
     : editor.snapshot.context.value.length > 0
       ? editorEnd(editor, []).path
       : undefined
-  const schema = destinationPath
-    ? getPathSubSchema(snapshot, destinationPath)
-    : context.schema
-
-  const parsedBlock = parseBlock({
+  const parsedBlock = parseBlockAtDestination({
+    snapshot,
     block: operation.block,
+    destinationPath,
     keyGenerator: context.keyGenerator,
-    profile: 'strict',
-    schema,
-    scope: destinationPath
-      ? getDeclarationsInScope(snapshot, destinationPath)
-      : undefined,
   })
 
   if (!parsedBlock) {
