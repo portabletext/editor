@@ -96,6 +96,40 @@ describe(compileContainers.name, () => {
     )
   })
 
+  test('resolves a text block container under a renamed block type', () => {
+    const schema = compileSchema(defineSchema({block: {name: 'myBlock'}}))
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      expect(
+        compileContainers(schema, [
+          {
+            kind: 'container',
+            type: 'myBlock',
+            arrayField: 'children',
+          },
+        ]),
+      ).toEqual(
+        new Map([
+          [
+            'myBlock',
+            {
+              kind: 'container',
+              type: 'myBlock',
+              field: {
+                name: 'children',
+                type: 'array',
+                of: [{type: 'span'}],
+              },
+            },
+          ],
+        ]),
+      )
+      expect(warnSpy.mock.calls).toEqual([])
+    } finally {
+      warnSpy.mockRestore()
+    }
+  })
+
   test('pre-resolves nested containers, attaching resolved fields at each level', () => {
     const tableSchema = compileSchema(
       defineSchema({
