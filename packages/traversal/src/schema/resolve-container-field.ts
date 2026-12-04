@@ -131,8 +131,8 @@ function findInlineFields(
  * type, missing field, non-array field, or primitive-only array field.
  *
  * Resolves the type by looking at:
- *   1. The synthesized `block` container (text blocks; field is
- *      `'children'`).
+ *   1. The synthesized text block container (`schema.block.name`; field
+ *      is `'children'`).
  *   2. The schema's `blockObjects` for a matching root-declared type.
  *   3. Inline block-object declarations found anywhere in the schema's
  *      `of` tree (for types referenced as inline declarations rather than
@@ -147,7 +147,7 @@ export function resolveContainerFieldResolution(
   fieldName: string,
   parentOf?: ReadonlyArray<OfDefinition>,
 ): ContainerFieldResolution {
-  if (type === 'block') {
+  if (type === schema.block.name) {
     if (fieldName !== 'children') {
       // Text blocks have exactly one child array. Any other field name is
       // a field mistake, not a type mistake.
