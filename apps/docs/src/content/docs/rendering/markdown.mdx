@@ -6,7 +6,7 @@ description: Render Portable Text as Markdown strings using @portabletext/markdo
 import {PackageManagers} from 'starlight-package-managers'
 
 :::note[Prerequisites]
-This guide covers `@portabletext/markdown` **v1.x** ([changelog](https://github.com/portabletext/editor/releases)). No framework dependencies. Works in Node.js, Deno, edge runtimes, and browsers.
+This guide covers `@portabletext/markdown` **v2.x** ([changelog](https://github.com/portabletext/markdown/blob/main/CHANGELOG.md)). No framework dependencies. Works in Node.js, Deno, edge runtimes, and browsers.
 :::
 
 `@portabletext/markdown` renders Portable Text blocks as Markdown strings. Use it to generate Markdown for static site generators, README files, AI prompts, or any system that consumes Markdown.
@@ -117,29 +117,34 @@ Supply your own `types.<name>` renderer to override any of the defaults.
 | `unknownListItem`   | Fallback for unregistered list items       |
 | `unknownMark`       | Fallback for unregistered marks            |
 
-By default, unknown types render as JSON code blocks. Unknown marks, block styles, and list items pass through their children unchanged.
+By default, an unknown block object renders as a `json:object` fence and an unknown inline object as a `json:object`-tagged code span. `markdownToPortableText` reads both back into the same object, generating a `_key` if the object had none. Unknown marks and block styles pass through their children unchanged, and unknown list items render as bullet items.
 
 ## Supported features
 
-| Feature          | PT to Markdown |
-| ---------------- | :------------: |
-| Headings (h1-h6) |       ✅       |
-| Paragraphs       |       ✅       |
-| Bold             |       ✅       |
-| Italic           |       ✅       |
-| Inline code      |       ✅       |
-| Strikethrough    |       ✅       |
-| Links            |       ✅       |
-| Blockquotes      |       ✅       |
-| Ordered lists    |       ✅       |
-| Unordered lists  |       ✅       |
-| Nested lists     |       ✅       |
-| Code blocks      |       ✅       |
-| Horizontal rules |       ✅       |
-| Images           |       ✅       |
-| Tables           |       ✅       |
-| HTML blocks      |       ✅       |
-| Callouts         |       ✅       |
+| Feature                               | PT to Markdown |
+| ------------------------------------- | :------------: |
+| Headings (h1-h6)                      |       ✅       |
+| Paragraphs                            |       ✅       |
+| Bold                                  |       ✅       |
+| Italic                                |       ✅       |
+| Inline code                           |       ✅       |
+| Strikethrough                         |       ✅       |
+| Links                                 |       ✅       |
+| Blockquotes                           |       ✅       |
+| Ordered lists                         |       ✅       |
+| Unordered lists                       |       ✅       |
+| Task lists                            |       ✅       |
+| Nested lists                          |       ✅       |
+| Code blocks                           |       ✅       |
+| Horizontal rules                      |       ✅       |
+| Images                                |       ✅       |
+| Tables                                |       ✅       |
+| HTML blocks                           |       ✅       |
+| Callouts                              |       ✅       |
+| Underline (`<u>`)                     |       ✅       |
+| Hard breaks                           |       ✅       |
+| Inline images                         |       ✅       |
+| Custom objects (`json:object` fences) |       ✅       |
 
 :::note
 This package uses markdown-it as its Markdown parser. Remark and unified plugins are not compatible.

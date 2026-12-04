@@ -161,7 +161,7 @@ A `json:object` fence or tagged span whose body is not a JSON object with a non-
 
 ### 5. Identity does not round-trip for text blocks
 
-Text block and span keys are regenerated on every parse, and adjacent spans with identical marks merge into one. Unknown objects keep their `_key` through the round trip, since it travels inside the JSON payload.
+Text block and span keys are regenerated on every parse, and adjacent spans with identical marks merge into one. Unknown objects keep their `_key` through the round trip, since it travels inside the JSON payload; a missing or empty `_key` is generated on parse. When the Markdown is an edited version of a stored value, use [`applyMarkdownEdit`](https://github.com/portabletext/markdown/blob/main/docs/apply-markdown-edit.md) instead of `markdownToPortableText`: it returns the same content with the stored keys kept wherever the edit left a block recognizable.
 
 ```ts continue
 portableTextToMarkdown([
@@ -182,7 +182,9 @@ markdownToPortableText('**foobar**')
 
 ### 6. Hard breaks round-trip through a dedicated channel
 
-A `\n` inside a span's text and hard-break syntax (two or more trailing spaces, or a backslash, before the newline) are exclusive counterparts in both directions: a `\n` always renders as hard-break syntax on the way out, and hard-break syntax always becomes `\n` on the way in, never the space a soft wrap joins with.
+A `\n` inside a span's text and hard-break syntax (two or more trailing spaces, or a backslash, before the newline) are exclusive counterparts in both directions: a `\n` always renders as hard-break syntax on the way out, and hard-break syntax always becomes `\n` on the way in, never the space a soft wrap joins with. Inline code is the exception: a `\n` in code-marked text is written as is and reads back as a space.
+
+In a heading, the break is written in a form the heading can hold: an `h1` or `h2` becomes a setext heading (underlined with `===` or `---`) wherever that parses back as the same heading, and otherwise uses `<br>`, like an `h3` to `h6`. A table cell uses `<br />`. All of them read back as `\n`.
 
 ```ts continue
 markdownToPortableText('line one\nline two')
@@ -202,7 +204,7 @@ portableTextToMarkdown([
 
 ## Exceptions
 
-Five named exceptions qualify the fixpoint claim in guarantee 2 above.
+Four named exceptions qualify the fixpoint claim in guarantee 2 above.
 
 **The reserved `json:object` info string.** A `code` object whose `language` is literally `json:object` loses that language on serialization: emitting it would make the code block re-parse as an embedded object whenever its content happens to be typed JSON. The code itself survives.
 
@@ -252,23 +254,6 @@ portableTextToMarkdown([
 markdownToPortableText('see www.example.com/\\*x\\* today')
 // -> text back to 'see www.example.com/*x* today' (byte-identical), split across three spans:
 //    'see ' (no marks), 'www.example.com/' (marks: ['<generated link key>']), '*x* today' (no marks)
-```
-
-**Heading hard-break structural split.** A hard break inside a heading forces a structural split into a second block on reparse, since an ATX heading is single-line. The text itself still survives, split across the two blocks.
-
-```ts continue
-portableTextToMarkdown([
-  {
-    _type: 'block',
-    style: 'h1',
-    children: [{_type: 'span', text: 'foo\nbar', marks: []}],
-  },
-])
-// -> '# foo  \nbar' (hard-break syntax: two trailing spaces before the newline)
-
-markdownToPortableText('# foo  \nbar')
-// -> two blocks: {style: 'h1', children: [{text: 'foo'}]}, {style: 'normal', children: [{text: 'bar'}]}
-// (the span text survives, split across the two blocks; block identity doesn't)
 ```
 
 **CommonMark-inherent whitespace trimming.** Leading or trailing whitespace that CommonMark's own block parsing trims isn't part of the fixpoint claim.
