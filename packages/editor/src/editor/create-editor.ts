@@ -61,7 +61,6 @@ export function createInternalEditor(config: EditorConfig): {
   const editable = createEditableAPI(editorEngine, editorActor)
   const rangeDecorationsActor = createActor(rangeDecorationsMachine, {
     input: {
-      readOnly: Boolean(config.readOnly),
       schema: editorActor.getSnapshot().context.schema,
       editorEngine,
     },
@@ -245,26 +244,6 @@ function createActors(config: {
   config.subscriptions.push(() => {
     const subscription = syncActor.on('*', (event) => {
       config.editorActor.send(event)
-    })
-
-    return () => {
-      subscription.unsubscribe()
-    }
-  })
-
-  config.subscriptions.push(() => {
-    let previousReadOnly: boolean | undefined
-
-    const subscription = config.editorActor.subscribe((snapshot) => {
-      const readOnly = snapshot.matches({'edit mode': 'read only'})
-
-      if (readOnly !== previousReadOnly) {
-        previousReadOnly = readOnly
-        config.rangeDecorationsActor.send({
-          type: 'update read only',
-          readOnly,
-        })
-      }
     })
 
     return () => {

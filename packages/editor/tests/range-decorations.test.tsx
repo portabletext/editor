@@ -710,6 +710,95 @@ describe('RangeDecorations', () => {
     })
   })
 
+  test('Scenario: A remote edit moves a Range Decoration on a read-only editor', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+
+    const initialValue = [
+      {
+        _type: 'block',
+        _key: blockKey,
+        children: [{_type: 'span', _key: spanKey, text: 'foo bar', marks: []}],
+        markDefs: [],
+      },
+    ]
+
+    const onMoved = vi.fn()
+
+    const rangeDecoration: RangeDecoration = {
+      component: (props) => (
+        <span data-testid="range-decoration">{props.children}</span>
+      ),
+      onMoved,
+      selection: {
+        anchor: {
+          path: [{_key: blockKey}, 'children', {_key: spanKey}],
+          offset: 4,
+        },
+        focus: {
+          path: [{_key: blockKey}, 'children', {_key: spanKey}],
+          offset: 7,
+        },
+      },
+    }
+
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      initialValue,
+      editableProps: {
+        rangeDecorations: [rangeDecoration],
+      },
+    })
+
+    await expect
+      .element(locator.getByTestId('range-decoration'))
+      .toHaveTextContent('bar')
+
+    editor.send({type: 'update readOnly', readOnly: true})
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.readOnly).toEqual(true)
+    })
+
+    editor.send({
+      type: 'apply',
+      patches: [
+        diffMatchPatch('foo bar', 'baz foo bar', [
+          {_key: blockKey},
+          'children',
+          {_key: spanKey},
+          'text',
+        ]),
+      ],
+    })
+
+    await vi.waitFor(() => {
+      expect(onMoved.mock.calls).toEqual([
+        [
+          {
+            newSelection: {
+              anchor: {
+                path: [{_key: blockKey}, 'children', {_key: spanKey}],
+                offset: 8,
+              },
+              focus: {
+                path: [{_key: blockKey}, 'children', {_key: spanKey}],
+                offset: 11,
+              },
+            },
+            rangeDecoration,
+            origin: 'remote',
+          },
+        ],
+      ])
+    })
+
+    await expect
+      .element(page.getByTestId('range-decoration'))
+      .toHaveTextContent('bar')
+  })
+
   test('Scenario: A repair triggered by a remote patch reports a remote origin', async () => {
     const keyGenerator = createTestKeyGenerator()
     const blockKey = keyGenerator()

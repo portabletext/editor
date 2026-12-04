@@ -626,7 +626,6 @@ export const rangeDecorationsMachine = setup({
   types: {
     context: {} as {
       sources: Array<RangeDecorationSource>
-      readOnly: boolean
       schema: EditorSchema
       editorEngine: PortableTextEditorEngine
       decorate: {fn: (nodeEntry: NodeEntry) => Array<Range>}
@@ -643,7 +642,6 @@ export const rangeDecorationsMachine = setup({
       sourceUpdateChanged: boolean
     },
     input: {} as {
-      readOnly: boolean
       schema: EditorSchema
       editorEngine: PortableTextEditorEngine
     },
@@ -670,22 +668,9 @@ export const rangeDecorationsMachine = setup({
           type: 'engine operation'
           operation: EngineOperation
           origin: 'local' | 'remote'
-        }
-      | {
-          type: 'update read only'
-          readOnly: boolean
         },
   },
   actions: {
-    'assign readOnly': assign({
-      readOnly: ({context, event}) => {
-        if (event.type !== 'update read only') {
-          return context.readOnly
-        }
-
-        return event.readOnly
-      },
-    }),
     'update decorate': assign({
       decorate: ({context}) => {
         return {
@@ -878,7 +863,7 @@ export const rangeDecorationsMachine = setup({
               mappings: result.mappings,
             })
           }
-        } else if (!context.readOnly) {
+        } else {
           source.decoratedRanges = movePropDecoratedRanges(
             source.decoratedRanges,
             event.operation,
@@ -909,7 +894,6 @@ export const rangeDecorationsMachine = setup({
 }).createMachine({
   id: 'range decorations',
   context: ({input}) => ({
-    readOnly: input.readOnly,
     sources: [],
     schema: input.schema,
     editorEngine: input.editorEngine,
@@ -921,11 +905,6 @@ export const rangeDecorationsMachine = setup({
   invoke: {
     src: 'engine operation listener',
     input: ({context}) => ({editorEngine: context.editorEngine}),
-  },
-  on: {
-    'update read only': {
-      actions: ['assign readOnly'],
-    },
   },
   initial: 'setting up',
   states: {

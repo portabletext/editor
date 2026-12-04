@@ -70,8 +70,9 @@ export type Editor = {
    * after `unregister` are no-ops.
    *
    * Registered decorations keep transforming and delivering `onMapped`
-   * while the editor is read-only; the `rangeDecorations` prop freezes
-   * when read-only.
+   * while the editor is read-only. Decorations passed through the
+   * `rangeDecorations` prop likewise keep transforming and delivering
+   * `onMoved`.
    *
    * This is the low-level primitive higher-level decoration tooling
    * builds on.

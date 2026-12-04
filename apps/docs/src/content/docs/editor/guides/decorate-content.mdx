@@ -23,7 +23,7 @@ The editor gives you two ways to decorate content:
 | Identity       | None                                 | A stable `id` per decoration, matched across updates              |
 | Edits          | An `onMoved` callback per decoration | `moved`, `content-changed`, and `lost` events, batched per change |
 | Live positions | Not available                        | Read with `useDecorations`                                        |
-| Read-only mode | Freezes                              | Keeps following remote edits                                      |
+| Read-only mode | Keeps following remote edits         | Keeps following remote edits                                      |
 
 Use the `rangeDecorations` prop for simple highlights that one editable owns. [Customize editor rendering](/editor/guides/custom-rendering/#range-decorations) documents it. Use decoration layers when several features decorate the same editor, or when you need to track decorations through edits. The rest of this guide covers decoration layers.
 
