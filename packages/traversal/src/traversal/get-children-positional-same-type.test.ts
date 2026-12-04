@@ -1,10 +1,13 @@
 // Keep in sync with `packages/editor/src/traversal/get-children-positional-same-type.test.ts`.
-import {compileSchema, defineSchema} from '@portabletext/schema'
+import {
+  compileContainers,
+  compileSchema,
+  defineSchema,
+} from '@portabletext/schema'
 import {describe, expect, test} from 'vitest'
 import {buildBlockIndexMap} from '../../test-utils/build-block-index-map'
 import {defineContainer} from '../../test-utils/define-container'
 import type {Node} from '../engine/interfaces/node'
-import {compileContainers} from '../schema/compile-containers'
 import {getChildren} from './get-children'
 import type {TraversalSnapshot} from './traversal-snapshot'
 

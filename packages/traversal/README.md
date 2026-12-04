@@ -15,11 +15,12 @@ npm install @portabletext/traversal
 Every lookup takes a `TraversalSnapshot`: the document, its schema and its containers.
 
 ```ts
-import {compileSchema, defineSchema} from '@portabletext/schema'
 import {
   compileContainers,
-  type TraversalSnapshot,
-} from '@portabletext/traversal'
+  compileSchema,
+  defineSchema,
+} from '@portabletext/schema'
+import type {TraversalSnapshot} from '@portabletext/traversal'
 
 const schema = compileSchema(
   defineSchema({
@@ -76,51 +77,7 @@ const snapshot: TraversalSnapshot = {
 
 A snapshot can also carry an `indexMap`: a `ReadonlyMap<string, number>` from each node's serialized keyed path (e.g. `[_key=="c1"].content[_key=="b2"]`) to its index among its siblings. With it, a keyed lookup jumps straight to the node instead of scanning. The map is only a shortcut: a lookup uses an entry only when the node at that index has the expected `_key`, and scans otherwise, so a missing or stale map gives the same answers when sibling keys are unique.
 
-### `compileContainers`
-
-Resolves container declarations against a schema into the `Containers` map a snapshot carries. A declaration names an object type and the array field that holds its child nodes. Declarations nested in `of` apply only to the children of that container. A `{kind: 'blockObject', type}` entry in `of` makes `type` a block object among that container's children, even where a top-level declaration makes it a container. A declaration that doesn't match the schema is skipped with a `console.warn`.
-
-```ts continue
-import {compileContainers as cc} from '@portabletext/traversal'
-
-const tableSchema = compileSchema(
-  defineSchema({
-    blockObjects: [
-      {
-        name: 'table',
-        fields: [
-          {
-            name: 'rows',
-            type: 'array',
-            of: [
-              {
-                type: 'object',
-                name: 'row',
-                fields: [
-                  {
-                    name: 'content',
-                    type: 'array',
-                    of: [{type: 'block'}],
-                  },
-                ],
-              },
-            ],
-          },
-        ],
-      },
-    ],
-  }),
-)
-
-const tableContainers = cc(tableSchema, [
-  {
-    kind: 'container',
-    type: 'table',
-    arrayField: 'rows',
-    of: [{kind: 'container', type: 'row', arrayField: 'content'}],
-  },
-])
-```
+`containers` is the `Containers` map that `compileContainers` from [`@portabletext/schema`](../schema/README.md#compilecontainers) builds from container declarations.
 
 ## Paths
 

@@ -1,7 +1,10 @@
 // Keep in sync with `packages/editor/src/schema/resolve-containers.ts`.
+import type {RegisteredContainer} from '@portabletext/schema'
+
 export type {
-  ChildArrayField,
   Containers,
   RegisteredContainer,
   RegisteredPositional,
-} from './container-types'
+} from '@portabletext/schema'
+
+export type ChildArrayField = RegisteredContainer['field']

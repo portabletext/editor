@@ -1,14 +1,14 @@
 // Keep in sync with `packages/editor/src/schema/resolve-container-at.ts`.
+import type {
+  Containers,
+  RegisteredContainer,
+  RegisteredPositional,
+} from '@portabletext/schema'
 import type {Node} from '../engine/interfaces/node'
 import type {Path} from '../engine/interfaces/path'
 import {walkNodes} from '../traversal/walk-path'
 import {isNonArrayObject} from '../utils/is-non-array-object'
 import {isKeyedSegment} from '../utils/util.is-keyed-segment'
-import type {
-  Containers,
-  RegisteredContainer,
-  RegisteredPositional,
-} from './container-types'
 
 /**
  * Walk the editor value following `path` and return the

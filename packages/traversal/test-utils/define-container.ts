@@ -1,7 +1,7 @@
 import type {
   BlockObjectDeclaration,
   ContainerDeclaration,
-} from '../src/schema/compile-containers'
+} from '@portabletext/schema'
 
 /**
  * Stands in for the editor's `defineContainer` in suites copied from the

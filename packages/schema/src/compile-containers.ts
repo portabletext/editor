@@ -1,4 +1,3 @@
-import type {OfDefinition, Schema} from '@portabletext/schema'
 import type {
   ChildArrayField,
   Containers,
@@ -9,6 +8,7 @@ import {
   resolveContainerFieldResolution,
   type ContainerFieldFailure,
 } from './resolve-container-field'
+import type {OfDefinition, Schema} from './schema'
 
 /**
  * Declares that objects of `type` hold child nodes in their `arrayField`.

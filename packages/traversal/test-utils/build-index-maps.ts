@@ -1,8 +1,8 @@
 // Keep in sync with `packages/editor/src/internal-utils/build-index-maps.ts`.
+import type {RegisteredContainer} from '@portabletext/schema'
 import type {Node} from '../src/engine/interfaces/node'
 import type {Path} from '../src/engine/interfaces/path'
 import {serializePath} from '../src/paths/serialize-path'
-import type {RegisteredContainer} from '../src/schema/container-types'
 import {getNodeChildren} from '../src/traversal/get-children'
 import type {TraversalSnapshot} from '../src/traversal/traversal-snapshot'
 import type {KeyedSegment} from '../src/types/paths'

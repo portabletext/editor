@@ -1,5 +1,10 @@
 // Keep in sync with `packages/editor/src/traversal/node-traversal-testbed.ts`.
-import {compileSchema, defineSchema} from '@portabletext/schema'
+import {
+  compileContainers,
+  compileSchema,
+  defineSchema,
+  type RegisteredContainer,
+} from '@portabletext/schema'
 import {createTestKeyGenerator} from '@portabletext/test'
 import {buildBlockIndexMap} from '../../test-utils/build-block-index-map'
 import {
@@ -7,8 +12,6 @@ import {
   type Container,
 } from '../../test-utils/define-container'
 import type {EditorSchema} from '../editor/editor-schema'
-import type {RegisteredContainer} from '../schema/container-types'
-import {resolveContainerField} from '../schema/resolve-container-field'
 
 /**
  * Container definitions for the testbed's table structure
@@ -39,21 +42,19 @@ export function resolveTestbedContainers(
 ): Map<string, RegisteredContainer> {
   const resolved = new Map<string, RegisteredContainer>()
   for (const container of containers) {
-    const field = resolveContainerField(
-      schema,
-      container.type,
-      container.arrayField,
-    )
-    if (!field) {
+    const registered = compileContainers(schema, [
+      {
+        kind: 'container',
+        type: container.type,
+        arrayField: container.arrayField,
+      },
+    ]).get(container.type)
+    if (!registered) {
       throw new Error(
         `resolveTestbedContainers: field "${container.arrayField}" not found on type "${container.type}"`,
       )
     }
-    resolved.set(container.type, {
-      kind: 'container',
-      type: container.type,
-      field,
-    })
+    resolved.set(container.type, registered)
   }
   return resolved
 }
