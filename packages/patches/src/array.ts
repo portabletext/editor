@@ -2,7 +2,12 @@ import insert from './arrayInsert'
 import type {JSONValue, KeyedSegment, Patch, PathSegment} from './types'
 
 function isKeyedSegment(segment: unknown): segment is KeyedSegment {
-  return typeof segment === 'object' && segment !== null && '_key' in segment
+  return (
+    typeof segment === 'object' &&
+    segment !== null &&
+    '_key' in segment &&
+    typeof segment._key === 'string'
+  )
 }
 
 function findTargetIndex(array: any[], pathSegment: PathSegment | undefined) {
