@@ -402,6 +402,154 @@ describe(compileContainers.name, () => {
     )
   })
 
+  test('resolves an inline type from the same-name declaration that has the field', () => {
+    const schema = compileSchema(
+      defineSchema({
+        blockObjects: [
+          {
+            name: 'a',
+            fields: [
+              {
+                name: 'cells',
+                type: 'array',
+                of: [
+                  {
+                    type: 'object',
+                    name: 'cell',
+                    fields: [{name: 'title', type: 'string'}],
+                  },
+                ],
+              },
+            ],
+          },
+          {
+            name: 'b',
+            fields: [
+              {
+                name: 'cells',
+                type: 'array',
+                of: [
+                  {
+                    type: 'object',
+                    name: 'cell',
+                    fields: [
+                      {name: 'content', type: 'array', of: [{type: 'block'}]},
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+    )
+
+    expect(
+      compileContainers(schema, [
+        {kind: 'container', type: 'cell', arrayField: 'content'},
+      ]),
+    ).toEqual(
+      new Map([
+        [
+          'cell',
+          {
+            kind: 'container',
+            type: 'cell',
+            field: {
+              name: 'content',
+              type: 'array',
+              of: [
+                {
+                  type: 'block',
+                  annotations: [],
+                  decorators: [],
+                  inlineObjects: [],
+                  lists: [],
+                  styles: [{name: 'normal', title: 'Normal', value: 'normal'}],
+                },
+              ],
+            },
+          },
+        ],
+      ]),
+    )
+  })
+
+  test('resolves an inline type from the same-name declaration whose field can hold block content', () => {
+    const schema = compileSchema(
+      defineSchema({
+        blockObjects: [
+          {
+            name: 'a',
+            fields: [
+              {
+                name: 'cells',
+                type: 'array',
+                of: [
+                  {
+                    type: 'object',
+                    name: 'cell',
+                    fields: [
+                      {name: 'content', type: 'array', of: [{type: 'string'}]},
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+          {
+            name: 'b',
+            fields: [
+              {
+                name: 'cells',
+                type: 'array',
+                of: [
+                  {
+                    type: 'object',
+                    name: 'cell',
+                    fields: [
+                      {name: 'content', type: 'array', of: [{type: 'block'}]},
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+    )
+
+    expect(
+      compileContainers(schema, [
+        {kind: 'container', type: 'cell', arrayField: 'content'},
+      ]),
+    ).toEqual(
+      new Map([
+        [
+          'cell',
+          {
+            kind: 'container',
+            type: 'cell',
+            field: {
+              name: 'content',
+              type: 'array',
+              of: [
+                {
+                  type: 'block',
+                  annotations: [],
+                  decorators: [],
+                  inlineObjects: [],
+                  lists: [],
+                  styles: [{name: 'normal', title: 'Normal', value: 'normal'}],
+                },
+              ],
+            },
+          },
+        ],
+      ]),
+    )
+  })
+
   test('warns with chain context when a nested registration is unresolvable', () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
     try {

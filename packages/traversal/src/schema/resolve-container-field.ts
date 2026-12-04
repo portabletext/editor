@@ -80,8 +80,10 @@ function findInlineDeclarationIn(
 function findInlineFields(
   schema: EditorSchema,
   type: string,
+  fieldName: string,
 ): ReadonlyArray<FieldDefinition> | undefined {
-  let best: ReadonlyArray<FieldDefinition> | undefined
+  let firstFields: ReadonlyArray<FieldDefinition> | undefined
+  let matchingFields: ReadonlyArray<FieldDefinition> | undefined
 
   function walk(of: ReadonlyArray<OfDefinition>): void {
     for (const member of of) {
@@ -91,8 +93,19 @@ function findInlineFields(
         member.name === type
       ) {
         if ('fields' in member && member.fields && member.fields.length > 0) {
-          if (!best || best.length === 0) {
-            best = member.fields
+          if (!firstFields) {
+            firstFields = member.fields
+          }
+          if (
+            !matchingFields &&
+            member.fields.some(
+              (field) =>
+                field.name === fieldName &&
+                isChildArrayField(field) &&
+                !containsOnlyPrimitiveTypes(field),
+            )
+          ) {
+            matchingFields = member.fields
           }
           for (const field of member.fields) {
             if (isChildArrayField(field)) {
@@ -122,7 +135,7 @@ function findInlineFields(
     }
   }
 
-  return best
+  return matchingFields ?? firstFields
 }
 
 /**
@@ -174,7 +187,9 @@ export function resolveContainerFieldResolution(
       ? rootMatch.fields
       : undefined
 
-  const inlineFields = rootFields ? undefined : findInlineFields(schema, type)
+  const inlineFields = rootFields
+    ? undefined
+    : findInlineFields(schema, type, fieldName)
 
   const fields = rootFields ?? inlineFields
   if (!fields) {
