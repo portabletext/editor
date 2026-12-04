@@ -16,6 +16,7 @@ const PRIMITIVE_TYPES = new Set(['string', 'number', 'boolean'])
  * can warn (or throw) with a message that names the actual problem.
  */
 export type ContainerFieldFailure =
+  | 'text-block'
   | 'unknown-type'
   | 'field-missing'
   | 'field-not-array'
@@ -31,14 +32,6 @@ function isChildArrayField(field: FieldDefinition): field is ChildArrayField {
 
 function containsOnlyPrimitiveTypes(field: ChildArrayField): boolean {
   return field.of.every((member) => PRIMITIVE_TYPES.has(member.type))
-}
-
-function synthesizeBlockChildrenField(schema: EditorSchema): ChildArrayField {
-  const ofMembers: Array<OfDefinition> = [{type: 'span'}]
-  for (const inlineObject of schema.inlineObjects) {
-    ofMembers.push({type: inlineObject.name})
-  }
-  return {name: 'children', type: 'array', of: ofMembers}
 }
 
 function resolveFieldOn(
@@ -143,11 +136,11 @@ function findInlineFields(
  * registration, or report why the registration is invalid: unknown
  * type, missing field, non-array field, or primitive-only array field.
  *
+ * The text block type is never a container: it holds spans, not blocks.
+ *
  * Resolves the type by looking at:
- *   1. The synthesized text block container (`schema.block.name`; field
- *      is `'children'`).
- *   2. The schema's `blockObjects` for a matching root-declared type.
- *   3. Inline block-object declarations found anywhere in the schema's
+ *   1. The schema's `blockObjects` for a matching root-declared type.
+ *   2. Inline block-object declarations found anywhere in the schema's
  *      `of` tree (for types referenced as inline declarations rather than
  *      root types).
  *
@@ -161,12 +154,7 @@ export function resolveContainerFieldResolution(
   parentOf?: ReadonlyArray<OfDefinition>,
 ): ContainerFieldResolution {
   if (type === schema.block.name) {
-    if (fieldName !== 'children') {
-      // Text blocks have exactly one child array. Any other field name is
-      // a field mistake, not a type mistake.
-      return {failure: 'field-missing'}
-    }
-    return {field: synthesizeBlockChildrenField(schema)}
+    return {failure: 'text-block'}
   }
 
   if (parentOf) {

@@ -166,6 +166,8 @@ function describeContainerFailure(
   container: ContainerDeclaration,
 ): string {
   switch (failure) {
+    case 'text-block':
+      return `type "${container.type}" is the text block type, which holds spans, not blocks`
     case 'unknown-type':
       return `type "${container.type}" not found in the schema`
     case 'field-missing':

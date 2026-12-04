@@ -96,35 +96,20 @@ describe(compileContainers.name, () => {
     )
   })
 
-  test('resolves a text block container under a renamed block type', () => {
+  test('skips a declaration of the text block type', () => {
     const schema = compileSchema(defineSchema({block: {name: 'myBlock'}}))
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
     try {
       expect(
         compileContainers(schema, [
-          {
-            kind: 'container',
-            type: 'myBlock',
-            arrayField: 'children',
-          },
+          {kind: 'container', type: 'myBlock', arrayField: 'children'},
         ]),
-      ).toEqual(
-        new Map([
-          [
-            'myBlock',
-            {
-              kind: 'container',
-              type: 'myBlock',
-              field: {
-                name: 'children',
-                type: 'array',
-                of: [{type: 'span'}],
-              },
-            },
-          ],
-        ]),
-      )
-      expect(warnSpy.mock.calls).toEqual([])
+      ).toEqual(new Map())
+      expect(warnSpy.mock.calls).toEqual([
+        [
+          'compileContainers: type "myBlock" is the text block type, which holds spans, not blocks. Declaration skipped.',
+        ],
+      ])
     } finally {
       warnSpy.mockRestore()
     }
