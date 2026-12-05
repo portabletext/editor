@@ -18,7 +18,6 @@ import {
   makeDiff,
   parsePatch,
 } from '@sanity/diff-match-patch'
-import type {EditorContext} from '../editor/editor-snapshot'
 import type {Node} from '../engine/interfaces/node'
 import {hasUsableKey, isAddressableByKey} from '../paths/node-segment'
 import {getSpan} from '../traversal/get-span'
@@ -27,64 +26,54 @@ import type {KeyedSegment, Path} from '../types/paths'
 import {isRecord} from '../utils/asserters'
 import {isKeyedSegment} from '../utils/util.is-keyed-segment'
 import {applyDeselect} from './apply-selection'
-import {isEqualValues} from './equality'
 import {getValue} from './get-value'
 import {parseRangeSegment, resolveRange} from './range-segment'
-import {isEqualToEmptyEditor} from './values'
 
 /**
- * Creates a function that can apply a patch onto a PortableTextEditorEngine.
+ * Applies a patch onto a PortableTextEditorEngine.
  */
-export function createApplyPatch(
-  context: Pick<EditorContext, 'schema' | 'keyGenerator'> & {
-    initialValue: Array<PortableTextBlock> | undefined
-  },
-): (editor: PortableTextEditorEngine, patch: Patch) => boolean {
-  return (editor: PortableTextEditorEngine, incomingPatch: Patch): boolean => {
-    const patch = resolveNegativeIndexes(
-      editor.snapshot.context.value,
-      incomingPatch,
-    )
+export function applyPatch(
+  editor: PortableTextEditorEngine,
+  incomingPatch: Patch,
+): boolean {
+  const patch = resolveNegativeIndexes(
+    editor.snapshot.context.value,
+    incomingPatch,
+  )
 
-    if (!patch) {
-      return false
-    }
-
-    let changed = false
-
-    try {
-      switch (patch.type) {
-        case 'insert':
-          changed = insertPatch(
-            context,
-            editor,
-            patch,
-            typeof incomingPatch.path[0] === 'number',
-          )
-          break
-        case 'unset':
-          changed = unsetPatch(editor, patch)
-          break
-        case 'set':
-          changed = setPatch(editor, patch)
-          break
-        case 'setIfMissing':
-          changed = setPatch(editor, patch)
-          break
-        case 'diffMatchPatch':
-          changed = diffMatchPatch(editor, patch)
-          break
-        case 'inc':
-        case 'dec':
-          changed = incDecPatch(editor, patch)
-          break
-      }
-    } catch (err) {
-      console.error(err)
-    }
-
-    return changed
+  if (!patch) {
+    return false
   }
+
+  let changed = false
+
+  try {
+    switch (patch.type) {
+      case 'insert':
+        changed = insertPatch(editor, patch)
+        break
+      case 'unset':
+        changed = unsetPatch(editor, patch)
+        break
+      case 'set':
+        changed = setPatch(editor, patch)
+        break
+      case 'setIfMissing':
+        changed = setPatch(editor, patch)
+        break
+      case 'diffMatchPatch':
+        changed = diffMatchPatch(editor, patch)
+        break
+      case 'inc':
+      case 'dec':
+        changed = incDecPatch(editor, patch)
+        break
+    }
+  } catch (err) {
+    console.error(err)
+  }
+
+  return changed
 }
 
 /**
@@ -97,6 +86,17 @@ function resolveNegativeIndexes(
   value: Array<PortableTextBlock>,
   patch: Patch,
 ): Patch | undefined {
+  if (
+    patch.type === 'insert' &&
+    patch.path.length === 1 &&
+    patch.path[0] === -1 &&
+    value.length === 0
+  ) {
+    // Like Sanity, an insert at -1 into an empty array inserts its items,
+    // whatever the position, and that holds for any number of items.
+    return {...patch, path: [0], position: 'before'}
+  }
+
   if (
     patch.type !== 'set' &&
     patch.type !== 'unset' &&
@@ -240,36 +240,8 @@ function diffMatchPatch(
   return changed
 }
 
-function insertPatch(
-  context: Pick<EditorContext, 'schema' | 'keyGenerator'> & {
-    initialValue: Array<PortableTextBlock> | undefined
-  },
-  editor: PortableTextEditorEngine,
-  patch: InsertPatch,
-  addressedByRootIndex: boolean,
-) {
+function insertPatch(editor: PortableTextEditorEngine, patch: InsertPatch) {
   const {items, position} = patch
-
-  const editorWasEmptyBefore =
-    patch.path.length === 1 &&
-    isEqualToEmptyEditor(
-      context.initialValue,
-      editor.snapshot.context.value,
-      context.schema,
-    ) &&
-    (editor.valueUnsetEmitted ||
-      // Mirrors `wasPlaceholder` in `field-lifecycle-patches.ts`: once
-      // this editor's stream has unset the field, a value-equal recording
-      // is not proof of persistence.
-      !isEqualValues(
-        {schema: context.schema},
-        editor.lastSyncedValue,
-        editor.snapshot.context.value,
-      ))
-
-  const placeholderKey = editorWasEmptyBefore
-    ? editor.snapshot.context.value.at(0)?._key
-    : undefined
 
   const arrayFieldPath = patch.path.slice(0, -1)
   const replacedItemSegment =
@@ -331,20 +303,6 @@ function insertPatch(
         path: [...arrayFieldPath, replacedItemSegment],
       }) || changed
     )
-  }
-
-  if (
-    changed &&
-    placeholderKey !== undefined &&
-    addressedByRootIndex &&
-    editor.snapshot.context.value.some(
-      (block) => block?._key === placeholderKey,
-    )
-  ) {
-    editor.apply({
-      type: 'unset',
-      path: [{_key: placeholderKey}],
-    })
   }
 
   return changed

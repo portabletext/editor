@@ -138,9 +138,20 @@ describe('normalization', () => {
   test('Scenario: text blocks with no `children` get placeholder children', async () => {
     const patches: Array<Patch> = []
     const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
 
     const {editor} = await createTestEditor({
       keyGenerator,
+      initialValue: [
+        {
+          _type: 'block',
+          _key: blockKey,
+          children: [{_type: 'span', _key: spanKey, text: '', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+      ],
       schemaDefinition: defineSchema({}),
       children: (
         <EventListenerPlugin
@@ -161,7 +172,7 @@ describe('normalization', () => {
       patches: [
         {
           type: 'insert',
-          path: [{_key: 'k0'}],
+          path: [{_key: blockKey}],
           position: 'after',
           items: [
             {
@@ -190,7 +201,7 @@ describe('normalization', () => {
           children: [
             {
               _type: 'span',
-              _key: 'k2',
+              _key: 'k4',
               text: '',
               marks: [],
             },
@@ -214,7 +225,7 @@ describe('normalization', () => {
           type: 'insert',
           path: [{_key: 'new-block'}, 'children', 0],
           position: 'before',
-          items: [{_type: 'span', _key: 'k2', text: '', marks: []}],
+          items: [{_type: 'span', _key: 'k4', text: '', marks: []}],
         },
       ])
     })
@@ -280,9 +291,20 @@ describe('normalization', () => {
   test('Scenario: text blocks with empty `children` get placeholder children', async () => {
     const patches: Array<Patch> = []
     const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
 
     const {editor} = await createTestEditor({
       keyGenerator,
+      initialValue: [
+        {
+          _type: 'block',
+          _key: blockKey,
+          children: [{_type: 'span', _key: spanKey, text: '', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+      ],
       schemaDefinition: defineSchema({}),
       children: (
         <EventListenerPlugin
@@ -303,7 +325,7 @@ describe('normalization', () => {
       patches: [
         {
           type: 'insert',
-          path: [{_key: 'k0'}],
+          path: [{_key: blockKey}],
           position: 'after',
           items: [
             {
@@ -333,7 +355,7 @@ describe('normalization', () => {
           children: [
             {
               _type: 'span',
-              _key: 'k2',
+              _key: 'k4',
               text: '',
               marks: [],
             },
@@ -352,7 +374,7 @@ describe('normalization', () => {
           type: 'insert',
           path: [{_key: 'new-block'}, 'children', 0],
           position: 'before',
-          items: [{_type: 'span', _key: 'k2', text: '', marks: []}],
+          items: [{_type: 'span', _key: 'k4', text: '', marks: []}],
         },
       ])
     })
@@ -1115,8 +1137,20 @@ describe('normalization', () => {
   test('Scenario: lonely span with no `text` gets an empty string', async () => {
     const patches: Array<Patch> = []
     const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+
     const {editor} = await createTestEditor({
       keyGenerator,
+      initialValue: [
+        {
+          _type: 'block',
+          _key: blockKey,
+          children: [{_type: 'span', _key: spanKey, text: '', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+      ],
       schemaDefinition: defineSchema({
         decorators: [{name: 'strong'}],
       }),
@@ -1139,7 +1173,7 @@ describe('normalization', () => {
       patches: [
         {
           type: 'insert',
-          path: [{_key: 'k0'}],
+          path: [{_key: blockKey}],
           position: 'after',
           items: [
             {
@@ -1165,8 +1199,8 @@ describe('normalization', () => {
         },
         {
           _type: 'block',
-          _key: 'k2',
-          children: [{_type: 'span', _key: 'k3', text: '', marks: []}],
+          _key: 'k4',
+          children: [{_type: 'span', _key: 'k5', text: '', marks: []}],
           markDefs: [],
           style: 'normal',
         },

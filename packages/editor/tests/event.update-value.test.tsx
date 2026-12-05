@@ -385,18 +385,31 @@ test('Scenario: Update text inside a container line', async () => {
   })
 })
 
-test('Scenario: Updating and then clearing placeholder value', async () => {
+test('Scenario: Updating and then clearing an empty paragraph from the initial value', async () => {
+  const keyGenerator = createTestKeyGenerator()
+  const blockKey = keyGenerator()
+  const spanKey = keyGenerator()
   const {editor} = await createTestEditor({
+    keyGenerator,
     schemaDefinition: defineSchema({}),
+    initialValue: [
+      {
+        _key: blockKey,
+        _type: 'block',
+        children: [{_key: spanKey, _type: 'span', text: '', marks: []}],
+        markDefs: [],
+        style: 'normal',
+      },
+    ],
   })
 
   editor.send({
     type: 'apply',
     patches: [
       diffMatchPatch('', 'foo', [
-        {_key: 'k0'},
+        {_key: blockKey},
         'children',
-        {_key: 'k1'},
+        {_key: spanKey},
         'text',
       ]),
     ],
@@ -405,11 +418,11 @@ test('Scenario: Updating and then clearing placeholder value', async () => {
   await vi.waitFor(() => {
     expect(editor.getSnapshot().context.value).toEqual([
       {
-        _key: 'k0',
+        _key: blockKey,
         _type: 'block',
         children: [
           {
-            _key: 'k1',
+            _key: spanKey,
             _type: 'span',
             text: 'foo',
             marks: [],
@@ -421,16 +434,16 @@ test('Scenario: Updating and then clearing placeholder value', async () => {
     ])
   })
 
-  editor.send({type: 'apply', patches: [unset([{_key: 'k0'}])]})
+  editor.send({type: 'apply', patches: [unset([{_key: blockKey}])]})
 
   await vi.waitFor(() => {
     expect(editor.getSnapshot().context.value).toEqual([
       {
-        _key: 'k2',
+        _key: 'k4',
         _type: 'block',
         children: [
           {
-            _key: 'k3',
+            _key: 'k5',
             _type: 'span',
             text: '',
             marks: [],

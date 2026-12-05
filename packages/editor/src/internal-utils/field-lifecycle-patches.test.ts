@@ -32,7 +32,6 @@ describe(addFieldLifecyclePatches.name, () => {
       addFieldLifecyclePatches(
         {
           placeholderKey: blockKey,
-          lastSyncedValue: undefined,
           valueUnsetEmitted: false,
         },
         {
@@ -68,7 +67,6 @@ describe(addFieldLifecyclePatches.name, () => {
       ],
       state: {
         placeholderKey: undefined,
-        lastSyncedValue: undefined,
         valueUnsetEmitted: false,
       },
     })
@@ -83,7 +81,6 @@ describe(addFieldLifecyclePatches.name, () => {
       addFieldLifecyclePatches(
         {
           placeholderKey: undefined,
-          lastSyncedValue: undefined,
           valueUnsetEmitted: false,
         },
         {
@@ -118,7 +115,6 @@ describe(addFieldLifecyclePatches.name, () => {
       ],
       state: {
         placeholderKey: blockKey,
-        lastSyncedValue: undefined,
         valueUnsetEmitted: true,
       },
     })
@@ -133,7 +129,6 @@ describe(addFieldLifecyclePatches.name, () => {
       addFieldLifecyclePatches(
         {
           placeholderKey: blockKey,
-          lastSyncedValue: undefined,
           valueUnsetEmitted: true,
         },
         {
@@ -169,105 +164,6 @@ describe(addFieldLifecyclePatches.name, () => {
       ],
       state: {
         placeholderKey: undefined,
-        lastSyncedValue: undefined,
-        valueUnsetEmitted: false,
-      },
-    })
-  })
-
-  test('typing into a pristine block the host persisted patches the text only', () => {
-    const keyGenerator = createTestKeyGenerator()
-    const blockKey = keyGenerator()
-    const spanKey = keyGenerator()
-
-    expect(
-      addFieldLifecyclePatches(
-        {
-          placeholderKey: undefined,
-          lastSyncedValue: [textBlock(blockKey, spanKey, '')],
-          valueUnsetEmitted: false,
-        },
-        {
-          operation: {
-            type: 'insert.text',
-            path: [{_key: blockKey}, 'children', {_key: spanKey}],
-            offset: 0,
-            text: 'f',
-          },
-          beforeValue: [textBlock(blockKey, spanKey, '')],
-          afterValue: [textBlock(blockKey, spanKey, 'f')],
-          patches: [
-            diffMatchPatch('', 'f', [
-              {_key: blockKey},
-              'children',
-              {_key: spanKey},
-              'text',
-            ]),
-          ],
-        },
-        {schema, initialValue: undefined},
-      ),
-    ).toEqual({
-      patches: [
-        diffMatchPatch('', 'f', [
-          {_key: blockKey},
-          'children',
-          {_key: spanKey},
-          'text',
-        ]),
-      ],
-      state: {
-        placeholderKey: undefined,
-        lastSyncedValue: [textBlock(blockKey, spanKey, '')],
-        valueUnsetEmitted: false,
-      },
-    })
-  })
-
-  test('removing the last character of a block the host persisted as pristine patches the text only', () => {
-    const keyGenerator = createTestKeyGenerator()
-    const blockKey = keyGenerator()
-    const spanKey = keyGenerator()
-
-    expect(
-      addFieldLifecyclePatches(
-        {
-          placeholderKey: undefined,
-          lastSyncedValue: [textBlock(blockKey, spanKey, '')],
-          valueUnsetEmitted: false,
-        },
-        {
-          operation: {
-            type: 'remove.text',
-            path: [{_key: blockKey}, 'children', {_key: spanKey}],
-            offset: 0,
-            text: 'f',
-          },
-          beforeValue: [textBlock(blockKey, spanKey, 'f')],
-          afterValue: [textBlock(blockKey, spanKey, '')],
-          patches: [
-            diffMatchPatch('f', '', [
-              {_key: blockKey},
-              'children',
-              {_key: spanKey},
-              'text',
-            ]),
-          ],
-        },
-        {schema, initialValue: undefined},
-      ),
-    ).toEqual({
-      patches: [
-        diffMatchPatch('f', '', [
-          {_key: blockKey},
-          'children',
-          {_key: spanKey},
-          'text',
-        ]),
-      ],
-      state: {
-        placeholderKey: undefined,
-        lastSyncedValue: [textBlock(blockKey, spanKey, '')],
         valueUnsetEmitted: false,
       },
     })
@@ -282,7 +178,6 @@ describe(addFieldLifecyclePatches.name, () => {
       addFieldLifecyclePatches(
         {
           placeholderKey: undefined,
-          lastSyncedValue: undefined,
           valueUnsetEmitted: false,
         },
         {
@@ -316,7 +211,6 @@ describe(addFieldLifecyclePatches.name, () => {
       ],
       state: {
         placeholderKey: undefined,
-        lastSyncedValue: undefined,
         valueUnsetEmitted: false,
       },
     })
@@ -331,7 +225,6 @@ describe(addFieldLifecyclePatches.name, () => {
       addFieldLifecyclePatches(
         {
           placeholderKey: undefined,
-          lastSyncedValue: undefined,
           valueUnsetEmitted: false,
         },
         {
@@ -365,13 +258,12 @@ describe(addFieldLifecyclePatches.name, () => {
       ],
       state: {
         placeholderKey: undefined,
-        lastSyncedValue: undefined,
         valueUnsetEmitted: false,
       },
     })
   })
 
-  test('typing over a stale echo of the cleared field rebuilds it and forgets the echo', () => {
+  test('typing into the placeholder after the field was unset rebuilds the field, then inserts the placeholder', () => {
     const keyGenerator = createTestKeyGenerator()
     const blockKey = keyGenerator()
     const spanKey = keyGenerator()
@@ -380,7 +272,6 @@ describe(addFieldLifecyclePatches.name, () => {
       addFieldLifecyclePatches(
         {
           placeholderKey: blockKey,
-          lastSyncedValue: [textBlock(blockKey, spanKey, '')],
           valueUnsetEmitted: true,
         },
         {
@@ -416,58 +307,6 @@ describe(addFieldLifecyclePatches.name, () => {
       ],
       state: {
         placeholderKey: undefined,
-        lastSyncedValue: undefined,
-        valueUnsetEmitted: false,
-      },
-    })
-  })
-
-  test('typing into the placeholder while a different value is recorded as synced keeps the recording', () => {
-    const keyGenerator = createTestKeyGenerator()
-    const blockKey = keyGenerator()
-    const spanKey = keyGenerator()
-
-    expect(
-      addFieldLifecyclePatches(
-        {
-          placeholderKey: blockKey,
-          lastSyncedValue: [textBlock(blockKey, spanKey, 'foo')],
-          valueUnsetEmitted: true,
-        },
-        {
-          operation: {
-            type: 'insert.text',
-            path: [{_key: blockKey}, 'children', {_key: spanKey}],
-            offset: 0,
-            text: 'b',
-          },
-          beforeValue: [textBlock(blockKey, spanKey, '')],
-          afterValue: [textBlock(blockKey, spanKey, 'b')],
-          patches: [
-            diffMatchPatch('', 'b', [
-              {_key: blockKey},
-              'children',
-              {_key: spanKey},
-              'text',
-            ]),
-          ],
-        },
-        {schema, initialValue: undefined},
-      ),
-    ).toEqual({
-      patches: [
-        setIfMissing([], []),
-        insert([textBlock(blockKey, spanKey, '')], 'before', [0]),
-        diffMatchPatch('', 'b', [
-          {_key: blockKey},
-          'children',
-          {_key: spanKey},
-          'text',
-        ]),
-      ],
-      state: {
-        placeholderKey: undefined,
-        lastSyncedValue: [textBlock(blockKey, spanKey, 'foo')],
         valueUnsetEmitted: false,
       },
     })
@@ -482,7 +321,6 @@ describe(addFieldLifecyclePatches.name, () => {
       addFieldLifecyclePatches(
         {
           placeholderKey: blockKey,
-          lastSyncedValue: undefined,
           valueUnsetEmitted: false,
         },
         {
@@ -505,13 +343,12 @@ describe(addFieldLifecyclePatches.name, () => {
       ],
       state: {
         placeholderKey: undefined,
-        lastSyncedValue: undefined,
         valueUnsetEmitted: false,
       },
     })
   })
 
-  test('setting the default style on the placeholder inserts the placeholder into a new field and records it as synced', () => {
+  test('setting the default style on the placeholder inserts the placeholder into a new field', () => {
     const keyGenerator = createTestKeyGenerator()
     const blockKey = keyGenerator()
     const spanKey = keyGenerator()
@@ -520,7 +357,6 @@ describe(addFieldLifecyclePatches.name, () => {
       addFieldLifecyclePatches(
         {
           placeholderKey: blockKey,
-          lastSyncedValue: undefined,
           valueUnsetEmitted: false,
         },
         {
@@ -543,7 +379,6 @@ describe(addFieldLifecyclePatches.name, () => {
       ],
       state: {
         placeholderKey: undefined,
-        lastSyncedValue: [textBlock(blockKey, spanKey, '')],
         valueUnsetEmitted: false,
       },
     })
@@ -557,7 +392,7 @@ describe(addFieldLifecyclePatches.name, () => {
 
     expect(
       addFieldLifecyclePatches(
-        {placeholderKey, lastSyncedValue: undefined, valueUnsetEmitted: false},
+        {placeholderKey, valueUnsetEmitted: false},
         {
           operation: {
             type: 'insert.text',
@@ -589,7 +424,6 @@ describe(addFieldLifecyclePatches.name, () => {
       ],
       state: {
         placeholderKey,
-        lastSyncedValue: undefined,
         valueUnsetEmitted: false,
       },
     })
@@ -605,7 +439,6 @@ describe(addFieldLifecyclePatches.name, () => {
       addFieldLifecyclePatches(
         {
           placeholderKey: blockKey,
-          lastSyncedValue: undefined,
           valueUnsetEmitted: false,
         },
         {
@@ -641,7 +474,6 @@ describe(addFieldLifecyclePatches.name, () => {
       ],
       state: {
         placeholderKey: undefined,
-        lastSyncedValue: undefined,
         valueUnsetEmitted: false,
       },
     })
@@ -656,7 +488,6 @@ describe(addFieldLifecyclePatches.name, () => {
       addFieldLifecyclePatches(
         {
           placeholderKey: blockKey,
-          lastSyncedValue: undefined,
           valueUnsetEmitted: false,
         },
         {
@@ -681,7 +512,6 @@ describe(addFieldLifecyclePatches.name, () => {
       ],
       state: {
         placeholderKey: undefined,
-        lastSyncedValue: [textBlock(blockKey, spanKey, '')],
         valueUnsetEmitted: false,
       },
     })
@@ -696,7 +526,6 @@ describe(addFieldLifecyclePatches.name, () => {
       addFieldLifecyclePatches(
         {
           placeholderKey: undefined,
-          lastSyncedValue: undefined,
           valueUnsetEmitted: false,
         },
         {
@@ -715,7 +544,6 @@ describe(addFieldLifecyclePatches.name, () => {
       patches: [set('normal', [{_key: blockKey}, 'style']), unset([])],
       state: {
         placeholderKey: blockKey,
-        lastSyncedValue: undefined,
         valueUnsetEmitted: true,
       },
     })
@@ -730,7 +558,6 @@ describe(addFieldLifecyclePatches.name, () => {
       addFieldLifecyclePatches(
         {
           placeholderKey: undefined,
-          lastSyncedValue: undefined,
           valueUnsetEmitted: false,
         },
         {
@@ -773,7 +600,6 @@ describe(addFieldLifecyclePatches.name, () => {
       ],
       state: {
         placeholderKey: blockKey,
-        lastSyncedValue: undefined,
         valueUnsetEmitted: true,
       },
     })
@@ -787,7 +613,6 @@ describe(addFieldLifecyclePatches.name, () => {
       addFieldLifecyclePatches(
         {
           placeholderKey: undefined,
-          lastSyncedValue: [image(imageKey)],
           valueUnsetEmitted: false,
         },
         {
@@ -802,7 +627,6 @@ describe(addFieldLifecyclePatches.name, () => {
       patches: [unset([{_key: imageKey}]), unset([])],
       state: {
         placeholderKey: undefined,
-        lastSyncedValue: [image(imageKey)],
         valueUnsetEmitted: true,
       },
     })
@@ -817,7 +641,6 @@ describe(addFieldLifecyclePatches.name, () => {
       addFieldLifecyclePatches(
         {
           placeholderKey: blockKey,
-          lastSyncedValue: undefined,
           valueUnsetEmitted: false,
         },
         {
@@ -837,7 +660,6 @@ describe(addFieldLifecyclePatches.name, () => {
       ],
       state: {
         placeholderKey: undefined,
-        lastSyncedValue: undefined,
         valueUnsetEmitted: true,
       },
     })
@@ -852,7 +674,6 @@ describe(addFieldLifecyclePatches.name, () => {
       addFieldLifecyclePatches(
         {
           placeholderKey: blockKey,
-          lastSyncedValue: undefined,
           valueUnsetEmitted: true,
         },
         {
@@ -872,7 +693,6 @@ describe(addFieldLifecyclePatches.name, () => {
       ],
       state: {
         placeholderKey: undefined,
-        lastSyncedValue: undefined,
         valueUnsetEmitted: true,
       },
     })
@@ -886,7 +706,6 @@ describe(addFieldLifecyclePatches.name, () => {
       addFieldLifecyclePatches(
         {
           placeholderKey: undefined,
-          lastSyncedValue: [image(imageKey)],
           valueUnsetEmitted: true,
         },
         {
@@ -901,13 +720,12 @@ describe(addFieldLifecyclePatches.name, () => {
       patches: [unset([{_key: imageKey}]), unset([])],
       state: {
         placeholderKey: undefined,
-        lastSyncedValue: [image(imageKey)],
         valueUnsetEmitted: true,
       },
     })
   })
 
-  test('inserting a pristine block into an empty value records it as synced', () => {
+  test('inserting a pristine block into an empty value inserts it', () => {
     const keyGenerator = createTestKeyGenerator()
     const blockKey = keyGenerator()
     const spanKey = keyGenerator()
@@ -916,7 +734,6 @@ describe(addFieldLifecyclePatches.name, () => {
       addFieldLifecyclePatches(
         {
           placeholderKey: undefined,
-          lastSyncedValue: undefined,
           valueUnsetEmitted: false,
         },
         {
@@ -936,7 +753,6 @@ describe(addFieldLifecyclePatches.name, () => {
       patches: [insert([textBlock(blockKey, spanKey, '')], 'before', [0])],
       state: {
         placeholderKey: undefined,
-        lastSyncedValue: [textBlock(blockKey, spanKey, '')],
         valueUnsetEmitted: false,
       },
     })
@@ -950,7 +766,6 @@ describe(addFieldLifecyclePatches.name, () => {
       addFieldLifecyclePatches(
         {
           placeholderKey: undefined,
-          lastSyncedValue: undefined,
           valueUnsetEmitted: true,
         },
         {
@@ -970,7 +785,6 @@ describe(addFieldLifecyclePatches.name, () => {
       patches: [setIfMissing([], []), insert([image(imageKey)], 'before', [0])],
       state: {
         placeholderKey: undefined,
-        lastSyncedValue: undefined,
         valueUnsetEmitted: false,
       },
     })
@@ -985,7 +799,6 @@ describe(addFieldLifecyclePatches.name, () => {
       addFieldLifecyclePatches(
         {
           placeholderKey: undefined,
-          lastSyncedValue: [textBlock(blockKey, spanKey, 'foo')],
           valueUnsetEmitted: false,
         },
         {
@@ -1013,7 +826,6 @@ describe(addFieldLifecyclePatches.name, () => {
       patches: [],
       state: {
         placeholderKey: undefined,
-        lastSyncedValue: [textBlock(blockKey, spanKey, 'foo')],
         valueUnsetEmitted: false,
       },
     })
@@ -1028,7 +840,6 @@ describe(addFieldLifecyclePatches.name, () => {
       addFieldLifecyclePatches(
         {
           placeholderKey: blockKey,
-          lastSyncedValue: undefined,
           valueUnsetEmitted: false,
         },
         {
@@ -1056,13 +867,12 @@ describe(addFieldLifecyclePatches.name, () => {
       patches: [],
       state: {
         placeholderKey: blockKey,
-        lastSyncedValue: undefined,
         valueUnsetEmitted: false,
       },
     })
   })
 
-  test('a selection change over a stale echo of the cleared field emits nothing and keeps the echo', () => {
+  test('a selection change in the placeholder after the field was unset emits nothing', () => {
     const keyGenerator = createTestKeyGenerator()
     const blockKey = keyGenerator()
     const spanKey = keyGenerator()
@@ -1071,7 +881,6 @@ describe(addFieldLifecyclePatches.name, () => {
       addFieldLifecyclePatches(
         {
           placeholderKey: blockKey,
-          lastSyncedValue: [textBlock(blockKey, spanKey, '')],
           valueUnsetEmitted: true,
         },
         {
@@ -1099,7 +908,6 @@ describe(addFieldLifecyclePatches.name, () => {
       patches: [],
       state: {
         placeholderKey: blockKey,
-        lastSyncedValue: [textBlock(blockKey, spanKey, '')],
         valueUnsetEmitted: true,
       },
     })
@@ -1110,7 +918,6 @@ describe(addFieldLifecyclePatches.name, () => {
       addFieldLifecyclePatches(
         {
           placeholderKey: undefined,
-          lastSyncedValue: undefined,
           valueUnsetEmitted: true,
         },
         {
@@ -1129,7 +936,6 @@ describe(addFieldLifecyclePatches.name, () => {
       patches: [],
       state: {
         placeholderKey: undefined,
-        lastSyncedValue: undefined,
         valueUnsetEmitted: true,
       },
     })
@@ -1145,7 +951,6 @@ describe(addFieldLifecyclePatches.name, () => {
       addFieldLifecyclePatches(
         {
           placeholderKey: undefined,
-          lastSyncedValue: [textBlock(blockKey, spanKey, ''), image(imageKey)],
           valueUnsetEmitted: false,
         },
         {
@@ -1160,7 +965,6 @@ describe(addFieldLifecyclePatches.name, () => {
       patches: [unset([{_key: imageKey}]), unset([])],
       state: {
         placeholderKey: blockKey,
-        lastSyncedValue: [textBlock(blockKey, spanKey, ''), image(imageKey)],
         valueUnsetEmitted: true,
       },
     })
@@ -1175,7 +979,6 @@ describe(addFieldLifecyclePatches.name, () => {
       addFieldLifecyclePatches(
         {
           placeholderKey: undefined,
-          lastSyncedValue: [textBlock(blockKey, spanKey, 'foo')],
           valueUnsetEmitted: false,
         },
         {
@@ -1190,7 +993,6 @@ describe(addFieldLifecyclePatches.name, () => {
       patches: [unset([])],
       state: {
         placeholderKey: undefined,
-        lastSyncedValue: [textBlock(blockKey, spanKey, 'foo')],
         valueUnsetEmitted: true,
       },
     })
@@ -1205,7 +1007,6 @@ describe(addFieldLifecyclePatches.name, () => {
       addFieldLifecyclePatches(
         {
           placeholderKey: blockKey,
-          lastSyncedValue: undefined,
           valueUnsetEmitted: false,
         },
         {
@@ -1224,7 +1025,6 @@ describe(addFieldLifecyclePatches.name, () => {
       ],
       state: {
         placeholderKey: undefined,
-        lastSyncedValue: undefined,
         valueUnsetEmitted: true,
       },
     })
@@ -1235,7 +1035,6 @@ describe(addFieldLifecyclePatches.name, () => {
       addFieldLifecyclePatches(
         {
           placeholderKey: undefined,
-          lastSyncedValue: undefined,
           valueUnsetEmitted: true,
         },
         {
@@ -1250,7 +1049,6 @@ describe(addFieldLifecyclePatches.name, () => {
       patches: [unset([])],
       state: {
         placeholderKey: undefined,
-        lastSyncedValue: undefined,
         valueUnsetEmitted: true,
       },
     })
@@ -1265,7 +1063,6 @@ describe(addFieldLifecyclePatches.name, () => {
       addFieldLifecyclePatches(
         {
           placeholderKey: undefined,
-          lastSyncedValue: undefined,
           valueUnsetEmitted: true,
         },
         {
@@ -1284,7 +1081,6 @@ describe(addFieldLifecyclePatches.name, () => {
       patches: [set([textBlock(blockKey, spanKey, 'foo')], [])],
       state: {
         placeholderKey: undefined,
-        lastSyncedValue: undefined,
         valueUnsetEmitted: false,
       },
     })
@@ -1299,7 +1095,6 @@ describe(addFieldLifecyclePatches.name, () => {
       addFieldLifecyclePatches(
         {
           placeholderKey: undefined,
-          lastSyncedValue: undefined,
           valueUnsetEmitted: true,
         },
         {
@@ -1318,7 +1113,6 @@ describe(addFieldLifecyclePatches.name, () => {
       patches: [set([textBlock(blockKey, spanKey, '')], []), unset([])],
       state: {
         placeholderKey: blockKey,
-        lastSyncedValue: undefined,
         valueUnsetEmitted: true,
       },
     })

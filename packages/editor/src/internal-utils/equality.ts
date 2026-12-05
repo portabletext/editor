@@ -13,8 +13,8 @@ export function isEqualValues(
 ): boolean {
   if (!a || !b) {
     // `undefined` and `[]` both mean an empty value. Telling them apart would
-    // make an empty field look edited to the placeholder checks in
-    // `field-lifecycle-patches.ts` and `applyPatch.ts`.
+    // make an empty field look edited to the placeholder check in
+    // `isEqualToEmptyEditor`.
     return (a?.length ?? 0) === (b?.length ?? 0)
   }
 
