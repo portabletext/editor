@@ -1,5 +1,12 @@
 # @portabletext/traversal
 
+## 1.0.3-next.0
+
+### Patch Changes
+
+- Updated dependencies [[`c0a8b5e`](https://github.com/portabletext/editor/commit/c0a8b5e4e5751047c3d7e77ba6d19d1813e0b028)]:
+  - @portabletext/patches@4.0.1-next.0
+
 ## 1.0.2
 
 ### Patch Changes
