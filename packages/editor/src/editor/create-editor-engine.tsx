@@ -76,6 +76,7 @@ export function createEditorEngine(
   editor.undoStepId = undefined
 
   editor.placeholderKey = placeholderBlock._key
+  editor.hostValue = undefined
   editor.lastSyncedValue = undefined
   editor.valueUnsetEmitted = false
   editor.isPatching = true
