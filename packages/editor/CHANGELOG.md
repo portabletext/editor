@@ -1,5 +1,646 @@
 # Changelog
 
+## 9.0.0-next.0
+
+### Major Changes
+
+- [#3817](https://github.com/portabletext/editor/pull/3817) [`c5de84c`](https://github.com/portabletext/editor/commit/c5de84c60df1ef0a03083d02426dd33343bfe4ea) Thanks [@christianhg](https://github.com/christianhg)! - fix!: return `undefined` from `comparePoints` when a point names no node
+  
+  `comparePoints` from `@portabletext/editor/traversal` now returns `-1 | 0 | 1 | undefined`, and `undefined` when either point names no node: a missing key, an index outside the array, or the empty path. Previously it still answered, ordering a missing key by comparing key strings and an index past the end by its number. `rangeIntersects` returns `false` for any path that names no node.
+  
+  Both now order keys and indexes by where the node sits. A negative index counts from the end, and a key and an index that name the same node are the same position. A path that ends in data, such as an annotation in a text block's `markDefs`, means the node that owns it.
+  
+  With a document holding text blocks `b1` and `b2` around an image `image1`:
+  
+  ```ts
+  import {comparePoints, rangeIntersects} from '@portabletext/editor/traversal'
+  
+  const snapshot = editor.getSnapshot()
+  
+  comparePoints(snapshot, {path: [{_key: 'missing'}], offset: 0}, {path: [{_key: 'b1'}], offset: 0})
+  // Now: `undefined`. Previously: `1`.
+  
+  comparePoints(snapshot, {path: [-1], offset: 0}, {path: [0], offset: 0})
+  // Now: `1`. Previously: `-1`.
+  
+  comparePoints(snapshot, {path: [{_key: 'b2'}], offset: 0}, {path: [0], offset: 0})
+  // Now: `1`. Previously: `0`.
+  
+  rangeIntersects(snapshot, {anchor: {path: [0], offset: 0}, focus: {path: [2], offset: 0}}, [-2])
+  // Now: `true`. Previously: `false`.
+  ```
+  
+  Code that stores the result in a `-1 | 0 | 1` type or compares it with `<` and `>` needs to handle `undefined`.
+
+- [#3821](https://github.com/portabletext/editor/pull/3821) [`f8dcc76`](https://github.com/portabletext/editor/commit/f8dcc76caeb3aa787f642eeb14cbcd1134707fcf) Thanks [@christianhg](https://github.com/christianhg)! - fix!: resolve data paths to the owning node in traversal lookups
+  
+  The lookups in `@portabletext/editor/traversal` now resolve any path that ends in data to the node that owns the data. That covers an annotation in a text block's `markDefs`, the content of a block object that is not registered as a container, and an inline object's own array, at any depth. Previously only a primitive field such as `[{_key: 'b1'}, 'style']` resolved this way, and the others named no node. A path into a registered container's child field, or a text block's `children`, still names no node when that field is missing or not an array.
+  
+  ```ts
+  getNode(snapshot, [{_key: 'b1'}, 'markDefs', {_key: 'link1'}])
+  // Now: {node: b1, path: [{_key: 'b1'}]}. Previously: `undefined`.
+  
+  // `callout` is not registered as a container
+  getNode(snapshot, [{_key: 'c1'}, 'content', {_key: 'b2'}])
+  // Now: {node: c1, path: [{_key: 'c1'}]}. Previously: `undefined`.
+  ```
+  
+  `getNode`, `hasNode`, `getBlock`, `getTextBlock`, `getInline`, `getContainer`, `isBlock`, `isInline`, `getChildren`, `getFirstChild`, `getLastChild` and `getSibling` now answer for the owning node where they returned `undefined`, `false` or `[]`. `getLeaf` descends from the owning node. `isLeafObject` judges the owning node at its own path, so a registered container given with a path into its own data is no longer a leaf object.
+  
+  Operations that act on a node follow `getNode`. Given a data path, `block.set`, `block.unset`, `child.set`, `child.unset`, `delete` with `unit: 'block'` and `move.block` now act on the owning node. Previously they threw or did nothing.
+
+- [#3845](https://github.com/portabletext/editor/pull/3845) [`79045f1`](https://github.com/portabletext/editor/commit/79045f1d57b66da3d9a20831c07440a9fdd173a8) Thanks [@christianhg](https://github.com/christianhg)! - fix!: take only a path in `isLeafObject`
+  
+  `isLeafObject` from `@portabletext/editor/traversal` now takes a snapshot and a path, like `isBlock` and `isInline`. It looks up the node at the path itself. Drop the node argument:
+  
+  ```ts
+  // Before
+  isLeafObject(snapshot, node, path)
+  // Now
+  isLeafObject(snapshot, path)
+  ```
+  
+  A path that ends in data is judged as the node that owns the data, so an annotation at `[{_key: 'b1'}, 'markDefs', {_key: 'link1'}]` is no longer a leaf object, because its text block isn't one. A path that names no node returns `false`. `isLeafObject` now returns `boolean`, so it no longer narrows a node to `PortableTextObject`.
+
+- [#3819](https://github.com/portabletext/editor/pull/3819) [`efb9be6`](https://github.com/portabletext/editor/commit/efb9be661021b6adf7b0e22098f3285970ac55d6) Thanks [@christianhg](https://github.com/christianhg)! - fix!: return no parent or ancestors when a path names no node
+  
+  `getParent`, `getAncestor`, `getAncestors` and `getEnclosingBlock` from `@portabletext/editor/traversal` now return `undefined` (or `[]` for `getAncestors`) for a path that names no node: a missing key, or an index outside the array. Previously they walked up from the missing node and answered with the nodes above it.
+  
+  A path that ends in data, such as an annotation in a text block's `markDefs`, now means the text block that owns it. `getParent` and `getAncestors` answer with the text block's parent and ancestors, so an annotation on a top-level text block has none. Previously they counted the text block itself as the annotation's parent. `getEnclosingBlock` still returns the text block. Every path that ends in data now resolves to its owner, so some data paths that used to resolve to nothing, such as one keyed into data below an annotation, now get the owner's enclosing block.
+  
+  With a document holding a text block `b1` (with a link annotation `link1`):
+  
+  ```ts
+  import {
+    getAncestors,
+    getEnclosingBlock,
+    getParent,
+  } from '@portabletext/editor/traversal'
+  
+  const snapshot = editor.getSnapshot()
+  
+  getParent(snapshot, [{_key: 'b1'}, 'children', {_key: 'missing'}])
+  // Now: `undefined`. Previously: the `b1` entry.
+  
+  getParent(snapshot, [0, 'children', 99])
+  // Now: `undefined`. Previously: the `b1` entry.
+  
+  getEnclosingBlock(snapshot, [{_key: 'b1'}, 'children', {_key: 'missing'}])
+  // Now: `undefined`. Previously: the `b1` entry.
+  
+  getParent(snapshot, [{_key: 'b1'}, 'markDefs', {_key: 'link1'}])
+  // Now: `undefined`. Previously: the `b1` entry.
+  
+  getAncestors(snapshot, [{_key: 'b1'}, 'markDefs', {_key: 'link1'}])
+  // Now: `[]`. Previously: `[b1 entry]`.
+  ```
+  
+  Code that looks up the parent of a node it is about to insert, or of a node a collaborator may have removed, now gets `undefined` and needs to look up the parent from a path that exists, such as the container's own path.
+
+- [#3830](https://github.com/portabletext/editor/pull/3830) [`51cdc44`](https://github.com/portabletext/editor/commit/51cdc447456833b9b1d6562a30c328a3d51b8f96) Thanks [@christianhg](https://github.com/christianhg)! - fix!: return `undefined` from `getPathSubSchema` when a path names no node
+  
+  `getPathSubSchema` from `@portabletext/editor/traversal` now returns `undefined` for a path that names no node: a missing key, an index outside the array, or a slot in an empty container field such as `[...containerPath, 'content', 0]`. Previously it returned the root schema, or the container's sub-schema when the missing node sat inside an existing container. A path that ends in data, such as an annotation in a text block's `markDefs`, still gets the schema of the block that owns it.
+  
+  ```ts
+  import {getPathSubSchema} from '@portabletext/editor/traversal'
+  
+  getPathSubSchema(editor.getSnapshot(), [{_key: 'missing'}])
+  // Now: `undefined`. Previously: the root schema.
+  ```
+  
+  The return type is now `Schema | undefined`. To get the schema of a field you are about to insert into, resolve it from the declaration of the container that owns the field.
+
+- [#3859](https://github.com/portabletext/editor/pull/3859) [`64d4a87`](https://github.com/portabletext/editor/commit/64d4a87adbca26b220e35427abb96fdf6d4dd9f8) Thanks [@christianhg](https://github.com/christianhg)! - feat!: remove `getText` from `@portabletext/editor/traversal`
+  
+  `getText` is no longer exported from `@portabletext/editor/traversal`. To get a text block's text, join the `text` of its spans:
+  
+  ```ts
+  const text = block.children
+    .filter((child) => child._type === 'span')
+    .map((child) => child.text)
+    .join('')
+  ```
+  
+  To collect text across a subtree, walk with `getChildren` and join the spans of each text block you reach.
+
+- [#3723](https://github.com/portabletext/editor/pull/3723) [`e99d949`](https://github.com/portabletext/editor/commit/e99d9493249eb80078033527e523b7339340b2d4) Thanks [@christianhg](https://github.com/christianhg)! - feat!: remove the `patch` and `mutation` events
+  
+  The `patch` and `mutation` events and the `MutationEvent` type are removed. Listen to `change` instead. Local `change.patches` are emitted at once, including fixes on load and while the editor is read-only.
+  
+  Read `editor.getSnapshot().context.value` instead of `mutation.value`. There is no typing debounce. To take a burst of changes at once, listen with `editor.on('change', listener, {batch: true})`, and the listener receives the burst's `change` events as one array. To relay local patches to another editor, send each local `change`'s `patches` in order. With `{batch: true}`, you can send a whole burst in one `apply` by concatenating the local events' patches in order.
+  
+  Before:
+  
+  ```ts
+  editor.on('mutation', (event) => {
+    publish(event.patches)
+  })
+  ```
+  
+  After:
+  
+  ```ts
+  editor.on('change', (event) => {
+    if (event.origin === 'local') {
+      publish(event.patches)
+    }
+  })
+  ```
+
+- [#3619](https://github.com/portabletext/editor/pull/3619) [`b993cec`](https://github.com/portabletext/editor/commit/b993cec04e90ffaf0c44292a2671f6d6f026d5c9) Thanks [@christianhg](https://github.com/christianhg)! - feat!: replace the `patches` event with `apply`
+  
+  `editor.send({type: 'apply', patches})` applies patches that came from someone else, such as a collaborator's change arriving from your backend. It replaces the `patches` event, which is removed along with the `PatchesEvent` type.
+  
+  The patches apply in order as another writer's change. They don't become steps in your undo history, and the caret stays put in text they don't touch. If they change the content, the editor emits one remote `change` event, followed by a local change if it had to fix something. An `unset` of the whole value clears the undo history.
+  
+  Every patch counts as another writer's, so the patches need no `origin` and there is no `snapshot` to pass. If you relayed your own editor's patches back to it marked `origin: 'local'`, stop sending those, since `apply` would apply them a second time.
+  
+  ```ts
+  // Before
+  editor.send({type: 'patches', patches: incomingPatches, snapshot})
+  
+  // After
+  editor.send({type: 'apply', patches: incomingPatches})
+  ```
+  
+  The `ApplyEvent` type is exported.
+
+- [#3654](https://github.com/portabletext/editor/pull/3654) [`0b3524c`](https://github.com/portabletext/editor/commit/0b3524c6aeb6bb0705de1d7b742708056b5c9509) Thanks [@christianhg](https://github.com/christianhg)! - feat!: remove the `update value` event and value validation
+  
+  The `update value` event and the `value changed` and `invalid value` notifications are removed, along with the `InvalidValueResolution` type. The initial value is read once from `initialConfig` and loads in one step. To show another document or a new snapshot of the same document, remount with a `key`:
+  
+  ```tsx
+  <EditorProvider
+    key={documentId}
+    initialConfig={{schemaDefinition, initialValue}}
+  >
+    <PortableTextEditable />
+  </EditorProvider>
+  ```
+  
+  The editor no longer validates the value it receives, but it still removes `null`, string, number, boolean and array entries and emits the removal as a local change. A block of a type the schema does not know shows as a block object. A start value with a missing `_key` gets its key as a local change with `patches`. A root block with an empty or missing `_key` or no `_type` used to drop content from the start value. It now shows, and its key or the schema's text block type is emitted as a local change with `patches`. A block with no `_type` already got the same fix through remote patches and inside containers. A span outside a text block now throws on render too, as it already did for remote patches. An unused mark definition is kept. `operation` listeners see one `set` of the whole value on mount, followed by the editor's own fixes.
+
+- [#3834](https://github.com/portabletext/editor/pull/3834) [`958dcec`](https://github.com/portabletext/editor/commit/958dcec77afc1dd8d4d59b165193e31f1b5f0bd7) Thanks [@christianhg](https://github.com/christianhg)! - feat!: take `'forward'` and `'backward'` as `getSibling` directions
+  
+  `getSibling` from `@portabletext/editor/traversal` now takes `direction: 'forward' | 'backward'`, the same words the editor uses for selection and delete directions. Like those, the direction is document order, not writing direction: `'forward'` returns the next sibling in right-to-left text too. Rename `'next'` to `'forward'` and `'previous'` to `'backward'`:
+  
+  ```ts
+  import {getSibling} from '@portabletext/editor/traversal'
+  
+  // Before
+  getSibling(snapshot, path, {direction: 'next'})
+  getSibling(snapshot, path, {direction: 'previous'})
+  
+  // After
+  getSibling(snapshot, path, {direction: 'forward'})
+  getSibling(snapshot, path, {direction: 'backward'})
+  ```
+  
+  `'next'` and `'previous'` are no longer accepted.
+
+- [#3823](https://github.com/portabletext/editor/pull/3823) [`fcc695b`](https://github.com/portabletext/editor/commit/fcc695bb73c358589fe71fd337551af46b7b01ef) Thanks [@christianhg](https://github.com/christianhg)! - feat!: take a snapshot in `getUnionSchema`
+  
+  `getUnionSchema` from `@portabletext/editor/traversal` now takes a snapshot, like the other traversal functions, instead of a schema and a container map:
+  
+  ```ts
+  // Before
+  getUnionSchema(snapshot.context.schema, snapshot.context.containers)
+  
+  // After
+  getUnionSchema(snapshot)
+  ```
+
+### Minor Changes
+
+- [#3413](https://github.com/portabletext/editor/pull/3413) [`77b4cda`](https://github.com/portabletext/editor/commit/77b4cda5764d7b392d710c6578060d623b9e5507) Thanks [@christianhg](https://github.com/christianhg)! - feat: emit `change` events for local and remote changes
+  
+  The editor now emits a `change` event, synchronously, every time its content changes. Each event carries the `operations` the editor applied to its content (the public `Operation` type), never the input it received:
+  
+  ```ts
+  editor.on('change', (event) => {
+    if (event.origin === 'local') {
+      // Send `event.patches` to your backend.
+      publish(event.patches)
+    }
+  })
+  ```
+  
+  - `origin: 'local'`: one event for a user action, including everything the action's Behaviors raised and any fixes it caused, such as merging adjacent spans that share marks after a paste. Undo and redo are one action each. Operations and patches stay in application order. `patches` holds the change as Sanity patches, available as soon as the action finishes. A fix that no user action caused is its own local change. That covers fixes after loading the value, after a value arrives through `apply` (also while the editor is read-only), and after registering or unregistering a node with `editor.registerNode`. When the editor repairs a value it receives, every child without a `_key` gets a new `_key`, and a text block without children gets an empty span. The remote `change` holds the value as received, without the repair. A fix's `patches` are emitted at once, without waiting for the editor to become editable.
+  - `origin: 'remote'`: one event per `apply` event that changed the content. Remote changes carry no `patches`.
+  
+  A remote `change` and the local `change` that fixes it are delivered before any `change` that a listener sets off while receiving them. A local `change` is too. Loading the initial value emits no `change`, except a local change when the editor fixes the loaded value, and a `change` never has an empty `operations` array. The empty block the editor shows in an empty field is part of the snapshot and never reported, but when the editor puts one back later, because the last block was deleted or another writer unset the field, its insert is in the `operations` of the change that caused it. After a remote unset it arrives as a local change with `patches: []`, since the field is already gone. `ChangeEvent` is exported as a beta type. `EditorEmittedEvent` gains the `change` member, so exhaustive switches over `event.type` gain a case.
+  
+  An `operation` listener now sees a block the editor repairs on arrival as it was received, followed by each repair as its own operation. A child without a `_key` gets its key through a `set` operation. An `operation` listener sees that `set` with the origin of the received content, so `remote` for a loaded or applied value. The `set` itself is in a local `change`. When the DOM selection leaves a read-only editor's content, the editor now deselects through the `select` event with `at: null`, so Behaviors listening to `select` see it.
+
+### Patch Changes
+
+- [#3826](https://github.com/portabletext/editor/pull/3826) [`4f839c6`](https://github.com/portabletext/editor/commit/4f839c685c66eab79fc6ed022df39c5c73444d21) Thanks [@christianhg](https://github.com/christianhg)! - fix: stop `focus` from restoring the previous selection over a following `select` on Android
+  
+  On Android, sending `select` right after `focus` (for example `editor.send({type: 'focus'})` followed by `editor.send({type: 'select', at})`) no longer puts the caret back where it was before. The editor now keeps the selection from `select`.
+
+- [#3811](https://github.com/portabletext/editor/pull/3811) [`c0a8b5e`](https://github.com/portabletext/editor/commit/c0a8b5e4e5751047c3d7e77ba6d19d1813e0b028) Thanks [@christianhg](https://github.com/christianhg)! - fix: create missing parent objects on `set` and `setIfMissing` in `applyAll`
+  
+  `applyAll` ignored a `set` or `setIfMissing` whose path goes through fields that don't exist. It now creates them as objects, as Sanity does, when the rest of the path is field names: `set` at `[0, 'analysis', 'status']` on a block without `analysis` gives the block `analysis: {status}`. A path that continues into an array still leaves the value unchanged. A remote `set` sent with `editor.send({type: 'apply', patches})` on a path through a missing field, such as a field inside a markDef, now creates the field too.
+
+- [#3800](https://github.com/portabletext/editor/pull/3800) [`a3ac734`](https://github.com/portabletext/editor/commit/a3ac7340e01c7e293644bf777fe684be77ca3bb4) Thanks [@christianhg](https://github.com/christianhg)! - fix: apply remote `inc` and `dec` patches
+  
+  A collaborator's `inc` or `dec` on a number field, such as a counter on a block object, now updates the editor's value. Previously the patch was ignored, so the editor kept showing the old number, and the next local edit to that object could write the old number back. Like Sanity, an `inc` or `dec` on a field that is absent or not a number changes nothing.
+
+- [#3655](https://github.com/portabletext/editor/pull/3655) [`216fb52`](https://github.com/portabletext/editor/commit/216fb5210eec66f79e6c070b218be1e23aa05f59) Thanks [@christianhg](https://github.com/christianhg)! - fix: render large block lists in chunks at every depth
+  
+  Typing in large documents is faster. At 20,000 root blocks, a keystroke improves from about 180ms to 81ms. Typing 20 keys in a 2,000-block callout improves from about 930ms to 660ms. Splitting a block with Enter at 8,000 root blocks improves from about 104ms to 51ms. This applies to block lists at the editor root and inside registered containers. The rendered DOM is unchanged, existing blocks keep their DOM nodes when other blocks are inserted or removed, and the caret, selection and IME composition are unaffected.
+
+- [#3608](https://github.com/portabletext/editor/pull/3608) [`91d91a4`](https://github.com/portabletext/editor/commit/91d91a4af5e4a4c7f97eb340981a84afe43770c8) Thanks [@christianhg](https://github.com/christianhg)! - fix: resolve paths with one walk and drop operations that address nothing
+  
+  A path with two node segments and no field name between them, such as `[{_key: 'b1'}, {_key: 's1'}]` or `[0, 0]`, now addresses nothing at any depth: at the root, inside a container, inside a container inside a container, and inside a block object's own Portable Text field. A Behavior event, a remote patch, a `select` or a range decoration at such a path changes nothing, emits no `change`, and logs nothing. The other patches in the same `apply` event still apply. A `select` at such a path keeps the current selection, and a range decoration with such an endpoint is never listed, rendered or mapped.
+  
+  An edit at a well-formed path whose key is not in the document also changes nothing and emits nothing. Previously a `set`, `unset` or `insert` at a missing key still emitted a patch, and an `unset` or `insert` at a missing span key logged `Cannot apply an "unset" (node removal) operation at path ... because the node was not found`. The event still reaches Behaviors, and a `select` at a missing key behaves as before.
+  
+  ```ts
+  // Previously edited the first span's text, emitted a patch and a change
+  editor.send({type: 'set', at: [{_key: 'b1'}, {_key: 's1'}, 'text'], value: 'baz'})
+  // Previously logged console.error "... because the node was not found"
+  editor.send({type: 'apply', patches: [{type: 'unset', path: [{_key: 'b1'}, 'children', {_key: 'gone'}], origin: 'remote'}]})
+  ```
+
+- [#3831](https://github.com/portabletext/editor/pull/3831) [`785e32b`](https://github.com/portabletext/editor/commit/785e32bee94a7e52b43887908814c979dcdf8d7f) Thanks [@christianhg](https://github.com/christianhg)! - fix: return no children from `getContainerChildren` for a container with missing content
+  
+  A registered container stays a container when its content field is missing or isn't an array. `getContainerChildren` from `@portabletext/editor/traversal` now returns `{children: [], container}` for it, as `getChildren` already returns `[]`. Previously it returned `undefined`, the same answer as for a node that isn't a container.
+  
+  ```ts
+  import {getContainerChildren} from '@portabletext/editor/traversal'
+  
+  const {containers} = editor.getSnapshot().context
+  
+  getContainerChildren(containers, {_type: 'callout', _key: 'c1'})
+  // Now: `{children: [], container}`. Previously: `undefined`.
+  ```
+  
+  `getEnclosingBlock` also returns `undefined` for a missing block inside such a container, such as `[{_key: 'c1'}, 'content', {_key: 'missing'}]`, instead of the container.
+  
+  An incoming `insert` patch at `[{_key: 'c1'}, 'content', 0]` now creates the `content` array with the inserted block in it. Previously the block was dropped, and the callout got an empty text block instead.
+  
+  `getSelectedValue` now copies such a container as `{_type: 'callout', _key: 'c1', content: []}` when a selection edge sits inside its missing content. Previously it copied the container without a `content` field.
+  
+  `getNodes` with the value `[{_type: 'callout', _key: 'c1'}]` and `from: [0, 'content', 0]`, or a `to` bound at the same path, now yields nothing instead of the callout, as it already did when `content` is `[]`.
+
+- [#3844](https://github.com/portabletext/editor/pull/3844) [`83ef2f0`](https://github.com/portabletext/editor/commit/83ef2f0676605a2b46b9620e5e126fc128eab77f) Thanks [@christianhg](https://github.com/christianhg)! - fix: warn and skip a container's `of` entry whose type is not in the schema
+  
+  A `defineBlockObject` or `defineTextBlock` entry in a container's `of` now warns and is skipped when its type isn't in the schema, the same way a nested `defineContainer` with an unknown type already is. The container and its other `of` entries are kept. Previously an unknown block object was kept without a warning and showed up in the container's `of` in `context.containers`.
+  
+  ```tsx
+  const schemaDefinition = defineSchema({
+    blockObjects: [
+      {
+        name: 'callout',
+        fields: [{name: 'content', type: 'array', of: [{type: 'block'}]}],
+      },
+    ],
+  })
+  
+  <NodePlugin
+    nodes={[
+      defineContainer({
+        type: 'callout',
+        arrayField: 'content',
+        of: [defineBlockObject({type: 'imgae'})],
+      }),
+    ]}
+  />
+  // Now warns: registerNode: type "imgae" not found in the schema (nested inside "callout"). Registration skipped.
+  ```
+
+- [#3849](https://github.com/portabletext/editor/pull/3849) [`a7434ea`](https://github.com/portabletext/editor/commit/a7434ea6471a54699390e6c52026986ff0b44072) Thanks [@christianhg](https://github.com/christianhg)! - fix: apply edits at paths into nested arrays in a node's data
+  
+  A remote patch, or a `set` or `unset` event, at a path that goes into an array inside an array in a node's data now changes that data, the way Sanity applies it. Previously the editor dropped it. Lookups in `@portabletext/editor/traversal`, such as `getNode`, also resolve such a path to the node that owns the data, where they returned nothing before.
+  
+  With an editor whose value is `[{_type: 'image', _key: 'i0', data: {matrix: [[{text: 'foo'}]]}}]`:
+  
+  ```ts
+  editor.send({
+    type: 'set',
+    at: [{_key: 'i0'}, 'data', 'matrix', 0, 0, 'text'],
+    value: 'bar',
+  })
+  // Now: data is {matrix: [[{text: 'bar'}]]}
+  // Previously: nothing changed
+  ```
+
+- [#3822](https://github.com/portabletext/editor/pull/3822) [`d77bca2`](https://github.com/portabletext/editor/commit/d77bca264b9623a6113546d50d99336e5d78c8b4) Thanks [@christianhg](https://github.com/christianhg)! - fix: ignore field changes on the block that holds a range decoration's edge
+  
+  Changing a field such as `style` or `markDefs` on the block that holds a range decoration's start or end span no longer reports `contentTouched: true` to `registerDecorations`' `onMapped`. Previously the same edit could count on one end of the range and not the other. Changing the text or a span's marks inside the range, or any field on a block between the range's ends or on a block that is itself an end of the range, still counts.
+
+- [#3850](https://github.com/portabletext/editor/pull/3850) [`ab74d34`](https://github.com/portabletext/editor/commit/ab74d34d82ba598d8e75987ac3002dc449ef3f10) Thanks [@christianhg](https://github.com/christianhg)! - fix: require a string `_key` in a keyed path segment
+  
+  A path segment whose `_key` is not a string, such as `{_key: undefined}` or `{_key: 1}`, now names nothing, wherever it sits in the path. `getNode` from `@portabletext/editor/traversal` returns `undefined` for such a path, a remote patch at such a path changes nothing, and `isKeyedSegment` from `@portabletext/editor/utils` returns `false` for such a segment:
+  
+  ```ts
+  getNode(snapshot, [{_key: undefined}, 'children', {_key: undefined}])
+  // Previously the first span of the first block without a `_key`, now `undefined`
+  
+  isKeyedSegment({_key: undefined})
+  // Previously `true`, now `false`
+  ```
+
+- [#3662](https://github.com/portabletext/editor/pull/3662) [`a8e5f6b`](https://github.com/portabletext/editor/commit/a8e5f6bef83793ed7885d5f61221eead8d79e90a) Thanks [@christianhg](https://github.com/christianhg)! - fix: remove non-object entries at any depth
+  
+  A `null`, string, number, boolean or array entry that a collaborator's patch puts in the value is now removed, at the root, in a text block's children and annotations, and in container fields at any depth. Such entries in a start value are removed too. Each removal emits an `unset` patch that addresses the entry by index, so the host's copy stays equal to the editor's. Before, these entries could crash the editor or stay in the host's copy.
+  
+  Node lookups such as `getNode` now return nothing for a non-object entry, and traversal skips it.
+
+- [#3843](https://github.com/portabletext/editor/pull/3843) [`fb6e494`](https://github.com/portabletext/editor/commit/fb6e4941952717742e5606e21578b1286f01956d) Thanks [@christianhg](https://github.com/christianhg)! - fix: find an annotation by its index in `markDefs` with `getAnnotation`
+  
+  `getAnnotation` from `@portabletext/editor/traversal` now resolves a path that names the annotation by its index in the text block's `markDefs`, like it does a path that names it by key. A negative index counts from the end. An index outside `markDefs` names nothing. The returned `path` names the annotation by its key, or by its index when an earlier annotation in the block has the same key.
+  
+  With a text block `b1` whose `markDefs` hold links `l1` and `l2`:
+  
+  ```ts
+  import {getAnnotation} from '@portabletext/editor/traversal'
+  
+  getAnnotation(editor.getSnapshot(), [{_key: 'b1'}, 'markDefs', -1])
+  // Now: {node: l2, path: [{_key: 'b1'}, 'markDefs', {_key: 'l2'}]}
+  // Previously: undefined
+  ```
+
+- [#3801](https://github.com/portabletext/editor/pull/3801) [`5c5f64f`](https://github.com/portabletext/editor/commit/5c5f64f0cbfe358085bab8c5de9e30742761a590) Thanks [@christianhg](https://github.com/christianhg)! - fix: return a container addressed by index from `getContainer`
+  
+  `getContainer` from `@portabletext/editor/traversal` now finds a registered container that has no `_key` and is addressed by its index, matching `getNode` and `getChildren`:
+  
+  ```ts
+  // value: [{_type: 'callout', content: [...]}], with `callout` registered as a container
+  getContainer(snapshot, [0])
+  // {node: {_type: 'callout', content: [...]}, path: [0]}
+  // Previously: undefined
+  ```
+  
+  A node without a `_key` inside a keyed container, such as `[{_key: 'c0'}, 'content', 0]`, is also no longer reported as a container because its parent is one.
+
+- [#3835](https://github.com/portabletext/editor/pull/3835) [`e0921e8`](https://github.com/portabletext/editor/commit/e0921e878643fdd7177c1e78ec90fe91b982e3cb) Thanks [@christianhg](https://github.com/christianhg)! - fix: include every node in a range when a node in it repeats a sibling's key
+  
+  Adding and removing decorators and annotations over a range, and the `getSelectedBlocks`, `getSelectedChildren` and `getSelectedTextBlocks` selectors, now reach every node between the range's start and end when one of them shares its `_key` with an earlier sibling. Such a value exists until the editor normalizes it, for example between the actions of one behavior. Previously the node with the repeated key, and its children, were skipped:
+  
+  ```tsx
+  // Text blocks z, a, b and c, each with one span (a1 in a, c1 in c)
+  defineBehavior({
+    on: 'custom.rename and bold',
+    actions: [
+      () => [
+        // block b takes block z's key
+        execute({type: 'block.set', at: [{_key: 'b'}], props: {_key: 'z'}}),
+        execute({
+          type: 'decorator.add',
+          decorator: 'strong',
+          at: {
+            anchor: {path: [{_key: 'a'}, 'children', {_key: 'a1'}], offset: 0},
+            focus: {path: [{_key: 'c'}, 'children', {_key: 'c1'}], offset: 1},
+          },
+        }),
+      ],
+    ],
+  })
+  // Previously: a and c were bold, b was not
+  ```
+
+- [#3802](https://github.com/portabletext/editor/pull/3802) [`ccf9b52`](https://github.com/portabletext/editor/commit/ccf9b52b2151a2d3b1280aa6b86a5836e840b562) Thanks [@christianhg](https://github.com/christianhg)! - fix: resolve `getNodes` range bounds to the node they name
+  
+  Selectors that walk the nodes between the selection's start and end, such as `getSelectedBlocks`, now treat each selection point as the node it names. A negative index counts once from the end of its array, a point whose index is outside the array or whose key is missing names nothing, so the walk between the two points yields nothing, and a point inside a text block's `markDefs` stands for the text block that owns the annotation.
+  
+  Against a document of three text blocks `b0`, `b1` and `b2`, each with one span `s0`, `s1` and `s2`:
+  
+  ```ts
+  const snapshot = editor.getSnapshot()
+  
+  getSelectedBlocks({
+    ...snapshot,
+    context: {
+      ...snapshot.context,
+      selection: {
+        anchor: {path: [-3, 'children', 0], offset: 0},
+        focus: {path: [-2, 'children', 0], offset: 0},
+      },
+    },
+  })
+  // Now: `b0` and `b1`. Previously: no blocks.
+  
+  getSelectedBlocks({
+    ...snapshot,
+    context: {
+      ...snapshot.context,
+      selection: {
+        anchor: {path: [{_key: 'missing'}, 'children', {_key: 's0'}], offset: 0},
+        focus: {path: [{_key: 'b2'}, 'children', {_key: 's2'}], offset: 0},
+      },
+    },
+  })
+  // Now: no blocks. Previously: `b0`, `b1` and `b2`.
+  ```
+  
+  A range bounded by an annotation path no longer starts or ends at a span in the same block that shares the annotation's `_key`, which dropped the spans before it from the start of a range and added the spans up to it at the end.
+
+- [#3813](https://github.com/portabletext/editor/pull/3813) [`95e8b35`](https://github.com/portabletext/editor/commit/95e8b3580c8fef682bbd8badcfeb40e5906eae0e) Thanks [@christianhg](https://github.com/christianhg)! - fix: order `getNodes` range siblings by the value when `blockIndexMap` is stale
+
+- [#3855](https://github.com/portabletext/editor/pull/3855) [`718d2be`](https://github.com/portabletext/editor/commit/718d2be010375ba9dd23d70a536530aae5f8dd9e) Thanks [@christianhg](https://github.com/christianhg)! - fix: stop repeating the text before the insert point when `insert.blocks` with `placement: 'auto'` gets a numeric `at`
+  
+  Inserting blocks in the middle of a text block with `placement: 'auto'` and an `at` that uses numeric path segments now moves only the text after the insert point behind the inserted blocks. Previously the whole text of the block was copied there. Starting from a text block `foo`:
+  
+  ```ts
+  const point = {path: [0, 'children', 0], offset: 1}
+  
+  editor.send({
+    type: 'insert.blocks',
+    placement: 'auto',
+    at: {anchor: point, focus: point},
+    blocks: ['x1', 'x2'].map((text) => ({
+      _type: 'block',
+      children: [{_type: 'span', text}],
+    })),
+  })
+  // Now: fx1, x2oo
+  // Previously: fx1, x2foo
+  ```
+
+- [#3807](https://github.com/portabletext/editor/pull/3807) [`8937a8d`](https://github.com/portabletext/editor/commit/8937a8d69e426a4a3f3f284873a529bc2202ea76) Thanks [@christianhg](https://github.com/christianhg)! - fix: leave the zero-width character out of empty lines on iOS
+  
+  Typing into an empty block on iOS now gets the keyboard's automatic first-word capitalisation. Previously the keyboard turned Shift off, so typing "hello" into an empty block gave "hello".
+
+- [#3799](https://github.com/portabletext/editor/pull/3799) [`7bcc1e8`](https://github.com/portabletext/editor/commit/7bcc1e8d1c1ef581b13986b01531f9dc351a2655) Thanks [@christianhg](https://github.com/christianhg)! - fix: return `false` from `isBlock` and `isInline` when the path names no node
+  
+  `isBlock` and `isInline` from `@portabletext/editor/traversal` now return `false` for any path where `hasNode` is `false`, matching the empty value every other lookup returns there. Previously `isBlock` answered `true` for a key that isn't in the document, a missing node inside a container, the empty path, and a path into a block object's own data. `isInline` answered `true` for a missing span or a missing annotation key on a text block.
+  
+  With a document holding a text block `b1` (with a link annotation `link1`) and an image `image1`:
+  
+  ```ts
+  const snapshot = editor.getSnapshot()
+  
+  // Each previously returned `true`
+  isBlock(snapshot, [{_key: 'missing'}])
+  isBlock(snapshot, [])
+  isBlock(snapshot, [{_key: 'image1'}, 'caption', 0])
+  isInline(snapshot, [{_key: 'b1'}, 'children', {_key: 'missing'}])
+  isInline(snapshot, [{_key: 'b1'}, 'markDefs', {_key: 'missing'}])
+  ```
+  
+  A path to an annotation that does exist, such as `[{_key: 'b1'}, 'markDefs', {_key: 'link1'}]`, also makes `isInline` return `false` now instead of `true`, matching `getNode` and `hasNode`, which find no node there. Use `getAnnotation` to look up the annotation itself.
+
+- [#3602](https://github.com/portabletext/editor/pull/3602) [`be03281`](https://github.com/portabletext/editor/commit/be03281252910647eb369d18092bcfaa164cdea7) Thanks [@pepahlavacek](https://github.com/pepahlavacek)! - fix: keep the caret after pasted blocks inserted mid-block
+
+- [#3847](https://github.com/portabletext/editor/pull/3847) [`c952baa`](https://github.com/portabletext/editor/commit/c952baa0442be646eb1ed877a0f9908a7a8666cb) Thanks [@christianhg](https://github.com/christianhg)! - fix: keep a key pointing at the first block that has it after a later block takes it
+  
+  When a block takes an earlier sibling's `_key`, a path with that key still names the earlier block, the first one that has it. Such a value exists until the editor normalizes it, for example between the actions of one behavior. Previously the path moved to the block that had just taken the key, so a following action addressed the wrong block:
+  
+  ```tsx
+  // Text blocks a, b and c, each with one span (a1 in a, c1 in c)
+  defineBehavior({
+    on: 'custom.rename and bold',
+    actions: [
+      () => [
+        // block b takes block a's key
+        execute({type: 'block.set', at: [{_key: 'b'}], props: {_key: 'a'}}),
+        execute({
+          type: 'decorator.add',
+          decorator: 'strong',
+          at: {
+            anchor: {path: [{_key: 'a'}, 'children', {_key: 'a1'}], offset: 0},
+            focus: {path: [{_key: 'c'}, 'children', {_key: 'c1'}], offset: 3},
+          },
+        }),
+      ],
+    ],
+  })
+  // Previously: b and c were bold, a was not
+  ```
+  
+  Paths also keep naming the first block with a key when a block with a repeated key is inserted, removed, given a new key or has its content replaced.
+
+- [#3832](https://github.com/portabletext/editor/pull/3832) [`4d885d6`](https://github.com/portabletext/editor/commit/4d885d643a6985a5b98473ade6c6fefa166cfc54) Thanks [@christianhg](https://github.com/christianhg)! - fix: key every keyless node that a remote batch inserts
+  
+  When a remote batch inserts several blocks without a `_key` (for example one `insert` patch with three keyless text blocks, each holding a keyless span), every block and every span now gets a `_key`. Missing keys among siblings are assigned from the first sibling to the last, before the siblings' own children are keyed. Previously only some of them were keyed (in the three-block case, two blocks and one span). A large batch, such as 100 keyless blocks, now keys every block and span too, where it previously left blocks without keys.
+
+- [#3720](https://github.com/portabletext/editor/pull/3720) [`9758101`](https://github.com/portabletext/editor/commit/97581019a8024c583ea12e4ee4f998ec2aff2197) Thanks [@christianhg](https://github.com/christianhg)! - fix: draw a misplaced span or text block as an object
+  
+  A span where a block belongs, or a text block inside another text block's `children`, is now drawn as an object box, not as editable text. The editor keeps these nodes as received and sends no correction patches for them. A collaborator's misplaced span no longer crashes the editable. Backspace just after a misplaced text block removes it and joins the text around it.
+  
+  The traversal functions in `@portabletext/editor/traversal` treat these nodes as objects. `getSpan` and `getTextBlock` return nothing for them. `getBlock` and `isLeafObject` treat a misplaced span as a block object. `getChildren`, `getNode` and `getNodes` do not go into a text block inside another text block's `children`, and `getAnnotation` does not read its `markDefs`.
+  
+  `getFocusChild` and `getAnchorChild` return a text block inside a text block's `children` as an inline object. The editor can add an empty span beside it, as it does beside any inline object.
+
+- [#3809](https://github.com/portabletext/editor/pull/3809) [`c0a31eb`](https://github.com/portabletext/editor/commit/c0a31eb421e9ea84e2ef55a16c4e2d3c22be0c35) Thanks [@christianhg](https://github.com/christianhg)! - fix: let the next node registration take over when the first unmounts
+  
+  When two `NodePlugin`s register the same type, the first still wins, and the second now takes over once the first unmounts instead of leaving the type unregistered. Unmounting the second, skipped registration no longer removes the first one:
+  
+  ```tsx
+  <NodePlugin nodes={[defineBlockObject({type: 'image', render: renderA})]} />
+  <NodePlugin nodes={[defineBlockObject({type: 'image', render: renderB})]} />
+  // Unmount the first plugin: images now render with `renderB`.
+  // Previously they fell back to the default rendering.
+  // Unmount the second plugin instead: images keep `renderA`.
+  // Previously they fell back to the default rendering.
+  ```
+  
+  Each `NodePlugin` mount counts as its own registration, even when several plugins share one node definition, so the takeover follows mount order. A `NodePlugin` that re-renders with a new `nodes` array keeps its place ahead of later registrations.
+  
+  This applies to every node kind, including a registration that was rejected because the same type was already registered as another kind, such as a block object blocked by a container: it takes over once the container unmounts.
+
+- [#3702](https://github.com/portabletext/editor/pull/3702) [`c822e68`](https://github.com/portabletext/editor/commit/c822e68640ec33342bb790909193300bbc3a330a) Thanks [@christianhg](https://github.com/christianhg)! - fix: write and read editor paths in Sanity's path format
+  
+  A nested field named `true`, `false` or `null` is now written in its quoted form, as `@sanity/util/paths` writes it. A block inside a container field named `null` now has `data-pt-path` `[_key=="k0"]["null"][_key=="k1"]` instead of `[_key=="k0"].null[_key=="k1"]`, and its `blockIndexMap` key changes the same way. Selectors and code that read those keys need the new form. Every other `data-pt-path` value and `blockIndexMap` key is unchanged.
+
+- [#3805](https://github.com/portabletext/editor/pull/3805) [`aa46263`](https://github.com/portabletext/editor/commit/aa462630bc374e0790b34d7186d0a7ba87558f43) Thanks [@christianhg](https://github.com/christianhg)! - fix: render the placeholder after the empty span so Android keyboards capitalise the first word
+  
+  Gboard on Android now capitalises the first word typed into an empty editor that uses `renderPlaceholder`. In the rendered DOM, the placeholder element now comes after the empty span instead of before it.
+
+- [#3861](https://github.com/portabletext/editor/pull/3861) [`0cd334d`](https://github.com/portabletext/editor/commit/0cd334d8d963b2645a76bfc3d4eee04fe1e25aff) Thanks [@christianhg](https://github.com/christianhg)! - fix: keep `rangeDecorations` moving with the text on a read-only editor
+  
+  Decorations passed through `PortableTextEditable`'s `rangeDecorations` prop now follow the text they decorate when a read-only editor receives remote patches, and their `onMoved` callbacks fire, just like decorations added with `editor.registerDecorations`. Previously they stayed at their old offsets, so a remote insert before a decorated word left the decoration over the wrong text.
+
+- [#3792](https://github.com/portabletext/editor/pull/3792) [`8c8bc18`](https://github.com/portabletext/editor/commit/8c8bc18a8ab948c7fd551bf69aa11177240d73ea) Thanks [@christianhg](https://github.com/christianhg)! - fix: replace the anchor item on a remote `insert` with position `replace`
+  
+  A remote `insert` patch with position `replace` now removes the item it addresses and puts the inserted items in its place, at the root, inside a container and among a block's spans, and for paths that address the item by key, by index or by a negative index. Previously the editor inserted the items before the addressed item and kept it, so the editor's value ended up with an extra block or span that the document no longer had.
+
+- [#3762](https://github.com/portabletext/editor/pull/3762) [`b560b03`](https://github.com/portabletext/editor/commit/b560b031bd8549d254f1c200518df22447646546) Thanks [@christianhg](https://github.com/christianhg)! - fix: rebase undo and redo only against remote patches that changed the value
+  
+  Undo after a remote patch that changed nothing, such as a stale `diffMatchPatch` whose hunks don't match the current text, now undoes the local edit. Previously the edit could stay in place:
+  
+  ```ts
+  // The span reads 'foobar', and the user types 'x' at the end
+  editor.send({
+    type: 'apply',
+    patches: [diffMatchPatch('bazbazbaz', 'qbazbazbaz', textPath)],
+  })
+  editor.send({type: 'history.undo'})
+  // Previously the span still read 'foobarx'. It now reads 'foobar'
+  ```
+  
+  A remote whole-value `unset` still clears the undo and redo stacks.
+
+- [#3616](https://github.com/portabletext/editor/pull/3616) [`e4e4d1b`](https://github.com/portabletext/editor/commit/e4e4d1bc8cff842e5e4176979479a4bafc5061a8) Thanks [@christianhg](https://github.com/christianhg)! - fix: address the item counted from the end when its key is empty or shared with a sibling
+  
+  A remote patch at a negative index now changes the item counted from the end of the array, like Sanity, even when that item's key is empty or shared with a sibling. Before, such a patch could land on another item with the same key.
+
+- [#3607](https://github.com/portabletext/editor/pull/3607) [`0bab687`](https://github.com/portabletext/editor/commit/0bab6879efdd0443bb5d9295130927e64799190c) Thanks [@christianhg](https://github.com/christianhg)! - fix: resolve negative indexes in remote patch paths from the end of the array
+  
+  Remote `set`, `unset` and single-item `insert` patches with negative indexes now resolve from the end of the array at any depth, like Sanity. A negative index that falls before the start of the array changes nothing, except that an insert at `-1` into an empty array still inserts.
+
+- [#3756](https://github.com/portabletext/editor/pull/3756) [`5824234`](https://github.com/portabletext/editor/commit/5824234bd36536248d2ef9082b6eb7cee65ad0dc) Thanks [@christianhg](https://github.com/christianhg)! - fix: emit no operation for a remote patch that cannot change a field
+  
+  A remote `diffMatchPatch` on a string outside span text, such as a block's `style`, no longer emits an `operation` event when the resulting string is identical to the current one. That covers a stale diff whose hunks all miss and a diff that leaves the string as it is. Previously both emitted a `set` operation writing the current string back. A diff whose hunks match only in part still emits a `set` when the hunks that match change the string.
+  
+  A remote range `unset` on a field that isn't an array no longer emits an `operation` event either. Previously it emitted an operation at the range path, though the field was unchanged:
+  
+  ```ts
+  editor.send({
+    type: 'apply',
+    patches: [
+      {type: 'unset', path: [{_key: 'b1'}, 'style', [0, '']], origin: 'remote'},
+    ],
+  })
+  // Previously emitted an `operation` event for this `unset`, though `style` was unchanged
+  ```
+
+- [#3634](https://github.com/portabletext/editor/pull/3634) [`b3125b6`](https://github.com/portabletext/editor/commit/b3125b657a0b1d186b0a22f9224cea3db93c385c) Thanks [@christianhg](https://github.com/christianhg)! - fix: remove a block or span when `set` gives it a non-object value
+  
+  A `set` of a block or span to a value that is not an object, such as `null` or a string, now removes it. Before, the block stayed on screen while the host received `set null`, so anything typed in it afterwards was lost.
+
+- [#3806](https://github.com/portabletext/editor/pull/3806) [`6e05c5c`](https://github.com/portabletext/editor/commit/6e05c5ca76c7986d998d0fc1ad1940ed1ebc75f6) Thanks [@christianhg](https://github.com/christianhg)! - fix: remove the placeholder by key when a remote `insert` fills an empty editor
+  
+  A collaborator's blocks that `replace` the first index of a field that is empty on your screen now all appear, and the editor removes its own empty paragraph. Before, one of their blocks was dropped and the empty paragraph stayed.
+
+- [#3788](https://github.com/portabletext/editor/pull/3788) [`6477db8`](https://github.com/portabletext/editor/commit/6477db834da51a6bcbf92fa228f36e68d2fed08e) Thanks [@christianhg](https://github.com/christianhg)! - fix: scan siblings when `blockIndexMap` has no entry in `getNodes` and insert key checks
+  
+  Range walks over a snapshot whose `blockIndexMap` has no entry for the nodes being compared no longer treat different siblings as the same position, so they no longer return nodes that lie outside the range. Inserting blocks whose `_key` already exists in the document now gives them fresh keys even when the snapshot's `blockIndexMap` has no entry for that key, instead of keeping the duplicate.
+
+- [#3793](https://github.com/portabletext/editor/pull/3793) [`9273d10`](https://github.com/portabletext/editor/commit/9273d108a014943f51b965b1c61f6fe04ff7f8e2) Thanks [@christianhg](https://github.com/christianhg)! - fix: track the editor's own placeholder by key when sending the first edit
+  
+  Typing into an empty paragraph that a collaborator added to an empty field no longer sends that paragraph to the host a second time, and an edit that leaves the editor's own empty paragraph unchanged, such as setting its `style` to `normal`, now sends the paragraph before the edit.
+
+- [#3836](https://github.com/portabletext/editor/pull/3836) [`b77354f`](https://github.com/portabletext/editor/commit/b77354f1c912c9f929e61cf341af4f7007f54c48) Thanks [@christianhg](https://github.com/christianhg)! - fix: return paths that name the node they came from in traversal lookups
+  
+  When siblings share a `_key`, a keyed path segment names the first of them. The node lookups in `@portabletext/editor/traversal` (`getNode`, `getChildren`, `getSibling`, `getParent`, `getAncestors` and the other lookups built on them that return a node and its path) now give a later sibling with the same key its index in the path they return. Given a `blockIndexMap` built from the snapshot's value, passing that path back to `getNode` returns the same node. The first sibling with the key keeps its keyed segment. `getAnnotation` is not one of these lookups: it returns a `markDefs` path, which `getNode` resolves to the block that owns the annotation.
+  
+  ```ts
+  // value: [{_type: 'image', _key: 'd'}, {_type: 'box', _key: 'd'}]
+  getNode(snapshot, [1])
+  // Now: {node: box, path: [1]}
+  // Previously: {node: box, path: [{_key: 'd'}]}, a path that names the image
+  ```
+
+- [#3798](https://github.com/portabletext/editor/pull/3798) [`f89f6be`](https://github.com/portabletext/editor/commit/f89f6be3ce1552704bc1803f807a92417d9f25a9) Thanks [@christianhg](https://github.com/christianhg)! - fix: keep a collaborator's replaced content when undoing a local edit
+  
+  Undoing a local edit no longer changes content a collaborator replaced it with. If you typed at the end of a span and a collaborator then replaced that span (an `insert` patch with `position: 'replace'`), undo removed characters from the collaborator's text. Undo now skips edits to content a collaborator has replaced.
+
+- [#3825](https://github.com/portabletext/editor/pull/3825) [`4e29a19`](https://github.com/portabletext/editor/commit/4e29a1923a5cfaf5ddd76acbd3bd73513c39ab2d) Thanks [@christianhg](https://github.com/christianhg)! - fix: record remote patches with keyed paths for undo and redo
+  
+  Undoing a local edit no longer changes a block a collaborator put in place of the edited one. If you typed in a block and a collaborator then removed it by index (`{type: 'unset', path: [1]}`) and inserted a new block with the same `_key`, undo removed characters from the collaborator's new text. Undo now skips edits to blocks a collaborator removed, whether the patch names the block by key or by a non-negative index.
+
+- [#3838](https://github.com/portabletext/editor/pull/3838) [`b8148b3`](https://github.com/portabletext/editor/commit/b8148b3e503930276ca1c53621ca3a6928d4e86f) Thanks [@christianhg](https://github.com/christianhg)! - fix: make path lookups faster
+  
+  Lookups in `@portabletext/editor/traversal`, and the editing, selection and rendering work in the editor that uses them, are faster. Resolving every span in a document of 1,000 text blocks with `getNode` takes about 0.93ms instead of 2.4ms, and getting every block's children with `getChildren` takes about 0.86ms instead of 1.6ms. Lookups inside containers improve by the same ratio. Return values are unchanged.
+- Updated dependencies [[`c0a8b5e`](https://github.com/portabletext/editor/commit/c0a8b5e4e5751047c3d7e77ba6d19d1813e0b028), [`9b432f7`](https://github.com/portabletext/editor/commit/9b432f73f98c295d3946bc223ed383c02ecff785), [`28b16ee`](https://github.com/portabletext/editor/commit/28b16eebb14eec3d42ce2cbfa38f66758ac2b950), [`1dde58b`](https://github.com/portabletext/editor/commit/1dde58bae9333e3838dbcc2e113ac7302ae04439)]:
+  - @portabletext/patches@4.0.1-next.0
+  - @portabletext/repair@2.0.0-next.0
+  - @portabletext/schema@3.2.0-next.0
+  - @portabletext/html@2.0.5-next.0
+
 ## 8.2.17
 
 ### Patch Changes

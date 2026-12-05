@@ -1,5 +1,14 @@
 # Changelog
 
+## 6.0.10-next.0
+
+### Patch Changes
+
+- Updated dependencies [[`1dde58b`](https://github.com/portabletext/editor/commit/1dde58bae9333e3838dbcc2e113ac7302ae04439)]:
+  - @portabletext/schema@3.2.0-next.0
+  - @portabletext/html@2.0.5-next.0
+  - @portabletext/sanity-bridge@5.0.3-next.0
+
 ## 6.0.9
 
 ### Patch Changes
