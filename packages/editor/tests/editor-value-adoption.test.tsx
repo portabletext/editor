@@ -42,7 +42,7 @@ describe('initialization', () => {
       const textBeforeCaret = document.createRange()
       textBeforeCaret.setStart(locator.element(), 0)
       textBeforeCaret.setEnd(selection!.anchorNode!, selection!.anchorOffset)
-      expect(textBeforeCaret.toString()).toEqual('\uFEFF')
+      expect(textBeforeCaret.toString()).toEqual('')
     })
     expect(locator.getByText('Jot something down here')).toBeInTheDocument()
   })

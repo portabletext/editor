@@ -785,4 +785,71 @@ describe('Serialize/Deserialize', () => {
 
     expect(toTextspec(editor.getSnapshot().context)).toEqual('B: fizz buzz|')
   })
+
+  test('Scenario: Copying across an empty line writes a blank line to `text/plain`', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const aBlockKey = keyGenerator()
+    const aSpanKey = keyGenerator()
+    const emptyBlockKey = keyGenerator()
+    const emptySpanKey = keyGenerator()
+    const bBlockKey = keyGenerator()
+    const bSpanKey = keyGenerator()
+
+    const {editor, locator} = await createTestEditor({
+      initialValue: [
+        {
+          _type: 'block',
+          _key: aBlockKey,
+          children: [{_type: 'span', _key: aSpanKey, text: 'a', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+        {
+          _type: 'block',
+          _key: emptyBlockKey,
+          children: [{_type: 'span', _key: emptySpanKey, text: '', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+        {
+          _type: 'block',
+          _key: bBlockKey,
+          children: [{_type: 'span', _key: bSpanKey, text: 'b', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+      ],
+      keyGenerator,
+      schemaDefinition: defineSchema({}),
+    })
+
+    const selection = {
+      anchor: {
+        path: [{_key: aBlockKey}, 'children', {_key: aSpanKey}],
+        offset: 0,
+      },
+      focus: {
+        path: [{_key: bBlockKey}, 'children', {_key: bSpanKey}],
+        offset: 1,
+      },
+    }
+
+    await userEvent.click(locator)
+    editor.send({type: 'select', at: selection})
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.selection).toEqual({
+        ...selection,
+        backward: false,
+      })
+    })
+
+    const dataTransfer = new DataTransfer()
+    editor.send({
+      type: 'clipboard.copy',
+      originEvent: {dataTransfer},
+      position: {selection},
+    })
+
+    expect(dataTransfer.getData('text/plain')).toEqual('a\n\nb')
+  })
 })
