@@ -1,5 +1,6 @@
 import type {PortableTextSpan} from '@portabletext/schema'
 import {isSpan} from '@portabletext/schema'
+import type {Node} from '../engine/interfaces/node'
 import type {Path} from '../engine/interfaces/path'
 import {splitNodePath} from '../engine/path/split-node-path'
 import {getChildren} from '../traversal/get-children'
@@ -25,17 +26,21 @@ export type SpanEntry = {
  * `blockIndexMap`), descending only into sibling subtrees between
  * `path` and the answer. Equivalence with the document scan is pinned
  * by the oracle test in `find-nearest-spans.test.ts`.
+ *
+ * Siblings of `path` whose `_key` is in `skippedSiblingKeys` are passed
+ * over, for callers removing several siblings at once.
  */
 export function findNearestSpans(
   snapshot: TraversalSnapshot,
   path: Path,
+  skippedSiblingKeys?: ReadonlySet<string>,
 ): {
   previousSpan: SpanEntry | undefined
   nextSpan: SpanEntry | undefined
 } {
   return {
-    previousSpan: findPreviousSpan(snapshot, path),
-    nextSpan: findNextSpan(snapshot, path),
+    previousSpan: findPreviousSpan(snapshot, path, skippedSiblingKeys),
+    nextSpan: findNextSpan(snapshot, path, skippedSiblingKeys),
   }
 }
 
@@ -49,6 +54,7 @@ export function findNearestSpans(
 function findNextSpan(
   snapshot: TraversalSnapshot,
   path: Path,
+  skippedSiblingKeys: ReadonlySet<string> | undefined,
 ): SpanEntry | undefined {
   let currentPath = path
   while (currentPath.length > 0) {
@@ -63,6 +69,9 @@ function findNextSpan(
         siblingIndex++
       ) {
         const sibling = siblings[siblingIndex]!
+        if (currentPath === path && isSkipped(sibling, skippedSiblingKeys)) {
+          continue
+        }
         if (isSpan({schema: snapshot.context.schema}, sibling.node)) {
           return {node: sibling.node, path: sibling.path}
         }
@@ -82,6 +91,7 @@ function findNextSpan(
 function findPreviousSpan(
   snapshot: TraversalSnapshot,
   path: Path,
+  skippedSiblingKeys: ReadonlySet<string> | undefined,
 ): SpanEntry | undefined {
   // Ancestors of `path` precede it in document order but are never
   // spans (spans are leaves), so the nearest previous span lives in a
@@ -95,6 +105,9 @@ function findPreviousSpan(
     if (index !== -1) {
       for (let siblingIndex = index - 1; siblingIndex >= 0; siblingIndex--) {
         const sibling = siblings[siblingIndex]!
+        if (currentPath === path && isSkipped(sibling, skippedSiblingKeys)) {
+          continue
+        }
         // A sibling's descendants come after the sibling itself in
         // document order, so the subtree's last span wins over the
         // sibling.
@@ -149,6 +162,17 @@ function lastSpanIn(
     return entry as SpanEntry
   }
   return undefined
+}
+
+function isSkipped(
+  sibling: {node: Node},
+  skippedSiblingKeys: ReadonlySet<string> | undefined,
+): boolean {
+  return (
+    skippedSiblingKeys !== undefined &&
+    typeof sibling.node._key === 'string' &&
+    skippedSiblingKeys.has(sibling.node._key)
+  )
 }
 
 /**

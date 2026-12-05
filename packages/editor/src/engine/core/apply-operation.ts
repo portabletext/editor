@@ -197,6 +197,12 @@ export function applyOperation(
 
       if (target.kind === 'root') {
         if (Array.isArray(value)) {
+          moveSelectionOutOfDroppedNodes(
+            editor,
+            path,
+            editor.snapshot.context.value,
+            value,
+          )
           editor.snapshot.context.value =
             value as unknown as PortableTextBlock[]
         }
@@ -236,6 +242,19 @@ export function applyOperation(
 
       if (propertyPath.length === 1) {
         const propertyName = propertyPath[0]!
+        const owner = nodes.at(-1)!
+        if (
+          owner.kind === 'object' &&
+          owner.children?.fieldName === propertyName &&
+          Array.isArray(value)
+        ) {
+          moveSelectionOutOfDroppedNodes(
+            editor,
+            path,
+            owner.children.children,
+            value,
+          )
+        }
         modifyDescendant(editor, nodes, (node) => {
           return {...node, [propertyName]: value} as typeof node
         })
@@ -607,7 +626,11 @@ function deepUnsetObject(
   }
 }
 
-function moveSelectionOutOfNode(editor: Editor, path: Path): void {
+function moveSelectionOutOfNode(
+  editor: Editor,
+  path: Path,
+  skippedSiblingKeys?: ReadonlySet<string>,
+): void {
   if (editor.snapshot.context.selection) {
     let selection: EditorSelection = {
       ...editor.snapshot.context.selection,
@@ -633,6 +656,7 @@ function moveSelectionOutOfNode(editor: Editor, path: Path): void {
         const {previousSpan, nextSpan} = findNearestSpans(
           editor.snapshot,
           removedPath,
+          skippedSiblingKeys,
         )
 
         const preferNext =
@@ -668,5 +692,40 @@ function moveSelectionOutOfNode(editor: Editor, path: Path): void {
           backward: isBackwardRange(selection, editor.snapshot.context),
         }
       : null
+  }
+}
+
+function moveSelectionOutOfDroppedNodes(
+  editor: Editor,
+  arrayPath: Path,
+  oldNodes: ReadonlyArray<unknown>,
+  newNodes: ReadonlyArray<unknown>,
+): void {
+  if (hasRemoteFrame(editor.applyContext)) {
+    return
+  }
+
+  const newKeys = new Set(
+    newNodes.map((node) => (isNonArrayObject(node) ? node['_key'] : undefined)),
+  )
+
+  const droppedKeys = new Set<string>()
+
+  for (const node of oldNodes) {
+    if (
+      isNonArrayObject(node) &&
+      typeof node['_key'] === 'string' &&
+      !newKeys.has(node['_key'])
+    ) {
+      droppedKeys.add(node['_key'])
+    }
+  }
+
+  for (const droppedKey of droppedKeys) {
+    moveSelectionOutOfNode(
+      editor,
+      [...arrayPath, {_key: droppedKey}],
+      droppedKeys,
+    )
   }
 }
