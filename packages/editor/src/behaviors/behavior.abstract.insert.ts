@@ -2,6 +2,8 @@ import {isTextBlockNode} from '@portabletext/schema'
 import type {EditorSnapshot} from '../editor/editor-snapshot'
 import type {Path} from '../engine/interfaces/path'
 import {siblingPath} from '../engine/path/sibling-path'
+import {rangeEnd} from '../engine/range/range-end'
+import {rangeStart} from '../engine/range/range-start'
 import {serializePath} from '../paths/serialize-path'
 import {isSelectionExpanded} from '../selectors'
 import {getFocusBlock} from '../selectors/selector.get-focus-block'
@@ -9,11 +11,15 @@ import {getFocusInlineObject} from '../selectors/selector.get-focus-inline-objec
 import {getFocusTextBlock} from '../selectors/selector.get-focus-text-block'
 import {getLastBlock} from '../selectors/selector.get-last-block'
 import {isSelectionCollapsed} from '../selectors/selector.is-selection-collapsed'
+import {getChildren} from '../traversal/get-children'
+import {getEnclosingBlock} from '../traversal/get-enclosing-block'
 import {getNode} from '../traversal/get-node'
 import type {PickFromUnion} from '../type-utils'
+import type {EditorSelection} from '../types/editor'
 import {getBlockEndPoint} from '../utils/util.get-block-end-point'
 import {getBlockStartPoint} from '../utils/util.get-block-start-point'
 import {isEmptyTextBlock} from '../utils/util.is-empty-text-block'
+import {isEqualPaths} from '../utils/util.is-equal-paths'
 import {isEqualSelectionPoints} from '../utils/util.is-equal-selection-points'
 import {sliceTextBlock} from '../utils/util.slice-text-block'
 import {raise, type BehaviorAction} from './behavior.types.action'
@@ -39,8 +45,7 @@ function getUniqueBlockKey(
 }
 
 /**
- * Build a collapsed selection on the start of the block at `path`. Used to
- * anchor subsequent `insert.block` raises when chaining multiple inserts.
+ * Build a collapsed selection on the start of the block at `path`.
  */
 function selectionAt(path: Path): {
   anchor: {path: Path; offset: number}
@@ -50,6 +55,31 @@ function selectionAt(path: Path): {
     anchor: {path, offset: 0},
     focus: {path, offset: 0},
   }
+}
+
+/**
+ * Build a collapsed selection on the block that has as many siblings after it
+ * as the block at the end of `at` has now, or on the last root block without
+ * one. Each `insert.block` after the first in a chain lands after this. It
+ * names the last block actually inserted even when a Behavior aborts one, and
+ * it stays in that block's array when the caret ends up inside an inserted
+ * container. Blocks after the end of `at` survive the chain deleting `at`.
+ */
+function chainAnchor(snapshot: EditorSnapshot, at: EditorSelection) {
+  const endBlock = at
+    ? getEnclosingBlock(snapshot, rangeEnd(at, snapshot.context).path)
+    : undefined
+
+  if (!endBlock) {
+    return selectionAt([-1])
+  }
+
+  const siblings = getChildren(snapshot, endBlock.path.slice(0, -2))
+  const index = siblings.findIndex((sibling) =>
+    isEqualPaths(sibling.path, endBlock.path),
+  )
+
+  return selectionAt([...endBlock.path.slice(0, -1), index - siblings.length])
 }
 
 /**
@@ -98,19 +128,24 @@ export const abstractInsertBehaviors = [
       const referenceSelection = event.at ?? snapshot.context.selection
 
       const referenceBlock = referenceSelection
-        ? getFocusBlock({
-            ...snapshot,
-            context: {...snapshot.context, selection: referenceSelection},
-          })
+        ? getEnclosingBlock(
+            snapshot,
+            event.placement === 'before'
+              ? rangeStart(referenceSelection, snapshot.context).path
+              : referenceSelection.focus.path,
+          )
         : undefined
 
       const referenceBlockPath: Path = referenceBlock ? referenceBlock.path : []
 
-      return {referenceBlockPath}
+      return {
+        referenceBlockPath,
+        originalSelection: snapshot.context.selection,
+      }
     },
     actions: [
-      ({snapshot, event}, {referenceBlockPath}) => {
-        const {actions, firstBlockPath, lastBlockPath} = raiseSequentialInserts(
+      ({snapshot, event}, {referenceBlockPath, originalSelection}) => {
+        const {actions, firstBlockPath} = raiseSequentialInserts(
           snapshot,
           event,
           referenceBlockPath,
@@ -118,22 +153,19 @@ export const abstractInsertBehaviors = [
 
         const select = event.select ?? 'end'
 
-        if (select === 'start' && firstBlockPath) {
+        if (select === 'none') {
+          actions.push(
+            raise({
+              type: 'select',
+              at: originalSelection,
+            }),
+          )
+        } else if (select === 'start' && firstBlockPath) {
           actions.push(
             raise({
               type: 'select.block',
               at: firstBlockPath,
               select: 'start',
-            }),
-          )
-        }
-
-        if (select === 'end' && lastBlockPath) {
-          actions.push(
-            raise({
-              type: 'select.block',
-              at: lastBlockPath,
-              select: 'end',
             }),
           )
         }
@@ -224,91 +256,71 @@ export const abstractInsertBehaviors = [
         },
       ) => {
         const referenceBlockPath = focusTextBlock.path
-        let previousBlockPath: Path | undefined
         let firstBlockPath: Path | undefined
         const actions: Array<BehaviorAction> = []
 
         let index = -1
         for (const block of event.blocks) {
           index++
+          const key = getUniqueBlockKey(snapshot, block._key)
 
-          if (index === 0) {
-            if (!isEqualSelectionPoints(at.focus, focusBlockEndPoint)) {
-              actions.push(
-                raise({
-                  type: 'delete',
-                  at: {
-                    anchor: at.focus,
-                    focus: focusBlockEndPoint,
-                  },
-                }),
-              )
-            }
-
-            const key = getUniqueBlockKey(snapshot, block._key)
-
-            const deletingEndToEnd = isEqualSelectionPoints(
-              at.focus,
-              focusBlockStartPoint,
-            )
-
-            if (isTextBlockNode(snapshot.context, block) && !deletingEndToEnd) {
-              firstBlockPath = focusTextBlock.path
-              previousBlockPath = focusTextBlock.path
-            } else {
-              firstBlockPath = newBlockPath(referenceBlockPath, key)
-              previousBlockPath = firstBlockPath
-            }
-
+          if (index > 0) {
             actions.push(
               raise({
                 type: 'insert.block',
                 block: key !== block._key ? {...block, _key: key} : block,
-                placement: 'auto',
-                select: 'end',
-                ...(event.at ? {at: event.at} : {}),
-              }),
-            )
-
-            continue
-          }
-
-          if (index === event.blocks.length - 1) {
-            const lastKey = getUniqueBlockKey(snapshot, block._key)
-
-            actions.push(
-              raise({
-                type: 'insert.block',
-                block:
-                  lastKey !== block._key ? {...block, _key: lastKey} : block,
                 placement: 'after',
                 select: 'end',
-                at: previousBlockPath
-                  ? selectionAt(previousBlockPath)
-                  : undefined,
+                at: chainAnchor(
+                  snapshot,
+                  event.at ?? snapshot.context.selection,
+                ),
               }),
             )
-
-            previousBlockPath = newBlockPath(referenceBlockPath, lastKey)
 
             continue
           }
 
-          const key = getUniqueBlockKey(snapshot, block._key)
+          if (!isEqualSelectionPoints(at.focus, focusBlockEndPoint)) {
+            actions.push(
+              raise({
+                type: 'delete',
+                at: {
+                  anchor: at.focus,
+                  focus: focusBlockEndPoint,
+                },
+              }),
+            )
+          }
+
+          if (event.at) {
+            actions.push(
+              raise({
+                type: 'select',
+                at: {anchor: at.focus, focus: at.focus},
+              }),
+            )
+          }
+
+          const deletingEndToEnd = isEqualSelectionPoints(
+            at.focus,
+            focusBlockStartPoint,
+          )
+
+          firstBlockPath =
+            isTextBlockNode(snapshot.context, block) && !deletingEndToEnd
+              ? focusTextBlock.path
+              : newBlockPath(referenceBlockPath, key)
 
           actions.push(
             raise({
               type: 'insert.block',
               block: key !== block._key ? {...block, _key: key} : block,
-              placement: 'after',
-              select: previousBlockPath ? 'none' : 'end',
-              at: previousBlockPath
-                ? selectionAt(previousBlockPath)
-                : undefined,
+              placement: 'auto',
+              select: 'end',
+              ...(event.at ? {at: event.at} : {}),
             }),
           )
-
-          previousBlockPath = newBlockPath(referenceBlockPath, key)
         }
 
         if (!isEmptyTextBlock(snapshot.context, focusTextBlockAfter)) {
@@ -387,7 +399,7 @@ export const abstractInsertBehaviors = [
     },
     actions: [
       ({snapshot, event}, {referenceBlockPath, originalSelection}) => {
-        const {actions, firstBlockPath, lastBlockPath} = raiseSequentialInserts(
+        const {actions, firstBlockPath} = raiseSequentialInserts(
           snapshot,
           event,
           referenceBlockPath,
@@ -408,14 +420,6 @@ export const abstractInsertBehaviors = [
               type: 'select.block',
               at: firstBlockPath,
               select: 'start',
-            }),
-          )
-        } else if (lastBlockPath) {
-          actions.push(
-            raise({
-              type: 'select.block',
-              at: lastBlockPath,
-              select: 'end',
             }),
           )
         }
@@ -655,43 +659,61 @@ function raiseSequentialInserts(
 ): {
   actions: Array<BehaviorAction>
   firstBlockPath: Path | undefined
-  lastBlockPath: Path | undefined
 } {
-  let firstBlockPath: Path | undefined
-  let lastBlockPath: Path | undefined
-  let previousBlockPath: Path | undefined
+  // A Behavior can abort any block in the chain, so no anchor names a block
+  // raised earlier in it. A `before` anchor is keyed, since a numeric one
+  // would name the block just inserted.
+  const firstRootBlock = snapshot.context.value.at(0)
+  const beforeAnchor =
+    event.placement === 'before'
+      ? referenceBlockPath.length > 0
+        ? selectionAt(referenceBlockPath)
+        : (event.at ??
+          (firstRootBlock
+            ? selectionAt([{_key: firstRootBlock._key}])
+            : undefined))
+      : undefined
   const actions: Array<BehaviorAction> = []
 
+  if (!beforeAnchor && event.at) {
+    actions.push(raise({type: 'select', at: event.at}))
+  }
+
+  let firstBlockPath: Path | undefined
   let index = -1
   for (const block of event.blocks) {
     index++
     const key = getUniqueBlockKey(snapshot, block._key)
-    const blockPath: Path = newBlockPath(referenceBlockPath, key)
 
     if (index === 0) {
-      firstBlockPath = blockPath
-    }
-
-    if (index === event.blocks.length - 1) {
-      lastBlockPath = blockPath
+      firstBlockPath = newBlockPath(referenceBlockPath, key)
     }
 
     actions.push(
       raise({
         type: 'insert.block',
         block: key !== block._key ? {...block, _key: key} : block,
-        placement: index === 0 ? event.placement : 'after',
-        select: 'none',
-        ...(previousBlockPath
-          ? {at: selectionAt(previousBlockPath)}
-          : event.at
-            ? {at: event.at}
-            : {}),
+        placement: beforeAnchor
+          ? 'before'
+          : index === 0
+            ? event.placement
+            : 'after',
+        select: 'end',
+        ...(beforeAnchor
+          ? {at: beforeAnchor}
+          : index > 0
+            ? {
+                at: chainAnchor(
+                  snapshot,
+                  event.at ?? snapshot.context.selection,
+                ),
+              }
+            : event.at
+              ? {at: event.at}
+              : {}),
       }),
     )
-
-    previousBlockPath = blockPath
   }
 
-  return {actions, firstBlockPath, lastBlockPath}
+  return {actions, firstBlockPath}
 }
