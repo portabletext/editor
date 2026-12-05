@@ -90,6 +90,7 @@ const useChildren = (
   const renderAsChunks = isEditor(node)
   const editor = useEngineStatic()
   editor.isNodeMapDirty = false
+  editor.operationsSinceRender = []
 
   const parentIsTextBlock =
     !isEditor(node) &&

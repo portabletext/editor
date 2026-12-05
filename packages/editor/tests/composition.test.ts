@@ -1900,6 +1900,84 @@ describe.skipIf(!isChromium)('Composition (IME)', () => {
       })
     })
   })
+
+  test.each([
+    {before: 'foo', typed: '', afterUndo: 'foo'},
+    {before: 'foo', typed: 'bar', afterUndo: 'foo'},
+  ])(
+    'Scenario: Undo after composing removes the composed word and the typing right before it (typed "$typed")',
+    async ({before, typed, afterUndo}) => {
+      const keyGenerator = createTestKeyGenerator()
+      const blockKey = keyGenerator()
+      const spanKey = keyGenerator()
+      const {editor, locator} = await createTestEditor({
+        keyGenerator,
+        schemaDefinition: defineSchema({}),
+        initialValue: [
+          {
+            _key: blockKey,
+            _type: 'block',
+            children: [{_key: spanKey, _type: 'span', text: before, marks: []}],
+            markDefs: [],
+            style: 'normal',
+          },
+        ],
+      })
+      const valueWithText = (text: string) => [
+        {
+          _key: blockKey,
+          _type: 'block',
+          children: [{_key: spanKey, _type: 'span', text, marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+      ]
+      const point = {
+        path: [{_key: blockKey}, 'children', {_key: spanKey}],
+        offset: before.length,
+      }
+
+      await userEvent.click(locator)
+      editor.send({type: 'select', at: {anchor: point, focus: point}})
+      await vi.waitFor(() => {
+        expect(window.getSelection()?.focusOffset).toEqual(before.length)
+      })
+      if (typed) {
+        await userEvent.keyboard(typed)
+        await vi.waitFor(() => {
+          expect(editor.getSnapshot().context.value).toEqual(
+            valueWithText(`${before}${typed}`),
+          )
+        })
+      }
+
+      const session = cdp()
+      for (const text of ['き', 'きょ', 'きょう']) {
+        await session.send('Input.imeSetComposition', {
+          text,
+          selectionStart: text.length,
+          selectionEnd: text.length,
+        })
+        await expect
+          .element(locator)
+          .toHaveTextContent(`${before}${typed}${text}`)
+      }
+      await session.send('Input.insertText', {text: '今日'})
+      await vi.waitFor(() => {
+        expect(editor.getSnapshot().context.value).toEqual(
+          valueWithText(`${before}${typed}今日`),
+        )
+      })
+
+      editor.send({type: 'history.undo'})
+
+      await vi.waitFor(() => {
+        expect(editor.getSnapshot().context.value).toEqual(
+          valueWithText(afterUndo),
+        )
+      })
+    },
+  )
 })
 
 describe.skipIf(!isChromium)('Composition across chunk boundaries', () => {
