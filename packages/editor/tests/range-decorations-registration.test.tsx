@@ -1,3 +1,4 @@
+import {diffMatchPatch} from '@portabletext/patches'
 import {defineSchema} from '@portabletext/schema'
 import {createTestKeyGenerator, toTextspec} from '@portabletext/test'
 import {useState} from 'react'
@@ -1107,7 +1108,115 @@ describe('registerDecorations: death by collapse', () => {
     })
   })
 
-  test('Scenario: a decoration collapsed by configuration never dies from an edit that keeps it collapsed', async () => {
+  test('Scenario: a remote block move that carries the anchor past the focus kills the decoration, mapping it to `newRange: null`', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const fooBlockKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const barBlockKey = keyGenerator()
+    const barSpanKey = keyGenerator()
+    const bazBlockKey = keyGenerator()
+    const bazSpanKey = keyGenerator()
+    const fooBlock = {
+      _type: 'block',
+      _key: fooBlockKey,
+      children: [{_type: 'span', _key: fooSpanKey, text: 'foo', marks: []}],
+      markDefs: [],
+      style: 'normal',
+    }
+    const barBlock = {
+      _type: 'block',
+      _key: barBlockKey,
+      children: [{_type: 'span', _key: barSpanKey, text: 'bar', marks: []}],
+      markDefs: [],
+      style: 'normal',
+    }
+    const bazBlock = {
+      _type: 'block',
+      _key: bazBlockKey,
+      children: [{_type: 'span', _key: bazSpanKey, text: 'baz', marks: []}],
+      markDefs: [],
+      style: 'normal',
+    }
+    const range = {
+      anchor: {
+        path: [{_key: fooBlockKey}, 'children', {_key: fooSpanKey}],
+        offset: 1,
+      },
+      focus: {
+        path: [{_key: barBlockKey}, 'children', {_key: barSpanKey}],
+        offset: 2,
+      },
+    }
+    const onMapped = vi.fn()
+
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      initialValue: [fooBlock, barBlock, bazBlock],
+    })
+
+    const registration = editor.registerDecorations({
+      decorations: [
+        {
+          id: 'trackable',
+          type: 'range',
+          render: (props) => (
+            <span data-testid="tracked-decoration">{props.children}</span>
+          ),
+          range,
+        },
+      ],
+      onMapped,
+    })
+
+    await vi.waitFor(() => {
+      expect(
+        document.querySelector('[data-testid="tracked-decoration"]'),
+      ).not.toEqual(null)
+    })
+
+    editor.send({
+      type: 'apply',
+      patches: [
+        {type: 'unset', path: [{_key: fooBlockKey}], origin: 'remote'},
+        {
+          type: 'insert',
+          path: [{_key: bazBlockKey}],
+          position: 'after',
+          items: [fooBlock],
+          origin: 'remote',
+        },
+      ],
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        barBlock,
+        bazBlock,
+        fooBlock,
+      ])
+      expect(onMapped.mock.calls).toEqual([
+        [
+          [
+            {
+              id: 'trackable',
+              previousRange: range,
+              newRange: null,
+              contentTouched: true,
+              origin: 'remote',
+            },
+          ],
+        ],
+      ])
+    })
+    await vi.waitFor(() => {
+      expect(
+        document.querySelector('[data-testid="tracked-decoration"]'),
+      ).toEqual(null)
+    })
+    expect(registration.getDecorations()).toEqual([])
+  })
+
+  test('Scenario: a decoration collapsed by configuration emits no mapping when an edit leaves it at the same range', async () => {
     const keyGenerator = createTestKeyGenerator()
     const blockKey = keyGenerator()
     const spanKey = keyGenerator()
@@ -1187,19 +1296,7 @@ describe('registerDecorations: death by collapse', () => {
       at: getTextSelection(editor.getSnapshot().context, 'bar'),
     })
 
-    await vi.waitFor(() => {
-      expect(onMapped).toHaveBeenCalledTimes(1)
-    })
-
-    expect(onMapped.mock.calls[0]?.[0]).toEqual([
-      {
-        id: 'caret',
-        previousRange: movedRange,
-        newRange: movedRange,
-        contentTouched: false,
-        origin: 'local',
-      },
-    ])
+    expect(onMapped).toHaveBeenCalledTimes(0)
     expect(registration.getDecorations()).toEqual([
       {id: 'caret', range: movedRange},
     ])
@@ -5208,3 +5305,319 @@ describe('registerDecorations with a compact range inside a field with its own s
     expect(registration.getDecorations()).toEqual([])
   })
 })
+
+describe('Range decoration copy disambiguation', () => {
+  test('Scenario: remote text copied from a later block into an unrelated earlier block stays in the source block', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const firstBlockKey = keyGenerator()
+    const firstSpanKey = keyGenerator()
+    const secondBlockKey = keyGenerator()
+    const secondSpanKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      initialValue: [
+        copyDisambiguationBlock(firstBlockKey, firstSpanKey, 'hello'),
+        copyDisambiguationBlock(secondBlockKey, secondSpanKey, 'foo bar'),
+      ],
+    })
+    const registration = editor.registerDecorations({
+      decorations: [
+        copyDisambiguationDecoration(
+          copyDisambiguationSelection(
+            secondBlockKey,
+            secondSpanKey,
+            0,
+            secondBlockKey,
+            secondSpanKey,
+            7,
+          ),
+        ),
+      ],
+    })
+
+    editor.send({
+      type: 'apply',
+      patches: [
+        copyDisambiguationTextPatch(
+          secondBlockKey,
+          secondSpanKey,
+          'foo bar',
+          'bar',
+        ),
+        copyDisambiguationTextPatch(
+          firstBlockKey,
+          firstSpanKey,
+          'hello',
+          'foo hello',
+        ),
+      ],
+    })
+
+    await vi.waitFor(() => {
+      expect(registration.getDecorations()).toEqual([
+        {
+          id: 'decoration',
+          range: copyDisambiguationSelection(
+            secondBlockKey,
+            secondSpanKey,
+            0,
+            secondBlockKey,
+            secondSpanKey,
+            3,
+          ),
+        },
+      ])
+    })
+  })
+
+  test('Scenario: remote text copied from an earlier block into an unrelated later block stays in the source block', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const firstBlockKey = keyGenerator()
+    const firstSpanKey = keyGenerator()
+    const secondBlockKey = keyGenerator()
+    const secondSpanKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      initialValue: [
+        copyDisambiguationBlock(firstBlockKey, firstSpanKey, 'foo bar'),
+        copyDisambiguationBlock(secondBlockKey, secondSpanKey, 'hello'),
+      ],
+    })
+    const registration = editor.registerDecorations({
+      decorations: [
+        copyDisambiguationDecoration(
+          copyDisambiguationSelection(
+            firstBlockKey,
+            firstSpanKey,
+            0,
+            firstBlockKey,
+            firstSpanKey,
+            7,
+          ),
+        ),
+      ],
+    })
+
+    editor.send({
+      type: 'apply',
+      patches: [
+        copyDisambiguationTextPatch(
+          firstBlockKey,
+          firstSpanKey,
+          'foo bar',
+          'foo ',
+        ),
+        copyDisambiguationTextPatch(
+          secondBlockKey,
+          secondSpanKey,
+          'hello',
+          'hello bar',
+        ),
+      ],
+    })
+
+    await vi.waitFor(() => {
+      expect(registration.getDecorations()).toEqual([
+        {
+          id: 'decoration',
+          range: copyDisambiguationSelection(
+            firstBlockKey,
+            firstSpanKey,
+            0,
+            firstBlockKey,
+            firstSpanKey,
+            4,
+          ),
+        },
+      ])
+    })
+  })
+
+  test('Scenario: a fresh-key block reinserted away from the removed block does not capture its decoration', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const firstBlockKey = keyGenerator()
+    const firstSpanKey = keyGenerator()
+    const secondBlockKey = keyGenerator()
+    const secondSpanKey = keyGenerator()
+    const thirdBlockKey = keyGenerator()
+    const thirdSpanKey = keyGenerator()
+    const insertedBlockKey = keyGenerator()
+    const insertedSpanKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      initialValue: [
+        copyDisambiguationBlock(firstBlockKey, firstSpanKey, 'hello'),
+        copyDisambiguationBlock(secondBlockKey, secondSpanKey, 'foo'),
+        copyDisambiguationBlock(thirdBlockKey, thirdSpanKey, 'bye'),
+      ],
+    })
+    const registration = editor.registerDecorations({
+      decorations: [
+        copyDisambiguationDecoration(
+          copyDisambiguationSelection(
+            secondBlockKey,
+            secondSpanKey,
+            0,
+            secondBlockKey,
+            secondSpanKey,
+            3,
+          ),
+        ),
+      ],
+    })
+
+    editor.send({
+      type: 'apply',
+      patches: [
+        {type: 'unset', path: [{_key: secondBlockKey}], origin: 'remote'},
+        {
+          type: 'insert',
+          path: [{_key: thirdBlockKey}],
+          position: 'after',
+          items: [
+            copyDisambiguationBlock(insertedBlockKey, insertedSpanKey, 'foo'),
+          ],
+          origin: 'remote',
+        },
+      ],
+    })
+
+    await vi.waitFor(() => {
+      expect(registration.getDecorations()).toEqual([])
+    })
+  })
+
+  test('Scenario: two fresh-key block copies do not capture a removed block decoration', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const firstBlockKey = keyGenerator()
+    const firstSpanKey = keyGenerator()
+    const secondBlockKey = keyGenerator()
+    const secondSpanKey = keyGenerator()
+    const thirdBlockKey = keyGenerator()
+    const thirdSpanKey = keyGenerator()
+    const firstCopyBlockKey = keyGenerator()
+    const firstCopySpanKey = keyGenerator()
+    const secondCopyBlockKey = keyGenerator()
+    const secondCopySpanKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      initialValue: [
+        copyDisambiguationBlock(firstBlockKey, firstSpanKey, 'hello'),
+        copyDisambiguationBlock(secondBlockKey, secondSpanKey, 'foo'),
+        copyDisambiguationBlock(thirdBlockKey, thirdSpanKey, 'bye'),
+      ],
+    })
+    const registration = editor.registerDecorations({
+      decorations: [
+        copyDisambiguationDecoration(
+          copyDisambiguationSelection(
+            secondBlockKey,
+            secondSpanKey,
+            0,
+            secondBlockKey,
+            secondSpanKey,
+            3,
+          ),
+        ),
+      ],
+    })
+
+    editor.send({
+      type: 'apply',
+      patches: [
+        {type: 'unset', path: [{_key: secondBlockKey}], origin: 'remote'},
+        {
+          type: 'insert',
+          path: [{_key: firstBlockKey}],
+          position: 'after',
+          items: [
+            copyDisambiguationBlock(firstCopyBlockKey, firstCopySpanKey, 'foo'),
+          ],
+          origin: 'remote',
+        },
+        {
+          type: 'insert',
+          path: [{_key: thirdBlockKey}],
+          position: 'after',
+          items: [
+            copyDisambiguationBlock(
+              secondCopyBlockKey,
+              secondCopySpanKey,
+              'foo',
+            ),
+          ],
+          origin: 'remote',
+        },
+      ],
+    })
+
+    await vi.waitFor(() => {
+      expect(registration.getDecorations()).toEqual([])
+    })
+  })
+})
+
+function copyDisambiguationBlock(
+  blockKey: string,
+  spanKey: string,
+  text: string,
+) {
+  return {
+    _type: 'block',
+    _key: blockKey,
+    style: 'normal',
+    children: [{_type: 'span', _key: spanKey, text, marks: []}],
+    markDefs: [],
+  }
+}
+
+function copyDisambiguationSelection(
+  anchorBlockKey: string,
+  anchorSpanKey: string,
+  anchorOffset: number,
+  focusBlockKey: string,
+  focusSpanKey: string,
+  focusOffset: number,
+) {
+  return {
+    anchor: {
+      path: [
+        {_key: anchorBlockKey},
+        'children' as const,
+        {_key: anchorSpanKey},
+      ],
+      offset: anchorOffset,
+    },
+    focus: {
+      path: [{_key: focusBlockKey}, 'children' as const, {_key: focusSpanKey}],
+      offset: focusOffset,
+    },
+  }
+}
+
+function copyDisambiguationDecoration(
+  range: ReturnType<typeof copyDisambiguationSelection>,
+) {
+  return {
+    id: 'decoration',
+    type: 'range' as const,
+    render: (props: {children: React.ReactNode}) => (
+      <span>{props.children}</span>
+    ),
+    range,
+  }
+}
+
+function copyDisambiguationTextPatch(
+  blockKey: string,
+  spanKey: string,
+  before: string,
+  after: string,
+) {
+  return diffMatchPatch(before, after, [
+    {_key: blockKey},
+    'children',
+    {_key: spanKey},
+    'text',
+  ])
+}

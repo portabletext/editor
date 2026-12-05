@@ -27,7 +27,7 @@ export function transformPoint(
   return mapPointThroughSteps(operationToSteps(context, op), point, options)
 }
 
-function operationToSteps(
+export function operationToSteps(
   context: {schema: Schema},
   op: EngineOperation,
 ): Step[] {

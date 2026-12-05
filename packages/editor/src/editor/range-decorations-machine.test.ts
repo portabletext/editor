@@ -1,59 +1,58 @@
-import {compileSchema, defineSchema} from '@portabletext/schema'
+import {
+  compileSchema,
+  defineSchema,
+  type PortableTextBlock,
+} from '@portabletext/schema'
 import {createTestKeyGenerator} from '@portabletext/test'
 import {describe, expect, test, vi} from 'vitest'
 import {createActor} from 'xstate'
+import {withChange, type ChangeCause} from '../engine/core/change'
+import {createEditor} from '../engine/create-editor'
+import type {EngineOperation} from '../engine/interfaces/operation'
+import {transformRange} from '../engine/range/transform-range'
+import {BlockIndexMap} from '../internal-utils/block-index-map'
+import {buildIndexMaps} from '../internal-utils/build-index-maps'
+import type {Container} from '../renderers/renderer.types'
+import {
+  resolveContainers,
+  resolveContainersRich,
+} from '../schema/resolve-containers-batch'
+import {
+  createNodeTraversalTestbed,
+  tableContainers,
+} from '../traversal/node-traversal-testbed'
 import type {Decoration} from '../types/editor'
 import type {PortableTextEditorEngine} from '../types/editor-engine'
 import type {EditorSchema} from './editor-schema'
 import {rangeDecorationsMachine} from './range-decorations-machine'
 
-/**
- * A minimal stand-in for `PortableTextEditorEngine`: only the fields the
- * machine's actions and `transformRange` (for `engine operation` events)
- * actually touch. `decorate.fn` itself is never invoked, so `schema`/`value`
- * only need to let decoration ranges be resolved, not real decoration.
- */
-function createEditorEngineStub(
-  blockKey: string,
-  spanKey: string,
-): PortableTextEditorEngine {
-  return {
-    operationListeners: {before: [], after: []},
-    decoratedRanges: [],
-    snapshot: {
-      context: {
-        schema: compileSchema(defineSchema({})),
-        value: [
-          {
-            _type: 'block',
-            _key: blockKey,
-            children: [{_type: 'span', _key: spanKey, text: 'abcdefghij'}],
-          },
-        ],
-      },
-    },
-  } as unknown as PortableTextEditorEngine
-}
-
-function startReadyActor(blockKey: string, spanKey: string) {
-  const editorEngine = createEditorEngineStub(blockKey, spanKey)
-  const actor = createActor(rangeDecorationsMachine, {
-    input: {schema: {} as EditorSchema, editorEngine},
-  })
-  actor.start()
-  actor.send({type: 'ready'})
-  return actor
-}
-
-function decoratedRangeIds(actor: ReturnType<typeof startReadyActor>) {
-  return actor
-    .getSnapshot()
-    .context.editorEngine.decoratedRanges.map(
-      (decoratedRange) => (decoratedRange.rangeDecoration as {id?: string}).id,
-    )
-}
+vi.mock('../internal-utils/build-index-maps', {spy: true})
+vi.mock('../engine/range/transform-range', {spy: true})
 
 describe(rangeDecorationsMachine.id, () => {
+  test('Scenario: a null prop decoration does not report that it moved', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const editorEngine = createBareEngine([
+      block(blockKey, spanKey, 'abcdefghij'),
+    ])
+    const actor = startReadyActor(editorEngine)
+    const onMoved = vi.fn()
+
+    actor.send({
+      type: 'source updated',
+      sourceKey: 'prop',
+      kind: 'prop',
+      rangeDecorations: [
+        {component: () => null as never, selection: null, onMoved},
+      ],
+    })
+
+    expect(onMoved).not.toHaveBeenCalled()
+    expect(actor.getSnapshot().context.editorEngine.decoratedRanges).toEqual([])
+  })
+
   test('Scenario: an equal prop resupply skips reassigning `decorate.fn`', () => {
     const keyGenerator = createTestKeyGenerator()
     const blockKey = keyGenerator()
@@ -67,7 +66,10 @@ describe(rangeDecorationsMachine.id, () => {
       anchor: {path: spanPath, offset: 1},
       focus: {path: spanPath, offset: 4},
     }
-    const actor = startReadyActor(blockKey, spanKey)
+    const editorEngine = createBareEngine([
+      block(blockKey, spanKey, 'abcdefghij'),
+    ])
+    const actor = startReadyActor(editorEngine)
 
     const decorateAtReady = actor.getSnapshot().context.decorate.fn
 
@@ -120,7 +122,10 @@ describe(rangeDecorationsMachine.id, () => {
       anchor: {path: spanPath, offset: 1},
       focus: {path: spanPath, offset: 4},
     }
-    const actor = startReadyActor(blockKey, spanKey)
+    const editorEngine = createBareEngine([
+      block(blockKey, spanKey, 'abcdefghij'),
+    ])
+    const actor = startReadyActor(editorEngine)
 
     const render = () => null as never
 
@@ -153,11 +158,97 @@ describe(rangeDecorationsMachine.id, () => {
     )
   })
 
+  test('Scenario: a change that only inserts text skips reassigning `decorate.fn`', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const spanPath = [{_key: blockKey}, 'children', {_key: spanKey}]
+    const editorEngine = createBareEngine([
+      block(blockKey, spanKey, 'abcdefghij'),
+    ])
+    const actor = startReadyActor(editorEngine)
+
+    actor.send({
+      type: 'source updated',
+      sourceKey: 'prop',
+      kind: 'prop',
+      rangeDecorations: [
+        {
+          component: () => null as never,
+          selection: {
+            anchor: {path: spanPath, offset: 3},
+            focus: {path: spanPath, offset: 6},
+          },
+        },
+      ],
+    })
+    const decorateAfterUpdate = actor.getSnapshot().context.decorate.fn
+    applyChange(editorEngine, {type: 'behavior event'}, [
+      {type: 'insert.text', path: spanPath, offset: 0, text: 'x'},
+    ])
+
+    expect(actor.getSnapshot().context.decorate.fn).toBe(decorateAfterUpdate)
+  })
+
+  test('Scenario: a change that moves a span key from one block to another skips reassigning `decorate.fn`', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const fooBlockKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const barBlockKey = keyGenerator()
+    const barSpanKey = keyGenerator()
+    const sharedSpanKey = keyGenerator()
+    const fooSpanPath = [{_key: fooBlockKey}, 'children', {_key: fooSpanKey}]
+    const editorEngine = createBareEngine([
+      {
+        ...block(fooBlockKey, fooSpanKey, 'foo'),
+        children: [
+          {_type: 'span', _key: fooSpanKey, text: 'foo', marks: []},
+          {_type: 'span', _key: sharedSpanKey, text: 'baz', marks: ['strong']},
+        ],
+      },
+      block(barBlockKey, barSpanKey, 'bar'),
+    ])
+    const actor = startReadyActor(editorEngine)
+
+    actor.send({
+      type: 'source updated',
+      sourceKey: 'prop',
+      kind: 'prop',
+      rangeDecorations: [
+        {
+          component: () => null as never,
+          selection: {
+            anchor: {path: fooSpanPath, offset: 0},
+            focus: {path: fooSpanPath, offset: 2},
+          },
+        },
+      ],
+    })
+    const decorateAfterUpdate = actor.getSnapshot().context.decorate.fn
+    applyChange(editorEngine, {type: 'remote patches'}, [
+      {
+        type: 'unset',
+        path: [{_key: fooBlockKey}, 'children', {_key: sharedSpanKey}],
+      },
+      {
+        type: 'insert',
+        path: [{_key: barBlockKey}, 'children', {_key: barSpanKey}],
+        position: 'after',
+        node: {_type: 'span', _key: sharedSpanKey, text: 'qux', marks: []},
+      },
+    ])
+
+    expect(actor.getSnapshot().context.decorate.fn).toBe(decorateAfterUpdate)
+  })
+
   test('Scenario: removing a source that contributed no decorated ranges skips reassigning `decorate.fn`', () => {
     const keyGenerator = createTestKeyGenerator()
     const blockKey = keyGenerator()
     const spanKey = keyGenerator()
-    const actor = startReadyActor(blockKey, spanKey)
+    const editorEngine = createBareEngine([
+      block(blockKey, spanKey, 'abcdefghij'),
+    ])
+    const actor = startReadyActor(editorEngine)
 
     actor.send({
       type: 'source updated',
@@ -183,7 +274,10 @@ describe(rangeDecorationsMachine.id, () => {
       anchor: {path: spanPath, offset: 0},
       focus: {path: spanPath, offset: 3},
     }
-    const actor = startReadyActor(blockKey, spanKey)
+    const editorEngine = createBareEngine([
+      block(blockKey, spanKey, 'abcdefghij'),
+    ])
+    const actor = startReadyActor(editorEngine)
 
     const render = () => null as never
 
@@ -215,7 +309,10 @@ describe(rangeDecorationsMachine.id, () => {
       anchor: {path: spanPath, offset: 1},
       focus: {path: spanPath, offset: 4},
     }
-    const actor = startReadyActor(blockKey, spanKey)
+    const editorEngine = createBareEngine([
+      block(blockKey, spanKey, 'abcdefghij'),
+    ])
+    const actor = startReadyActor(editorEngine)
 
     const on = vi.fn()
     const render = () => null as never
@@ -234,14 +331,12 @@ describe(rangeDecorationsMachine.id, () => {
       on,
     })
 
-    actor.send({
-      type: 'engine operation',
-      operation: {
+    applyChange(editorEngine, {type: 'behavior event'}, [
+      {
         type: 'unset',
         path: [{_key: blockKey}, 'children', {_key: spanKey}],
       },
-      origin: 'local',
-    })
+    ])
 
     expect(decoratedRangeIds(actor)).toEqual([])
     expect(on).toHaveBeenCalledTimes(1)
@@ -287,7 +382,10 @@ describe(rangeDecorationsMachine.id, () => {
       anchor: {path: spanPath, offset: 0},
       focus: {path: spanPath, offset: 3},
     }
-    const actor = startReadyActor(blockKey, spanKey)
+    const editorEngine = createBareEngine([
+      block(blockKey, spanKey, 'abcdefghij'),
+    ])
+    const actor = startReadyActor(editorEngine)
 
     const on = vi.fn()
     const render = () => null as never
@@ -309,16 +407,14 @@ describe(rangeDecorationsMachine.id, () => {
     // Move it: inserting text before the range shifts both endpoints, so
     // the live range (unbeknownst to the consumer) is no longer
     // `selectionA`.
-    actor.send({
-      type: 'engine operation',
-      operation: {
+    applyChange(editorEngine, {type: 'behavior event'}, [
+      {
         type: 'insert.text',
         path: spanPath,
         offset: 0,
         text: 'XY',
       },
-      origin: 'local',
-    })
+    ])
 
     const movedSelectionA = {
       anchor: {path: spanPath, offset: 2},
@@ -336,14 +432,12 @@ describe(rangeDecorationsMachine.id, () => {
       },
     ])
 
-    actor.send({
-      type: 'engine operation',
-      operation: {
+    applyChange(editorEngine, {type: 'behavior event'}, [
+      {
         type: 'unset',
         path: [{_key: blockKey}, 'children', {_key: spanKey}],
       },
-      origin: 'local',
-    })
+    ])
 
     expect(on).toHaveBeenCalledTimes(2)
     expect(on).toHaveBeenNthCalledWith(2, [
@@ -383,7 +477,10 @@ describe(rangeDecorationsMachine.id, () => {
       anchor: {path: spanPath, offset: 1},
       focus: {path: spanPath, offset: 4},
     }
-    const actor = startReadyActor(blockKey, spanKey)
+    const editorEngine = createBareEngine([
+      block(blockKey, spanKey, 'abcdefghij'),
+    ])
+    const actor = startReadyActor(editorEngine)
 
     const render = () => null as never
     const registration: Decoration = {
@@ -402,30 +499,26 @@ describe(rangeDecorationsMachine.id, () => {
 
     // Move it: inserting text before the range shifts both endpoints away
     // from `selectionA`, the range this `id` was registered with.
-    actor.send({
-      type: 'engine operation',
-      operation: {
+    applyChange(editorEngine, {type: 'behavior event'}, [
+      {
         type: 'insert.text',
         path: spanPath,
         offset: 0,
         text: 'XY',
       },
-      origin: 'local',
-    })
+    ])
 
     const movedSelectionA = {
       anchor: {path: spanPath, offset: 2},
       focus: {path: spanPath, offset: 5},
     }
 
-    actor.send({
-      type: 'engine operation',
-      operation: {
+    applyChange(editorEngine, {type: 'behavior event'}, [
+      {
         type: 'unset',
         path: [{_key: blockKey}, 'children', {_key: spanKey}],
       },
-      origin: 'local',
-    })
+    ])
 
     // A redundant `update()` resupplying the range it died under - not the
     // originally configured `selectionA`, but the live position at time of
@@ -461,7 +554,10 @@ describe(rangeDecorationsMachine.id, () => {
       focus: {path: spanPath, offset: 3},
       backward: true,
     }
-    const actor = startReadyActor(blockKey, spanKey)
+    const editorEngine = createBareEngine([
+      block(blockKey, spanKey, 'abcdefghij'),
+    ])
+    const actor = startReadyActor(editorEngine)
 
     const render = () => null as never
     const registration: Decoration = {
@@ -478,30 +574,26 @@ describe(rangeDecorationsMachine.id, () => {
       rangeDecorations: [registration],
     })
 
-    actor.send({
-      type: 'engine operation',
-      operation: {
+    applyChange(editorEngine, {type: 'behavior event'}, [
+      {
         type: 'insert.text',
         path: spanPath,
         offset: 0,
         text: 'XY',
       },
-      origin: 'local',
-    })
+    ])
 
     const movedSelectionA = {
       anchor: {path: spanPath, offset: 2},
       focus: {path: spanPath, offset: 5},
     }
 
-    actor.send({
-      type: 'engine operation',
-      operation: {
+    applyChange(editorEngine, {type: 'behavior event'}, [
+      {
         type: 'unset',
         path: [{_key: blockKey}, 'children', {_key: spanKey}],
       },
-      origin: 'local',
-    })
+    ])
 
     expect(decoratedRangeIds(actor)).toEqual([])
 
@@ -529,7 +621,10 @@ describe(rangeDecorationsMachine.id, () => {
       anchor: {path: spanPath, offset: 0},
       focus: {path: spanPath, offset: 3},
     }
-    const actor = startReadyActor(blockKey, spanKey)
+    const editorEngine = createBareEngine([
+      block(blockKey, spanKey, 'abcdefghij'),
+    ])
+    const actor = startReadyActor(editorEngine)
 
     const on = vi.fn()
     const render = () => null as never
@@ -548,14 +643,12 @@ describe(rangeDecorationsMachine.id, () => {
       on,
     })
 
-    actor.send({
-      type: 'engine operation',
-      operation: {
+    applyChange(editorEngine, {type: 'behavior event'}, [
+      {
         type: 'unset',
         path: [{_key: blockKey}, 'children', {_key: spanKey}],
       },
-      origin: 'local',
-    })
+    ])
 
     // Drop it: the next `update()` omits `a` entirely, not just its range.
     actor.send({
@@ -587,7 +680,10 @@ describe(rangeDecorationsMachine.id, () => {
       anchor: {path: spanPath, offset: 0},
       focus: {path: spanPath, offset: 3},
     }
-    const actor = startReadyActor(blockKey, spanKey)
+    const editorEngine = createBareEngine([
+      block(blockKey, spanKey, 'abcdefghij'),
+    ])
+    const actor = startReadyActor(editorEngine)
 
     const renderOne = () => null as never
     const renderTwo = () => null as never
@@ -603,16 +699,14 @@ describe(rangeDecorationsMachine.id, () => {
 
     // Move it: inserting text before the range shifts both endpoints away
     // from `selectionA`, the range this `id` was registered with.
-    actor.send({
-      type: 'engine operation',
-      operation: {
+    applyChange(editorEngine, {type: 'behavior event'}, [
+      {
         type: 'insert.text',
         path: spanPath,
         offset: 0,
         text: 'XY',
       },
-      origin: 'local',
-    })
+    ])
 
     const movedSelectionA = {
       anchor: {path: spanPath, offset: 2},
@@ -652,7 +746,10 @@ describe(rangeDecorationsMachine.id, () => {
       anchor: {path: spanPath, offset: 0},
       focus: {path: spanPath, offset: 3},
     }
-    const actor = startReadyActor(blockKey, spanKey)
+    const editorEngine = createBareEngine([
+      block(blockKey, spanKey, 'abcdefghij'),
+    ])
+    const actor = startReadyActor(editorEngine)
 
     const render = () => null as never
 
@@ -665,16 +762,14 @@ describe(rangeDecorationsMachine.id, () => {
 
     // Move it: inserting text before the range shifts both endpoints away
     // from `selectionA`, the range this `id` was registered with.
-    actor.send({
-      type: 'engine operation',
-      operation: {
+    applyChange(editorEngine, {type: 'behavior event'}, [
+      {
         type: 'insert.text',
         path: spanPath,
         offset: 0,
         text: 'XY',
       },
-      origin: 'local',
-    })
+    ])
 
     const movedSelectionA = {
       anchor: {path: spanPath, offset: 2},
@@ -717,7 +812,10 @@ describe(rangeDecorationsMachine.id, () => {
       anchor: {path: spanPath, offset: 0},
       focus: {path: spanPath, offset: 3},
     }
-    const actor = startReadyActor(blockKey, spanKey)
+    const editorEngine = createBareEngine([
+      block(blockKey, spanKey, 'abcdefghij'),
+    ])
+    const actor = startReadyActor(editorEngine)
 
     const onFirst = vi.fn()
     const onSecond = vi.fn()
@@ -750,16 +848,14 @@ describe(rangeDecorationsMachine.id, () => {
       on: onSecond,
     })
 
-    actor.send({
-      type: 'engine operation',
-      operation: {
+    applyChange(editorEngine, {type: 'behavior event'}, [
+      {
         type: 'insert.text',
         path: spanPath,
         offset: 0,
         text: 'XY',
       },
-      origin: 'local',
-    })
+    ])
 
     const movedSelectionA = {
       anchor: {path: spanPath, offset: 2},
@@ -797,7 +893,10 @@ describe(rangeDecorationsMachine.id, () => {
       anchor: {path: spanPath, offset: 3},
       focus: {path: spanPath, offset: 6},
     }
-    const actor = startReadyActor(blockKey, spanKey)
+    const editorEngine = createBareEngine([
+      block(blockKey, spanKey, 'abcdefghij'),
+    ])
+    const actor = startReadyActor(editorEngine)
 
     const on = vi.fn()
     const render = () => null as never
@@ -811,16 +910,14 @@ describe(rangeDecorationsMachine.id, () => {
       on,
     })
 
-    actor.send({
-      type: 'engine operation',
-      operation: {
+    applyChange(editorEngine, {type: 'behavior event'}, [
+      {
         type: 'remove.text',
         path: spanPath,
         offset: 3,
         text: 'd',
       },
-      origin: 'local',
-    })
+    ])
 
     const shrunkRange = {
       anchor: {path: spanPath, offset: 3},
@@ -848,7 +945,10 @@ describe(rangeDecorationsMachine.id, () => {
       anchor: {path: spanPath, offset: 3},
       focus: {path: spanPath, offset: 6},
     }
-    const actor = startReadyActor(blockKey, spanKey)
+    const editorEngine = createBareEngine([
+      block(blockKey, spanKey, 'abcdefghij'),
+    ])
+    const actor = startReadyActor(editorEngine)
 
     const on = vi.fn()
     const render = () => null as never
@@ -862,16 +962,14 @@ describe(rangeDecorationsMachine.id, () => {
       on,
     })
 
-    actor.send({
-      type: 'engine operation',
-      operation: {
+    applyChange(editorEngine, {type: 'behavior event'}, [
+      {
         type: 'remove.text',
         path: spanPath,
         offset: 1,
         text: 'bcd',
       },
-      origin: 'local',
-    })
+    ])
 
     const shiftedRange = {
       anchor: {path: spanPath, offset: 1},
@@ -899,7 +997,10 @@ describe(rangeDecorationsMachine.id, () => {
       anchor: {path: spanPath, offset: 4},
       focus: {path: spanPath, offset: 4},
     }
-    const actor = startReadyActor(blockKey, spanKey)
+    const editorEngine = createBareEngine([
+      block(blockKey, spanKey, 'abcdefghij'),
+    ])
+    const actor = startReadyActor(editorEngine)
 
     const on = vi.fn()
     const render = () => null as never
@@ -913,16 +1014,14 @@ describe(rangeDecorationsMachine.id, () => {
       on,
     })
 
-    actor.send({
-      type: 'engine operation',
-      operation: {
+    applyChange(editorEngine, {type: 'behavior event'}, [
+      {
         type: 'remove.text',
         path: spanPath,
         offset: 3,
         text: 'def',
       },
-      origin: 'local',
-    })
+    ])
 
     const shiftedRange = {
       anchor: {path: spanPath, offset: 3},
@@ -950,7 +1049,10 @@ describe(rangeDecorationsMachine.id, () => {
       anchor: {path: spanPath, offset: 3},
       focus: {path: spanPath, offset: 6},
     }
-    const actor = startReadyActor(blockKey, spanKey)
+    const editorEngine = createBareEngine([
+      block(blockKey, spanKey, 'abcdefghij'),
+    ])
+    const actor = startReadyActor(editorEngine)
 
     const on = vi.fn()
     const render = () => null as never
@@ -964,16 +1066,14 @@ describe(rangeDecorationsMachine.id, () => {
       on,
     })
 
-    actor.send({
-      type: 'engine operation',
-      operation: {
+    applyChange(editorEngine, {type: 'behavior event'}, [
+      {
         type: 'insert.text',
         path: spanPath,
         offset: 3,
         text: 'XY',
       },
-      origin: 'local',
-    })
+    ])
 
     const shiftedRange = {
       anchor: {path: spanPath, offset: 5},
@@ -1001,7 +1101,10 @@ describe(rangeDecorationsMachine.id, () => {
       anchor: {path: spanPath, offset: 3},
       focus: {path: spanPath, offset: 6},
     }
-    const actor = startReadyActor(blockKey, spanKey)
+    const editorEngine = createBareEngine([
+      block(blockKey, spanKey, 'abcdefghij'),
+    ])
+    const actor = startReadyActor(editorEngine)
 
     const on = vi.fn()
     const render = () => null as never
@@ -1015,16 +1118,14 @@ describe(rangeDecorationsMachine.id, () => {
       on,
     })
 
-    actor.send({
-      type: 'engine operation',
-      operation: {
+    applyChange(editorEngine, {type: 'behavior event'}, [
+      {
         type: 'insert.text',
         path: spanPath,
         offset: 6,
         text: 'XY',
       },
-      origin: 'local',
-    })
+    ])
 
     expect(on).not.toHaveBeenCalled()
   })
@@ -1038,7 +1139,10 @@ describe(rangeDecorationsMachine.id, () => {
       anchor: {path: spanPath, offset: 3},
       focus: {path: spanPath, offset: 6},
     }
-    const actor = startReadyActor(blockKey, spanKey)
+    const editorEngine = createBareEngine([
+      block(blockKey, spanKey, 'abcdefghij'),
+    ])
+    const actor = startReadyActor(editorEngine)
 
     const on = vi.fn()
     const render = () => null as never
@@ -1052,16 +1156,14 @@ describe(rangeDecorationsMachine.id, () => {
       on,
     })
 
-    actor.send({
-      type: 'engine operation',
-      operation: {
+    applyChange(editorEngine, {type: 'behavior event'}, [
+      {
         type: 'remove.text',
         path: spanPath,
         offset: 1,
-        text: 'ab',
+        text: 'bc',
       },
-      origin: 'local',
-    })
+    ])
 
     const shiftedRange = {
       anchor: {path: spanPath, offset: 1},
@@ -1089,7 +1191,10 @@ describe(rangeDecorationsMachine.id, () => {
       anchor: {path: spanPath, offset: 3},
       focus: {path: spanPath, offset: 6},
     }
-    const actor = startReadyActor(blockKey, spanKey)
+    const editorEngine = createBareEngine([
+      block(blockKey, spanKey, 'foo bar baz'),
+    ])
+    const actor = startReadyActor(editorEngine)
 
     const on = vi.fn()
     const render = () => null as never
@@ -1103,19 +1208,15 @@ describe(rangeDecorationsMachine.id, () => {
       on,
     })
 
-    actor.send({
-      type: 'engine operation',
-      operation: {type: 'set', path: [{_key: blockKey}, 'style'], value: 'h1'},
-      origin: 'local',
-    })
+    applyChange(editorEngine, {type: 'behavior event'}, [
+      {type: 'set', path: [{_key: blockKey}, 'style'], value: 'h1'},
+    ])
 
     expect(on).not.toHaveBeenCalled()
 
-    actor.send({
-      type: 'engine operation',
-      operation: {type: 'set', path: [...spanPath, 'marks'], value: ['strong']},
-      origin: 'local',
-    })
+    applyChange(editorEngine, {type: 'behavior event'}, [
+      {type: 'set', path: [...spanPath, 'marks'], value: ['strong']},
+    ])
 
     expect(on).toHaveBeenCalledTimes(1)
     expect(on).toHaveBeenLastCalledWith([
@@ -1128,15 +1229,13 @@ describe(rangeDecorationsMachine.id, () => {
       },
     ])
 
-    actor.send({
-      type: 'engine operation',
-      operation: {
+    applyChange(editorEngine, {type: 'behavior event'}, [
+      {
         type: 'set',
         path: [{_key: blockKey}, 'children'],
-        value: [{_type: 'span', _key: spanKey, text: 'abcdefghij'}],
+        value: [{_type: 'span', _key: spanKey, text: 'abcdefghij', marks: []}],
       },
-      origin: 'local',
-    })
+    ])
 
     expect(on).toHaveBeenCalledTimes(2)
     expect(on).toHaveBeenLastCalledWith([
@@ -1165,39 +1264,12 @@ describe(rangeDecorationsMachine.id, () => {
         offset: 2,
       },
     }
-    const crossBlockActor = createActor(rangeDecorationsMachine, {
-      input: {
-        schema: {} as EditorSchema,
-        editorEngine: {
-          operationListeners: {before: [], after: []},
-          decoratedRanges: [],
-          snapshot: {
-            context: {
-              schema: compileSchema(defineSchema({})),
-              value: [
-                {
-                  _type: 'block',
-                  _key: blockAKey,
-                  children: [{_type: 'span', _key: spanAKey, text: 'foo'}],
-                },
-                {
-                  _type: 'block',
-                  _key: blockCKey,
-                  children: [{_type: 'span', _key: spanCKey, text: 'bar'}],
-                },
-                {
-                  _type: 'block',
-                  _key: blockBKey,
-                  children: [{_type: 'span', _key: spanBKey, text: 'baz'}],
-                },
-              ],
-            },
-          },
-        } as unknown as PortableTextEditorEngine,
-      },
-    })
-    crossBlockActor.start()
-    crossBlockActor.send({type: 'ready'})
+    const crossBlockEditorEngine = createBareEngine([
+      block(blockAKey, spanAKey, 'foo'),
+      block(blockCKey, spanCKey, 'bar'),
+      block(blockBKey, spanBKey, 'baz'),
+    ])
+    const crossBlockActor = startReadyActor(crossBlockEditorEngine)
 
     const crossBlockOn = vi.fn()
     crossBlockActor.send({
@@ -1210,24 +1282,18 @@ describe(rangeDecorationsMachine.id, () => {
       on: crossBlockOn,
     })
 
-    crossBlockActor.send({
-      type: 'engine operation',
-      operation: {type: 'set', path: [{_key: blockAKey}, 'style'], value: 'h1'},
-      origin: 'local',
-    })
-    crossBlockActor.send({
-      type: 'engine operation',
-      operation: {type: 'set', path: [{_key: blockBKey}, 'style'], value: 'h1'},
-      origin: 'local',
-    })
+    applyChange(crossBlockEditorEngine, {type: 'behavior event'}, [
+      {type: 'set', path: [{_key: blockAKey}, 'style'], value: 'h1'},
+    ])
+    applyChange(crossBlockEditorEngine, {type: 'behavior event'}, [
+      {type: 'set', path: [{_key: blockBKey}, 'style'], value: 'h1'},
+    ])
 
     expect(crossBlockOn).not.toHaveBeenCalled()
 
-    crossBlockActor.send({
-      type: 'engine operation',
-      operation: {type: 'set', path: [{_key: blockCKey}, 'style'], value: 'h1'},
-      origin: 'local',
-    })
+    applyChange(crossBlockEditorEngine, {type: 'behavior event'}, [
+      {type: 'set', path: [{_key: blockCKey}, 'style'], value: 'h1'},
+    ])
 
     expect(crossBlockOn).toHaveBeenCalledTimes(1)
     expect(crossBlockOn).toHaveBeenCalledWith([
@@ -1257,34 +1323,11 @@ describe(rangeDecorationsMachine.id, () => {
         offset: 2,
       },
     }
-    const actor = createActor(rangeDecorationsMachine, {
-      input: {
-        schema: {} as EditorSchema,
-        editorEngine: {
-          operationListeners: {before: [], after: []},
-          decoratedRanges: [],
-          snapshot: {
-            context: {
-              schema: compileSchema(defineSchema({})),
-              value: [
-                {
-                  _type: 'block',
-                  _key: blockAKey,
-                  children: [{_type: 'span', _key: spanAKey, text: 'foo'}],
-                },
-                {
-                  _type: 'block',
-                  _key: blockBKey,
-                  children: [{_type: 'span', _key: spanBKey, text: 'bar'}],
-                },
-              ],
-            },
-          },
-        } as unknown as PortableTextEditorEngine,
-      },
-    })
-    actor.start()
-    actor.send({type: 'ready'})
+    const editorEngine = createBareEngine([
+      block(blockAKey, spanAKey, 'foo'),
+      block(blockBKey, spanBKey, 'bar'),
+    ])
+    const actor = startReadyActor(editorEngine)
 
     const on = vi.fn()
     actor.send({
@@ -1297,11 +1340,9 @@ describe(rangeDecorationsMachine.id, () => {
       on,
     })
 
-    actor.send({
-      type: 'engine operation',
-      operation: {type: 'set', path: [{_key: blockAKey}, 'style'], value: 'h1'},
-      origin: 'local',
-    })
+    applyChange(editorEngine, {type: 'behavior event'}, [
+      {type: 'set', path: [{_key: blockAKey}, 'style'], value: 'h1'},
+    ])
 
     expect(on).not.toHaveBeenCalled()
   })
@@ -1316,34 +1357,11 @@ describe(rangeDecorationsMachine.id, () => {
       anchor: {path: [{_key: blockAKey}], offset: 0},
       focus: {path: [{_key: blockBKey}], offset: 0},
     }
-    const actor = createActor(rangeDecorationsMachine, {
-      input: {
-        schema: {} as EditorSchema,
-        editorEngine: {
-          operationListeners: {before: [], after: []},
-          decoratedRanges: [],
-          snapshot: {
-            context: {
-              schema: compileSchema(defineSchema({})),
-              value: [
-                {
-                  _type: 'block',
-                  _key: blockAKey,
-                  children: [{_type: 'span', _key: spanAKey, text: 'foo'}],
-                },
-                {
-                  _type: 'block',
-                  _key: blockBKey,
-                  children: [{_type: 'span', _key: spanBKey, text: 'bar'}],
-                },
-              ],
-            },
-          },
-        } as unknown as PortableTextEditorEngine,
-      },
-    })
-    actor.start()
-    actor.send({type: 'ready'})
+    const editorEngine = createBareEngine([
+      block(blockAKey, spanAKey, 'foo'),
+      block(blockBKey, spanBKey, 'bar'),
+    ])
+    const actor = startReadyActor(editorEngine)
 
     const on = vi.fn()
     actor.send({
@@ -1356,11 +1374,9 @@ describe(rangeDecorationsMachine.id, () => {
       on,
     })
 
-    actor.send({
-      type: 'engine operation',
-      operation: {type: 'set', path: [{_key: blockBKey}, 'style'], value: 'h1'},
-      origin: 'local',
-    })
+    applyChange(editorEngine, {type: 'behavior event'}, [
+      {type: 'set', path: [{_key: blockBKey}, 'style'], value: 'h1'},
+    ])
 
     expect(on.mock.calls).toEqual([
       [
@@ -1377,6 +1393,1210 @@ describe(rangeDecorationsMachine.id, () => {
     ])
   })
 
+  test('Scenario: an edit inside a range that an earlier edit in the same change shifted delivers a mapping with `contentTouched: true`', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const spanPath = [{_key: blockKey}, 'children', {_key: spanKey}]
+    const range = {
+      anchor: {path: spanPath, offset: 4},
+      focus: {path: spanPath, offset: 7},
+    }
+    const editorEngine = createBareEngine([
+      block(blockKey, spanKey, 'foo bar baz'),
+    ])
+    const actor = startReadyActor(editorEngine)
+
+    const on = vi.fn()
+    const render = () => null as never
+
+    actor.send({
+      type: 'source updated',
+      sourceKey: 'registered',
+      kind: 'registered',
+      rangeDecorations: [{id: 'a', type: 'range', render, range}],
+      on,
+    })
+
+    applyChange(editorEngine, {type: 'remote patches'}, [
+      {type: 'insert.text', path: spanPath, offset: 0, text: 'xxxx'},
+      {type: 'insert.text', path: spanPath, offset: 9, text: 'x'},
+    ])
+
+    expect(on.mock.calls).toEqual([
+      [
+        [
+          {
+            id: 'a',
+            previousRange: range,
+            newRange: {
+              anchor: {path: spanPath, offset: 8},
+              focus: {path: spanPath, offset: 12},
+            },
+            contentTouched: true,
+            origin: 'remote',
+          },
+        ],
+      ],
+    ])
+  })
+
+  test('Scenario: removing a block before a cross-block range delivers no mapping when its key sorts between the range blocks', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const startBlockKey = keyGenerator()
+    const startSpanKey = keyGenerator()
+    const precedingBlockKey = keyGenerator()
+    const precedingSpanKey = keyGenerator()
+    const endBlockKey = keyGenerator()
+    const endSpanKey = keyGenerator()
+    const range = {
+      anchor: {
+        path: [{_key: startBlockKey}, 'children', {_key: startSpanKey}],
+        offset: 1,
+      },
+      focus: {
+        path: [{_key: endBlockKey}, 'children', {_key: endSpanKey}],
+        offset: 2,
+      },
+    }
+    const editorEngine = createBareEngine([
+      block(precedingBlockKey, precedingSpanKey, 'foo'),
+      block(startBlockKey, startSpanKey, 'bar'),
+      block(endBlockKey, endSpanKey, 'baz'),
+    ])
+    const actor = startReadyActor(editorEngine)
+
+    const on = vi.fn()
+    const render = () => null as never
+
+    actor.send({
+      type: 'source updated',
+      sourceKey: 'registered',
+      kind: 'registered',
+      rangeDecorations: [{id: 'a', type: 'range', render, range}],
+      on,
+    })
+
+    applyChange(editorEngine, {type: 'remote patches'}, [
+      {type: 'unset', path: [{_key: precedingBlockKey}]},
+    ])
+
+    expect(on.mock.calls).toEqual([])
+    expect(decoratedRangeIds(actor)).toEqual(['a'])
+  })
+
+  test('Scenario: mapping a change of selection, block and text operations builds no index maps', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const fooBlockKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const barBlockKey = keyGenerator()
+    const barSpanKey = keyGenerator()
+    const fooSpanPath = [{_key: fooBlockKey}, 'children', {_key: fooSpanKey}]
+    const range = {
+      anchor: {path: fooSpanPath, offset: 0},
+      focus: {path: fooSpanPath, offset: 2},
+    }
+    const editorEngine = createBareEngine([
+      block(fooBlockKey, fooSpanKey, 'foo'),
+    ])
+    const actor = startReadyActor(editorEngine)
+
+    actor.send({
+      type: 'source updated',
+      sourceKey: 'registered',
+      kind: 'registered',
+      rangeDecorations: [
+        {id: 'a', type: 'range', render: () => null as never, range},
+      ],
+    })
+    vi.mocked(buildIndexMaps).mockClear()
+
+    applyChange(editorEngine, {type: 'behavior event'}, [
+      {type: 'set.selection', properties: null, newProperties: range},
+      {
+        type: 'insert',
+        path: [{_key: fooBlockKey}],
+        position: 'after',
+        node: block(barBlockKey, barSpanKey, 'bar'),
+      },
+      {type: 'insert.text', path: fooSpanPath, offset: 0, text: 'x'},
+    ])
+
+    expect(vi.mocked(buildIndexMaps).mock.calls).toEqual([])
+    expect(
+      actor
+        .getSnapshot()
+        .context.editorEngine.decoratedRanges.map((decoratedRange) => ({
+          anchor: decoratedRange.anchor,
+          focus: decoratedRange.focus,
+        })),
+    ).toEqual([
+      {
+        anchor: {path: fooSpanPath, offset: 1},
+        focus: {path: fooSpanPath, offset: 3},
+      },
+    ])
+  })
+
+  test('Scenario: setting the style of the block holding a range delivers no mapping', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const spanPath = [{_key: blockKey}, 'children', {_key: spanKey}]
+    const range = {
+      anchor: {path: spanPath, offset: 0},
+      focus: {path: spanPath, offset: 2},
+    }
+    const editorEngine = createBareEngine([block(blockKey, spanKey, 'foo')])
+    const actor = startReadyActor(editorEngine)
+
+    const on = vi.fn()
+
+    actor.send({
+      type: 'source updated',
+      sourceKey: 'registered',
+      kind: 'registered',
+      rangeDecorations: [
+        {id: 'a', type: 'range', render: () => null as never, range},
+      ],
+      on,
+    })
+
+    applyChange(editorEngine, {type: 'remote patches'}, [
+      {type: 'set', path: [{_key: blockKey}, 'style'], value: 'h1'},
+    ])
+
+    expect(on.mock.calls).toEqual([])
+  })
+
+  test("Scenario: setting the style of a cross-block range's first block delivers no mapping", () => {
+    const keyGenerator = createTestKeyGenerator()
+    const fooBlockKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const barBlockKey = keyGenerator()
+    const barSpanKey = keyGenerator()
+    const range = {
+      anchor: {
+        path: [{_key: fooBlockKey}, 'children', {_key: fooSpanKey}],
+        offset: 1,
+      },
+      focus: {
+        path: [{_key: barBlockKey}, 'children', {_key: barSpanKey}],
+        offset: 2,
+      },
+    }
+    const editorEngine = createBareEngine([
+      block(fooBlockKey, fooSpanKey, 'foo'),
+      block(barBlockKey, barSpanKey, 'bar'),
+    ])
+    const actor = startReadyActor(editorEngine)
+
+    const on = vi.fn()
+
+    actor.send({
+      type: 'source updated',
+      sourceKey: 'registered',
+      kind: 'registered',
+      rangeDecorations: [
+        {id: 'a', type: 'range', render: () => null as never, range},
+      ],
+      on,
+    })
+
+    applyChange(editorEngine, {type: 'remote patches'}, [
+      {type: 'set', path: [{_key: fooBlockKey}, 'style'], value: 'h1'},
+    ])
+
+    expect(on.mock.calls).toEqual([])
+  })
+
+  test("Scenario: setting the style of a block between a cross-block range's ends delivers a mapping with `contentTouched: true`", () => {
+    const keyGenerator = createTestKeyGenerator()
+    const fooBlockKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const barBlockKey = keyGenerator()
+    const barSpanKey = keyGenerator()
+    const bazBlockKey = keyGenerator()
+    const bazSpanKey = keyGenerator()
+    const range = {
+      anchor: {
+        path: [{_key: fooBlockKey}, 'children', {_key: fooSpanKey}],
+        offset: 1,
+      },
+      focus: {
+        path: [{_key: bazBlockKey}, 'children', {_key: bazSpanKey}],
+        offset: 2,
+      },
+    }
+    const editorEngine = createBareEngine([
+      block(fooBlockKey, fooSpanKey, 'foo'),
+      block(barBlockKey, barSpanKey, 'bar'),
+      block(bazBlockKey, bazSpanKey, 'baz'),
+    ])
+    const actor = startReadyActor(editorEngine)
+
+    const on = vi.fn()
+
+    actor.send({
+      type: 'source updated',
+      sourceKey: 'registered',
+      kind: 'registered',
+      rangeDecorations: [
+        {id: 'a', type: 'range', render: () => null as never, range},
+      ],
+      on,
+    })
+
+    applyChange(editorEngine, {type: 'remote patches'}, [
+      {type: 'set', path: [{_key: barBlockKey}, 'style'], value: 'h1'},
+    ])
+
+    expect(on.mock.calls).toEqual([
+      [
+        [
+          {
+            id: 'a',
+            previousRange: range,
+            newRange: range,
+            contentTouched: true,
+            origin: 'remote',
+          },
+        ],
+      ],
+    ])
+  })
+
+  test('Scenario: setting the `children` of the block holding a range delivers a mapping with `contentTouched: true`', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const spanPath = [{_key: blockKey}, 'children', {_key: spanKey}]
+    const range = {
+      anchor: {path: spanPath, offset: 0},
+      focus: {path: spanPath, offset: 2},
+    }
+    const editorEngine = createBareEngine([block(blockKey, spanKey, 'foo')])
+    const actor = startReadyActor(editorEngine)
+
+    const on = vi.fn()
+
+    actor.send({
+      type: 'source updated',
+      sourceKey: 'registered',
+      kind: 'registered',
+      rangeDecorations: [
+        {id: 'a', type: 'range', render: () => null as never, range},
+      ],
+      on,
+    })
+
+    applyChange(editorEngine, {type: 'remote patches'}, [
+      {
+        type: 'set',
+        path: [{_key: blockKey}, 'children'],
+        value: [{_type: 'span', _key: spanKey, text: 'bar', marks: []}],
+      },
+    ])
+
+    expect(on.mock.calls).toEqual([
+      [
+        [
+          {
+            id: 'a',
+            previousRange: range,
+            newRange: range,
+            contentTouched: true,
+            origin: 'remote',
+          },
+        ],
+      ],
+    ])
+  })
+
+  test('Scenario: setting the `rows` of a table holding a range delivers a mapping with `contentTouched: true`', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const tableKey = keyGenerator()
+    const rowKey = keyGenerator()
+    const cellKey = keyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const cellSpanPath = [
+      {_key: tableKey},
+      'rows',
+      {_key: rowKey},
+      'cells',
+      {_key: cellKey},
+      'content',
+      {_key: blockKey},
+      'children',
+      {_key: spanKey},
+    ]
+    const range = {
+      anchor: {path: cellSpanPath, offset: 0},
+      focus: {path: cellSpanPath, offset: 2},
+    }
+    const row = {
+      _type: 'row',
+      _key: rowKey,
+      cells: [
+        {
+          _type: 'cell',
+          _key: cellKey,
+          content: [block(blockKey, spanKey, 'foo')],
+        },
+      ],
+    }
+    const editorEngine = createBareEngine(
+      [{_type: 'table', _key: tableKey, rows: [row]}],
+      {
+        schema: createNodeTraversalTestbed().schema,
+        containers: tableContainers,
+      },
+    )
+    const actor = startReadyActor(editorEngine)
+
+    const on = vi.fn()
+
+    actor.send({
+      type: 'source updated',
+      sourceKey: 'registered',
+      kind: 'registered',
+      rangeDecorations: [
+        {id: 'a', type: 'range', render: () => null as never, range},
+      ],
+      on,
+    })
+
+    applyChange(editorEngine, {type: 'remote patches'}, [
+      {
+        type: 'set',
+        path: [{_key: tableKey}, 'rows'],
+        value: [row],
+      },
+    ])
+
+    expect(on.mock.calls).toEqual([
+      [
+        [
+          {
+            id: 'a',
+            previousRange: range,
+            newRange: range,
+            contentTouched: true,
+            origin: 'remote',
+          },
+        ],
+      ],
+    ])
+  })
+
+  test('Scenario: unsetting an annotation in the block holding a range delivers no mapping', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const markDefKey = keyGenerator()
+    const spanPath = [{_key: blockKey}, 'children', {_key: spanKey}]
+    const range = {
+      anchor: {path: spanPath, offset: 0},
+      focus: {path: spanPath, offset: 2},
+    }
+    const editorEngine = createBareEngine([
+      {
+        _type: 'block',
+        _key: blockKey,
+        children: [
+          {_type: 'span', _key: spanKey, text: 'foo', marks: [markDefKey]},
+        ],
+        markDefs: [{_type: 'link', _key: markDefKey, href: 'https://foo'}],
+        style: 'normal',
+      },
+    ])
+    const actor = startReadyActor(editorEngine)
+
+    const on = vi.fn()
+
+    actor.send({
+      type: 'source updated',
+      sourceKey: 'registered',
+      kind: 'registered',
+      rangeDecorations: [
+        {id: 'a', type: 'range', render: () => null as never, range},
+      ],
+      on,
+    })
+
+    applyChange(editorEngine, {type: 'remote patches'}, [
+      {type: 'unset', path: [{_key: blockKey}, 'markDefs', {_key: markDefKey}]},
+    ])
+
+    expect(on.mock.calls).toEqual([])
+  })
+
+  test('Scenario: setting the marks of a span inside a range delivers a mapping with `contentTouched: true`', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const spanPath = [{_key: blockKey}, 'children', {_key: spanKey}]
+    const range = {
+      anchor: {path: spanPath, offset: 0},
+      focus: {path: spanPath, offset: 2},
+    }
+    const editorEngine = createBareEngine([block(blockKey, spanKey, 'foo')])
+    const actor = startReadyActor(editorEngine)
+
+    const on = vi.fn()
+
+    actor.send({
+      type: 'source updated',
+      sourceKey: 'registered',
+      kind: 'registered',
+      rangeDecorations: [
+        {id: 'a', type: 'range', render: () => null as never, range},
+      ],
+      on,
+    })
+
+    applyChange(editorEngine, {type: 'remote patches'}, [
+      {type: 'set', path: [...spanPath, 'marks'], value: ['strong']},
+    ])
+
+    expect(on.mock.calls).toEqual([
+      [
+        [
+          {
+            id: 'a',
+            previousRange: range,
+            newRange: range,
+            contentTouched: true,
+            origin: 'remote',
+          },
+        ],
+      ],
+    ])
+  })
+
+  test('Scenario: a change before a collapsed decoration does not transform it to decide `contentTouched`', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const spanPath = [{_key: blockKey}, 'children', {_key: spanKey}]
+    const caret = {
+      anchor: {path: spanPath, offset: 2},
+      focus: {path: spanPath, offset: 2},
+    }
+    const editorEngine = createBareEngine([block(blockKey, spanKey, 'foo')])
+    const actor = startReadyActor(editorEngine)
+
+    actor.send({
+      type: 'source updated',
+      sourceKey: 'registered',
+      kind: 'registered',
+      rangeDecorations: [
+        {id: 'a', type: 'range', render: () => null as never, range: caret},
+      ],
+    })
+    vi.mocked(transformRange).mockClear()
+
+    applyChange(editorEngine, {type: 'remote patches'}, [
+      {type: 'insert.text', path: spanPath, offset: 0, text: 'x'},
+      {type: 'insert.text', path: spanPath, offset: 0, text: 'y'},
+    ])
+
+    expect(vi.mocked(transformRange).mock.calls).toEqual([])
+    expect(
+      actor
+        .getSnapshot()
+        .context.editorEngine.decoratedRanges.map((decoratedRange) => ({
+          anchor: decoratedRange.anchor,
+          focus: decoratedRange.focus,
+        })),
+    ).toEqual([
+      {
+        anchor: {path: spanPath, offset: 4},
+        focus: {path: spanPath, offset: 4},
+      },
+    ])
+  })
+
+  test('Scenario: a selection-only change does not transform a decoration to decide `contentTouched`', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const spanPath = [{_key: blockKey}, 'children', {_key: spanKey}]
+    const range = {
+      anchor: {path: spanPath, offset: 0},
+      focus: {path: spanPath, offset: 2},
+    }
+    const editorEngine = createBareEngine([block(blockKey, spanKey, 'foo')])
+    const actor = startReadyActor(editorEngine)
+
+    const on = vi.fn()
+
+    actor.send({
+      type: 'source updated',
+      sourceKey: 'registered',
+      kind: 'registered',
+      rangeDecorations: [
+        {id: 'a', type: 'range', render: () => null as never, range},
+      ],
+      on,
+    })
+    vi.mocked(transformRange).mockClear()
+
+    applyChange(editorEngine, {type: 'behavior event'}, [
+      {type: 'set.selection', properties: null, newProperties: range},
+    ])
+
+    expect(vi.mocked(transformRange).mock.calls).toEqual([])
+    expect(on.mock.calls).toEqual([])
+  })
+
+  test('Scenario: a field change that cannot move a point does not transform a decoration to decide `contentTouched`', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const fooBlockKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const barBlockKey = keyGenerator()
+    const barSpanKey = keyGenerator()
+    const barSpanPath = [{_key: barBlockKey}, 'children', {_key: barSpanKey}]
+    const range = {
+      anchor: {path: barSpanPath, offset: 0},
+      focus: {path: barSpanPath, offset: 2},
+    }
+    const editorEngine = createBareEngine([
+      block(fooBlockKey, fooSpanKey, 'foo'),
+      block(barBlockKey, barSpanKey, 'bar'),
+    ])
+    const actor = startReadyActor(editorEngine)
+
+    const on = vi.fn()
+
+    actor.send({
+      type: 'source updated',
+      sourceKey: 'registered',
+      kind: 'registered',
+      rangeDecorations: [
+        {id: 'a', type: 'range', render: () => null as never, range},
+      ],
+      on,
+    })
+    vi.mocked(transformRange).mockClear()
+
+    applyChange(editorEngine, {type: 'remote patches'}, [
+      {type: 'set', path: [{_key: fooBlockKey}, 'style'], value: 'h1'},
+      {type: 'set', path: [{_key: fooBlockKey}, 'style'], value: 'h2'},
+    ])
+
+    expect(vi.mocked(transformRange).mock.calls).toEqual([])
+    expect(on.mock.calls).toEqual([])
+  })
+
+  test('Scenario: a remote root block move that carries the anchor past the focus retires the decoration', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const fooBlockKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const barBlockKey = keyGenerator()
+    const barSpanKey = keyGenerator()
+    const bazBlockKey = keyGenerator()
+    const bazSpanKey = keyGenerator()
+    const range = {
+      anchor: {
+        path: [{_key: fooBlockKey}, 'children', {_key: fooSpanKey}],
+        offset: 1,
+      },
+      focus: {
+        path: [{_key: barBlockKey}, 'children', {_key: barSpanKey}],
+        offset: 2,
+      },
+    }
+    const editorEngine = createBareEngine([
+      block(fooBlockKey, fooSpanKey, 'foo'),
+      block(barBlockKey, barSpanKey, 'bar'),
+      block(bazBlockKey, bazSpanKey, 'baz'),
+    ])
+    const actor = startReadyActor(editorEngine)
+
+    const on = vi.fn()
+
+    actor.send({
+      type: 'source updated',
+      sourceKey: 'registered',
+      kind: 'registered',
+      rangeDecorations: [
+        {id: 'a', type: 'range', render: () => null as never, range},
+      ],
+      on,
+    })
+
+    applyChange(editorEngine, {type: 'remote patches'}, [
+      {type: 'unset', path: [{_key: fooBlockKey}]},
+      {
+        type: 'insert',
+        path: [{_key: bazBlockKey}],
+        position: 'after',
+        node: block(fooBlockKey, fooSpanKey, 'foo'),
+      },
+    ])
+
+    expect(on.mock.calls).toEqual([
+      [
+        [
+          {
+            id: 'a',
+            previousRange: range,
+            newRange: null,
+            contentTouched: true,
+            origin: 'remote',
+          },
+        ],
+      ],
+    ])
+    expect(decoratedRangeIds(actor)).toEqual([])
+  })
+
+  test('Scenario: a remote root block move that carries the anchor past the focus retires the decoration when the change also sets a field `interpretChange` does not recognize', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const fooBlockKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const barBlockKey = keyGenerator()
+    const barSpanKey = keyGenerator()
+    const bazBlockKey = keyGenerator()
+    const bazSpanKey = keyGenerator()
+    const range = {
+      anchor: {
+        path: [{_key: fooBlockKey}, 'children', {_key: fooSpanKey}],
+        offset: 1,
+      },
+      focus: {
+        path: [{_key: barBlockKey}, 'children', {_key: barSpanKey}],
+        offset: 2,
+      },
+    }
+    const editorEngine = createBareEngine([
+      block(fooBlockKey, fooSpanKey, 'foo'),
+      block(barBlockKey, barSpanKey, 'bar'),
+      block(bazBlockKey, bazSpanKey, 'baz'),
+    ])
+    const actor = startReadyActor(editorEngine)
+
+    const on = vi.fn()
+
+    actor.send({
+      type: 'source updated',
+      sourceKey: 'registered',
+      kind: 'registered',
+      rangeDecorations: [
+        {id: 'a', type: 'range', render: () => null as never, range},
+      ],
+      on,
+    })
+
+    applyChange(editorEngine, {type: 'remote patches'}, [
+      {type: 'unset', path: [{_key: fooBlockKey}]},
+      {
+        type: 'insert',
+        path: [{_key: bazBlockKey}],
+        position: 'after',
+        node: block(fooBlockKey, fooSpanKey, 'foo'),
+      },
+      {type: 'set', path: [{_key: barBlockKey}, 'extra'], value: 'x'},
+    ])
+
+    expect(on.mock.calls).toEqual([
+      [
+        [
+          {
+            id: 'a',
+            previousRange: range,
+            newRange: null,
+            contentTouched: true,
+            origin: 'remote',
+          },
+        ],
+      ],
+    ])
+    expect(decoratedRangeIds(actor)).toEqual([])
+  })
+
+  test('Scenario: a remote block move inside a table cell that carries the anchor past the focus retires the decoration and reassigns `decorate.fn`', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const tableKey = keyGenerator()
+    const rowKey = keyGenerator()
+    const cellKey = keyGenerator()
+    const fooBlockKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const barBlockKey = keyGenerator()
+    const barSpanKey = keyGenerator()
+    const bazBlockKey = keyGenerator()
+    const bazSpanKey = keyGenerator()
+    const contentPath = [
+      {_key: tableKey},
+      'rows',
+      {_key: rowKey},
+      'cells',
+      {_key: cellKey},
+      'content',
+    ]
+    const range = {
+      anchor: {
+        path: [
+          ...contentPath,
+          {_key: fooBlockKey},
+          'children',
+          {_key: fooSpanKey},
+        ],
+        offset: 1,
+      },
+      focus: {
+        path: [
+          ...contentPath,
+          {_key: barBlockKey},
+          'children',
+          {_key: barSpanKey},
+        ],
+        offset: 2,
+      },
+    }
+    const editorEngine = createBareEngine(
+      [
+        table(tableKey, rowKey, [
+          {
+            _type: 'cell',
+            _key: cellKey,
+            content: [
+              block(fooBlockKey, fooSpanKey, 'foo'),
+              block(barBlockKey, barSpanKey, 'bar'),
+              block(bazBlockKey, bazSpanKey, 'baz'),
+            ],
+          },
+        ]),
+      ],
+      {
+        schema: createNodeTraversalTestbed().schema,
+        containers: tableContainers,
+      },
+    )
+    const actor = startReadyActor(editorEngine)
+
+    const on = vi.fn()
+
+    actor.send({
+      type: 'source updated',
+      sourceKey: 'registered',
+      kind: 'registered',
+      rangeDecorations: [
+        {id: 'a', type: 'range', render: () => null as never, range},
+      ],
+      on,
+    })
+    const decorateAfterUpdate = actor.getSnapshot().context.decorate.fn
+
+    applyChange(editorEngine, {type: 'remote patches'}, [
+      {type: 'unset', path: [...contentPath, {_key: fooBlockKey}]},
+      {
+        type: 'insert',
+        path: [...contentPath, {_key: bazBlockKey}],
+        position: 'after',
+        node: block(fooBlockKey, fooSpanKey, 'foo'),
+      },
+    ])
+
+    expect(on.mock.calls).toEqual([
+      [
+        [
+          {
+            id: 'a',
+            previousRange: range,
+            newRange: null,
+            contentTouched: true,
+            origin: 'remote',
+          },
+        ],
+      ],
+    ])
+    expect(decoratedRangeIds(actor)).toEqual([])
+    expect(actor.getSnapshot().context.decorate.fn).not.toBe(
+      decorateAfterUpdate,
+    )
+  })
+
+  test('Scenario: a remote block move inside a table cell between the edges of a decoration keeps it and reassigns `decorate.fn`', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const tableKey = keyGenerator()
+    const rowKey = keyGenerator()
+    const cellKey = keyGenerator()
+    const fooBlockKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const barBlockKey = keyGenerator()
+    const barSpanKey = keyGenerator()
+    const bazBlockKey = keyGenerator()
+    const bazSpanKey = keyGenerator()
+    const contentPath = [
+      {_key: tableKey},
+      'rows',
+      {_key: rowKey},
+      'cells',
+      {_key: cellKey},
+      'content',
+    ]
+    const range = {
+      anchor: {
+        path: [
+          ...contentPath,
+          {_key: fooBlockKey},
+          'children',
+          {_key: fooSpanKey},
+        ],
+        offset: 1,
+      },
+      focus: {
+        path: [
+          ...contentPath,
+          {_key: barBlockKey},
+          'children',
+          {_key: barSpanKey},
+        ],
+        offset: 2,
+      },
+    }
+    const editorEngine = createBareEngine(
+      [
+        table(tableKey, rowKey, [
+          {
+            _type: 'cell',
+            _key: cellKey,
+            content: [
+              block(fooBlockKey, fooSpanKey, 'foo'),
+              block(barBlockKey, barSpanKey, 'bar'),
+              block(bazBlockKey, bazSpanKey, 'baz'),
+            ],
+          },
+        ]),
+      ],
+      {
+        schema: createNodeTraversalTestbed().schema,
+        containers: tableContainers,
+      },
+    )
+    const actor = startReadyActor(editorEngine)
+
+    const on = vi.fn()
+
+    actor.send({
+      type: 'source updated',
+      sourceKey: 'registered',
+      kind: 'registered',
+      rangeDecorations: [
+        {id: 'a', type: 'range', render: () => null as never, range},
+      ],
+      on,
+    })
+    const decorateAfterUpdate = actor.getSnapshot().context.decorate.fn
+
+    applyChange(editorEngine, {type: 'remote patches'}, [
+      {type: 'unset', path: [...contentPath, {_key: bazBlockKey}]},
+      {
+        type: 'insert',
+        path: [...contentPath, {_key: fooBlockKey}],
+        position: 'after',
+        node: block(bazBlockKey, bazSpanKey, 'baz'),
+      },
+    ])
+
+    expect(on.mock.calls).toEqual([
+      [
+        [
+          {
+            id: 'a',
+            previousRange: range,
+            newRange: range,
+            contentTouched: true,
+            origin: 'remote',
+          },
+        ],
+      ],
+    ])
+    expect(decoratedRangeIds(actor)).toEqual(['a'])
+    expect(actor.getSnapshot().context.decorate.fn).not.toBe(
+      decorateAfterUpdate,
+    )
+  })
+
+  test('Scenario: unsetting a block from one table cell and inserting a block with its key into another is not a move', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const tableKey = keyGenerator()
+    const rowKey = keyGenerator()
+    const firstCellKey = keyGenerator()
+    const secondCellKey = keyGenerator()
+    const sharedBlockKey = keyGenerator()
+    const sharedSpanKey = keyGenerator()
+    const barBlockKey = keyGenerator()
+    const barSpanKey = keyGenerator()
+    const bazBlockKey = keyGenerator()
+    const bazSpanKey = keyGenerator()
+    const fooBlockKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const fooSpanPath = [{_key: fooBlockKey}, 'children', {_key: fooSpanKey}]
+    const firstContentPath = [
+      {_key: tableKey},
+      'rows',
+      {_key: rowKey},
+      'cells',
+      {_key: firstCellKey},
+      'content',
+    ]
+    const secondContentPath = [
+      {_key: tableKey},
+      'rows',
+      {_key: rowKey},
+      'cells',
+      {_key: secondCellKey},
+      'content',
+    ]
+    const editorEngine = createBareEngine(
+      [
+        block(fooBlockKey, fooSpanKey, 'foo'),
+        table(tableKey, rowKey, [
+          {
+            _type: 'cell',
+            _key: firstCellKey,
+            content: [
+              block(sharedBlockKey, sharedSpanKey, 'foo'),
+              block(barBlockKey, barSpanKey, 'bar'),
+            ],
+          },
+          {
+            _type: 'cell',
+            _key: secondCellKey,
+            content: [block(bazBlockKey, bazSpanKey, 'baz')],
+          },
+        ]),
+      ],
+      {
+        schema: createNodeTraversalTestbed().schema,
+        containers: tableContainers,
+      },
+    )
+    const actor = startReadyActor(editorEngine)
+
+    actor.send({
+      type: 'source updated',
+      sourceKey: 'prop',
+      kind: 'prop',
+      rangeDecorations: [
+        {
+          component: () => null as never,
+          selection: {
+            anchor: {path: fooSpanPath, offset: 0},
+            focus: {path: fooSpanPath, offset: 2},
+          },
+        },
+      ],
+    })
+    const decorateAfterUpdate = actor.getSnapshot().context.decorate.fn
+
+    applyChange(editorEngine, {type: 'remote patches'}, [
+      {type: 'unset', path: [...firstContentPath, {_key: sharedBlockKey}]},
+      {
+        type: 'insert',
+        path: [...secondContentPath, {_key: bazBlockKey}],
+        position: 'after',
+        node: block(sharedBlockKey, sharedSpanKey, 'qux'),
+      },
+    ])
+
+    expect(actor.getSnapshot().context.decorate.fn).toBe(decorateAfterUpdate)
+  })
+
+  test('Scenario: a root block whose key spells out a nested path is not a move into that path', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const tableKey = keyGenerator()
+    const rowKey = keyGenerator()
+    const cellKey = keyGenerator()
+    const cellBlockKey = keyGenerator()
+    const cellSpanKey = keyGenerator()
+    const insertedKey = keyGenerator()
+    const insertedSpanKey = keyGenerator()
+    const fooBlockKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const craftedSpanKey = keyGenerator()
+    const craftedBlockKey = `${tableKey}"].rows[_key=="${rowKey}"].cells[_key=="${cellKey}"].content[_key=="${insertedKey}`
+    const fooSpanPath = [{_key: fooBlockKey}, 'children', {_key: fooSpanKey}]
+    const cellContentPath = [
+      {_key: tableKey},
+      'rows',
+      {_key: rowKey},
+      'cells',
+      {_key: cellKey},
+      'content',
+    ]
+    const editorEngine = createBareEngine(
+      [
+        block(fooBlockKey, fooSpanKey, 'foo'),
+        block(craftedBlockKey, craftedSpanKey, 'bar'),
+        table(tableKey, rowKey, [
+          {
+            _type: 'cell',
+            _key: cellKey,
+            content: [block(cellBlockKey, cellSpanKey, 'baz')],
+          },
+        ]),
+      ],
+      {
+        schema: createNodeTraversalTestbed().schema,
+        containers: tableContainers,
+      },
+    )
+    const actor = startReadyActor(editorEngine)
+
+    actor.send({
+      type: 'source updated',
+      sourceKey: 'prop',
+      kind: 'prop',
+      rangeDecorations: [
+        {
+          component: () => null as never,
+          selection: {
+            anchor: {path: fooSpanPath, offset: 0},
+            focus: {path: fooSpanPath, offset: 2},
+          },
+        },
+      ],
+    })
+    const decorateAfterUpdate = actor.getSnapshot().context.decorate.fn
+
+    applyChange(editorEngine, {type: 'remote patches'}, [
+      {type: 'unset', path: [{_key: craftedBlockKey}]},
+      {
+        type: 'insert',
+        path: [...cellContentPath, {_key: cellBlockKey}],
+        position: 'after',
+        node: block(insertedKey, insertedSpanKey, 'qux'),
+      },
+    ])
+
+    expect(actor.getSnapshot().context.decorate.fn).toBe(decorateAfterUpdate)
+  })
+
+  test('Scenario: setting the style of the block holding a range with numeric edges delivers no mapping', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const range = {
+      anchor: {path: [0, 'children', 0], offset: 1},
+      focus: {path: [0, 'children', 0], offset: 2},
+    }
+    const editorEngine = createBareEngine([block(blockKey, spanKey, 'foo')])
+    const actor = startReadyActor(editorEngine)
+
+    const on = vi.fn()
+
+    actor.send({
+      type: 'source updated',
+      sourceKey: 'registered',
+      kind: 'registered',
+      rangeDecorations: [
+        {id: 'a', type: 'range', render: () => null as never, range},
+      ],
+      on,
+    })
+
+    applyChange(editorEngine, {type: 'remote patches'}, [
+      {type: 'set', path: [{_key: blockKey}, 'style'], value: 'h1'},
+    ])
+
+    expect(on.mock.calls).toEqual([])
+  })
+
+  test('Scenario: setting the style of the block holding a range with mixed keyed and numeric edges delivers no mapping', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const range = {
+      anchor: {path: [0, 'children', {_key: spanKey}], offset: 1},
+      focus: {path: [-1, 'children', 0], offset: 2},
+    }
+    const editorEngine = createBareEngine([block(blockKey, spanKey, 'foo')])
+    const actor = startReadyActor(editorEngine)
+
+    const on = vi.fn()
+
+    actor.send({
+      type: 'source updated',
+      sourceKey: 'registered',
+      kind: 'registered',
+      rangeDecorations: [
+        {id: 'a', type: 'range', render: () => null as never, range},
+      ],
+      on,
+    })
+
+    applyChange(editorEngine, {type: 'remote patches'}, [
+      {type: 'set', path: [{_key: blockKey}, 'style'], value: 'h1'},
+    ])
+
+    expect(on.mock.calls).toEqual([])
+  })
+
+  test('Scenario: setting the `rows` of a table holding a range with numeric edges delivers a mapping with `contentTouched: true`', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const tableKey = keyGenerator()
+    const rowKey = keyGenerator()
+    const cellKey = keyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const cellSpanPath = [0, 'rows', 0, 'cells', 0, 'content', 0, 'children', 0]
+    const range = {
+      anchor: {path: cellSpanPath, offset: 0},
+      focus: {path: cellSpanPath, offset: 2},
+    }
+    const cells = [
+      {
+        _type: 'cell',
+        _key: cellKey,
+        content: [block(blockKey, spanKey, 'foo')],
+      },
+    ]
+    const editorEngine = createBareEngine([table(tableKey, rowKey, cells)], {
+      schema: createNodeTraversalTestbed().schema,
+      containers: tableContainers,
+    })
+    const actor = startReadyActor(editorEngine)
+
+    const on = vi.fn()
+
+    actor.send({
+      type: 'source updated',
+      sourceKey: 'registered',
+      kind: 'registered',
+      rangeDecorations: [
+        {id: 'a', type: 'range', render: () => null as never, range},
+      ],
+      on,
+    })
+
+    applyChange(editorEngine, {type: 'remote patches'}, [
+      {
+        type: 'set',
+        path: [{_key: tableKey}, 'rows'],
+        value: [{_type: 'row', _key: rowKey, cells}],
+      },
+    ])
+
+    expect(on.mock.calls).toEqual([
+      [
+        [
+          {
+            id: 'a',
+            previousRange: range,
+            newRange: range,
+            contentTouched: true,
+            origin: 'remote',
+          },
+        ],
+      ],
+    ])
+  })
+
   test('Scenario: a prop source registered after `ready` (mounted after another source) still initializes', () => {
     const keyGenerator = createTestKeyGenerator()
     const blockKey = keyGenerator()
@@ -1386,7 +2606,10 @@ describe(rangeDecorationsMachine.id, () => {
       anchor: {path: spanPath, offset: 0},
       focus: {path: spanPath, offset: 3},
     }
-    const actor = startReadyActor(blockKey, spanKey)
+    const editorEngine = createBareEngine([
+      block(blockKey, spanKey, 'abcdefghij'),
+    ])
+    const actor = startReadyActor(editorEngine)
 
     actor.send({
       type: 'source updated',
@@ -1416,7 +2639,10 @@ describe(rangeDecorationsMachine.id, () => {
       anchor: {path: spanPath, offset: 0},
       focus: {path: spanPath, offset: 3},
     }
-    const actor = startReadyActor(blockKey, spanKey)
+    const editorEngine = createBareEngine([
+      block(blockKey, spanKey, 'abcdefghij'),
+    ])
+    const actor = startReadyActor(editorEngine)
 
     // Arrival order: registration first, prop second - the opposite of the
     // promised render order.
@@ -1455,7 +2681,10 @@ describe(rangeDecorationsMachine.id, () => {
       anchor: {path: spanPath, offset: 0},
       focus: {path: spanPath, offset: 3},
     }
-    const actor = startReadyActor(blockKey, spanKey)
+    const editorEngine = createBareEngine([
+      block(blockKey, spanKey, 'abcdefghij'),
+    ])
+    const actor = startReadyActor(editorEngine)
 
     const render = () => null as never
     const registration: Decoration = {id: 'a', type: 'range', render, range}
@@ -1499,7 +2728,10 @@ describe(rangeDecorationsMachine.id, () => {
     const blockKey = keyGenerator()
     const spanKey = keyGenerator()
     const spanPath = [{_key: blockKey}, 'children', {_key: spanKey}]
-    const actor = startReadyActor(blockKey, spanKey)
+    const editorEngine = createBareEngine([
+      block(blockKey, spanKey, 'abcdefghij'),
+    ])
+    const actor = startReadyActor(editorEngine)
 
     const render = () => null as never
     const registration: Decoration = {
@@ -1556,7 +2788,10 @@ describe(rangeDecorationsMachine.id, () => {
       anchor: {path: spanPath, offset: 0},
       focus: {path: spanPath, offset: 3},
     }
-    const actor = startReadyActor(blockKey, spanKey)
+    const editorEngine = createBareEngine([
+      block(blockKey, spanKey, 'abcdefghij'),
+    ])
+    const actor = startReadyActor(editorEngine)
 
     const on = vi.fn()
     const render = () => null as never
@@ -1575,11 +2810,9 @@ describe(rangeDecorationsMachine.id, () => {
       on,
     })
 
-    actor.send({
-      type: 'engine operation',
-      operation: {type: 'insert.text', path: spanPath, offset: 0, text: 'XY'},
-      origin: 'local',
-    })
+    applyChange(editorEngine, {type: 'behavior event'}, [
+      {type: 'insert.text', path: spanPath, offset: 0, text: 'XY'},
+    ])
 
     // A path built fresh from the same keys, not `spanPath`: the
     // mutations below target the delivered mapping's own path array,
@@ -1599,16 +2832,14 @@ describe(rangeDecorationsMachine.id, () => {
     firstMapping.previousRange.anchor.path.splice(0)
     firstMapping.newRange.anchor.path[0] = {_key: 'mutated'}
 
-    actor.send({
-      type: 'engine operation',
-      operation: {
+    applyChange(editorEngine, {type: 'behavior event'}, [
+      {
         type: 'insert.text',
         path: trackedPath,
         offset: 0,
         text: 'Z',
       },
-      origin: 'local',
-    })
+    ])
 
     const secondMovedSelectionA = {
       anchor: {path: trackedPath, offset: 3},
@@ -1636,12 +2867,10 @@ describe(rangeDecorationsMachine.id, () => {
       anchor: {path: spanPath, offset: 0},
       focus: {path: spanPath, offset: 3},
     }
-    const editorEngine = createEditorEngineStub(blockKey, spanKey)
-    const actor = createActor(rangeDecorationsMachine, {
-      input: {schema: {} as EditorSchema, editorEngine},
-    })
-    actor.start()
-    actor.send({type: 'ready'})
+    const editorEngine = createBareEngine([
+      block(blockKey, spanKey, 'abcdefghij'),
+    ])
+    const actor = startReadyActor(editorEngine)
 
     const on = vi.fn()
     const render = () => null as never
@@ -1655,16 +2884,14 @@ describe(rangeDecorationsMachine.id, () => {
       on,
     })
 
-    actor.send({
-      type: 'engine operation',
-      operation: {
+    applyChange(editorEngine, {type: 'remote patches'}, [
+      {
         type: 'insert.text',
         path: spanPath,
         offset: 0,
         text: 'XY',
       },
-      origin: 'remote',
-    })
+    ])
 
     const movedRange = {
       anchor: {path: spanPath, offset: 2},
@@ -1693,12 +2920,10 @@ describe(rangeDecorationsMachine.id, () => {
       anchor: {path: spanPath, offset: 0},
       focus: {path: spanPath, offset: 3},
     }
-    const editorEngine = createEditorEngineStub(blockKey, spanKey)
-    const actor = createActor(rangeDecorationsMachine, {
-      input: {schema: {} as EditorSchema, editorEngine},
-    })
-    actor.start()
-    actor.send({type: 'ready'})
+    const editorEngine = createBareEngine([
+      block(blockKey, spanKey, 'abcdefghij'),
+    ])
+    const actor = startReadyActor(editorEngine)
 
     const onMoved = vi.fn()
     const component = () => null as never
@@ -1710,16 +2935,14 @@ describe(rangeDecorationsMachine.id, () => {
       rangeDecorations: [rangeDecoration],
     })
 
-    actor.send({
-      type: 'engine operation',
-      operation: {
+    applyChange(editorEngine, {type: 'remote patches'}, [
+      {
         type: 'insert.text',
         path: spanPath,
         offset: 0,
         text: 'XY',
       },
-      origin: 'remote',
-    })
+    ])
 
     const movedSelectionA = {
       anchor: {path: spanPath, offset: 2},
@@ -1745,3 +2968,103 @@ describe(rangeDecorationsMachine.id, () => {
     ).toEqual([movedSelectionA])
   })
 })
+
+/**
+ * A bare engine with only the fields `apply` and the machine read. Edits go
+ * through `withChange`, so the machine receives committed changes through
+ * `subscribeToChanges` like it does in the editor.
+ *
+ * Keep in sync with `createBareEngine` in `src/engine/core/change.test.ts`.
+ */
+function createBareEngine(
+  value: Array<PortableTextBlock>,
+  {
+    schema = compileSchema(defineSchema({})),
+    containers = [],
+  }: {
+    schema?: EditorSchema
+    containers?: ReadonlyArray<Container>
+  } = {},
+): PortableTextEditorEngine {
+  const editorEngine = createEditor() as PortableTextEditorEngine
+
+  editorEngine.containers = resolveContainersRich(schema, containers)
+  editorEngine.blockIndexMap = new BlockIndexMap()
+  editorEngine.verifiedUniqueChildGroups = new Set()
+  editorEngine.decoratedRanges = []
+  editorEngine.isPatching = true
+  editorEngine.snapshot = {
+    blockIndexMap: editorEngine.blockIndexMap,
+    context: {
+      containers: resolveContainers(schema, containers),
+      converters: [],
+      keyGenerator: createTestKeyGenerator('generated-'),
+      readOnly: false,
+      schema,
+      selection: null,
+      value,
+    },
+    decoratorState: {},
+  } as unknown as PortableTextEditorEngine['snapshot']
+
+  return editorEngine
+}
+
+function startReadyActor(editorEngine: PortableTextEditorEngine) {
+  const actor = createActor(rangeDecorationsMachine, {
+    input: {schema: {} as EditorSchema, editorEngine},
+  })
+  actor.start()
+  actor.send({type: 'ready'})
+  return actor
+}
+
+function applyChange(
+  editorEngine: PortableTextEditorEngine,
+  cause: ChangeCause,
+  operations: Array<EngineOperation>,
+) {
+  withChange(editorEngine, cause, () => {
+    for (const operation of operations) {
+      editorEngine.apply(operation)
+    }
+  })
+}
+
+function decoratedRangeIds(actor: ReturnType<typeof startReadyActor>) {
+  return actor
+    .getSnapshot()
+    .context.editorEngine.decoratedRanges.map(
+      (decoratedRange) => (decoratedRange.rangeDecoration as {id?: string}).id,
+    )
+}
+
+function block(
+  blockKey: string,
+  spanKey: string,
+  text: string,
+): PortableTextBlock {
+  return {
+    _type: 'block',
+    _key: blockKey,
+    children: [{_type: 'span', _key: spanKey, text, marks: []}],
+    markDefs: [],
+    style: 'normal',
+  }
+}
+
+function table(
+  tableKey: string,
+  rowKey: string,
+  cells: Array<{
+    _type: string
+    _key: string
+    content: Array<PortableTextBlock>
+  }>,
+): PortableTextBlock {
+  return {
+    _type: 'table',
+    _key: tableKey,
+    rows: [{_type: 'row', _key: rowKey, cells}],
+  }
+}
