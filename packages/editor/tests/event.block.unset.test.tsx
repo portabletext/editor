@@ -11,7 +11,10 @@ import {createTestKeyGenerator} from '@portabletext/test'
 import {describe, expect, test, vi} from 'vitest'
 import {userEvent} from 'vitest/browser'
 import {defineSchema, type Patch} from '../src'
-import {EventListenerPlugin} from '../src/plugins'
+import {defineBehavior, execute} from '../src/behaviors'
+import {BehaviorPlugin, EventListenerPlugin} from '../src/plugins'
+import {NodePlugin} from '../src/plugins/plugin.node'
+import {defineContainer} from '../src/renderers/renderer.types'
 import {createTestEditor} from '../src/test/vitest'
 
 describe('event.block.unset', () => {
@@ -853,6 +856,102 @@ describe('event.block.unset', () => {
           ],
           markDefs: [{_key: linkKey, _type: 'link', href: 'https://a'}],
           style: 'h1',
+        },
+      ])
+    })
+  })
+
+  test('Scenario: `block.unset` at a path into a container whose child field is missing leaves the container', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const fooKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: defineSchema({
+        blockObjects: [
+          {
+            name: 'callout',
+            fields: [
+              {name: 'content', type: 'array', of: [{type: 'block'}]},
+              {name: 'tone', type: 'string'},
+            ],
+          },
+        ],
+      }),
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: calloutKey,
+          tone: 'info',
+          content: [
+            {
+              _type: 'block',
+              _key: fooKey,
+              children: [
+                {_type: 'span', _key: fooSpanKey, text: 'foo', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ],
+      children: (
+        <>
+          <NodePlugin
+            nodes={[
+              defineContainer({
+                type: 'callout',
+                arrayField: 'content',
+                render: ({attributes, children}) => (
+                  <aside {...attributes}>{children}</aside>
+                ),
+              }),
+            ]}
+          />
+          <BehaviorPlugin
+            behaviors={[
+              defineBehavior({
+                on: 'custom.unset in missing content',
+                actions: [
+                  () => [
+                    execute({
+                      type: 'block.unset',
+                      at: [{_key: calloutKey}],
+                      props: ['content'],
+                    }),
+                    execute({
+                      type: 'block.unset',
+                      at: [{_key: calloutKey}, 'content', 0],
+                      props: ['tone'],
+                    }),
+                  ],
+                ],
+              }),
+            ]}
+          />
+        </>
+      ),
+    })
+
+    editor.send({type: 'custom.unset in missing content'})
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: calloutKey,
+          tone: 'info',
+          content: [
+            {
+              _type: 'block',
+              _key: 'k5',
+              children: [{_type: 'span', _key: 'k6', text: '', marks: []}],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
         },
       ])
     })

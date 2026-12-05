@@ -798,4 +798,304 @@ describe('event.delete', () => {
       ])
     })
   })
+
+  test('Scenario: Deleting with unit block at a keyed path into a container whose child field is missing leaves the container', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const fooKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: defineSchema({
+        blockObjects: [
+          {
+            name: 'callout',
+            fields: [{name: 'content', type: 'array', of: [{type: 'block'}]}],
+          },
+        ],
+      }),
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: calloutKey,
+          content: [
+            {
+              _type: 'block',
+              _key: fooKey,
+              children: [
+                {_type: 'span', _key: fooSpanKey, text: 'foo', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ],
+      children: (
+        <>
+          <NodePlugin
+            nodes={[
+              defineContainer({
+                type: 'callout',
+                arrayField: 'content',
+                render: ({attributes, children}) => (
+                  <aside {...attributes}>{children}</aside>
+                ),
+              }),
+            ]}
+          />
+          <BehaviorPlugin
+            behaviors={[
+              defineBehavior({
+                on: 'custom.delete in missing content (keyed)',
+                actions: [
+                  () => [
+                    execute({
+                      type: 'block.unset',
+                      at: [{_key: calloutKey}],
+                      props: ['content'],
+                    }),
+                    execute({
+                      type: 'delete',
+                      at: {
+                        anchor: {
+                          path: [{_key: calloutKey}, 'content', 0],
+                          offset: 0,
+                        },
+                        focus: {
+                          path: [{_key: calloutKey}, 'content', 0],
+                          offset: 0,
+                        },
+                      },
+                      unit: 'block',
+                    }),
+                  ],
+                ],
+              }),
+            ]}
+          />
+        </>
+      ),
+    })
+
+    editor.send({type: 'custom.delete in missing content (keyed)'})
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: calloutKey,
+          content: [
+            {
+              _type: 'block',
+              _key: 'k5',
+              children: [{_type: 'span', _key: 'k6', text: '', marks: []}],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ])
+    })
+  })
+
+  test('Scenario: Deleting with unit block at a fully keyed path into a container whose child field is missing leaves the container', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const fooKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: defineSchema({
+        blockObjects: [
+          {
+            name: 'callout',
+            fields: [{name: 'content', type: 'array', of: [{type: 'block'}]}],
+          },
+        ],
+      }),
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: calloutKey,
+          content: [
+            {
+              _type: 'block',
+              _key: fooKey,
+              children: [
+                {_type: 'span', _key: fooSpanKey, text: 'foo', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ],
+      children: (
+        <>
+          <NodePlugin
+            nodes={[
+              defineContainer({
+                type: 'callout',
+                arrayField: 'content',
+                render: ({attributes, children}) => (
+                  <aside {...attributes}>{children}</aside>
+                ),
+              }),
+            ]}
+          />
+          <BehaviorPlugin
+            behaviors={[
+              defineBehavior({
+                on: 'custom.delete in missing content (fully keyed)',
+                actions: [
+                  () => [
+                    execute({
+                      type: 'block.unset',
+                      at: [{_key: calloutKey}],
+                      props: ['content'],
+                    }),
+                    execute({
+                      type: 'delete',
+                      at: {
+                        anchor: {
+                          path: [{_key: calloutKey}, 'content', {_key: fooKey}],
+                          offset: 0,
+                        },
+                        focus: {
+                          path: [{_key: calloutKey}, 'content', {_key: fooKey}],
+                          offset: 0,
+                        },
+                      },
+                      unit: 'block',
+                    }),
+                  ],
+                ],
+              }),
+            ]}
+          />
+        </>
+      ),
+    })
+
+    editor.send({type: 'custom.delete in missing content (fully keyed)'})
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: calloutKey,
+          content: [
+            {
+              _type: 'block',
+              _key: 'k5',
+              children: [{_type: 'span', _key: 'k6', text: '', marks: []}],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ])
+    })
+  })
+
+  test('Scenario: Deleting with unit block across a range into a container whose child field is missing leaves the container', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const fooKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: defineSchema({
+        blockObjects: [
+          {
+            name: 'callout',
+            fields: [{name: 'content', type: 'array', of: [{type: 'block'}]}],
+          },
+        ],
+      }),
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: calloutKey,
+          content: [
+            {
+              _type: 'block',
+              _key: fooKey,
+              children: [
+                {_type: 'span', _key: fooSpanKey, text: 'foo', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ],
+      children: (
+        <>
+          <NodePlugin
+            nodes={[
+              defineContainer({
+                type: 'callout',
+                arrayField: 'content',
+                render: ({attributes, children}) => (
+                  <aside {...attributes}>{children}</aside>
+                ),
+              }),
+            ]}
+          />
+          <BehaviorPlugin
+            behaviors={[
+              defineBehavior({
+                on: 'custom.delete range in missing content',
+                actions: [
+                  () => [
+                    execute({
+                      type: 'block.unset',
+                      at: [{_key: calloutKey}],
+                      props: ['content'],
+                    }),
+                    execute({
+                      type: 'delete',
+                      at: {
+                        anchor: {
+                          path: [{_key: calloutKey}, 'content', 0],
+                          offset: 0,
+                        },
+                        focus: {
+                          path: [{_key: calloutKey}, 'content', 1],
+                          offset: 0,
+                        },
+                      },
+                      unit: 'block',
+                    }),
+                  ],
+                ],
+              }),
+            ]}
+          />
+        </>
+      ),
+    })
+
+    editor.send({type: 'custom.delete range in missing content'})
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: calloutKey,
+          content: [
+            {
+              _type: 'block',
+              _key: 'k5',
+              children: [{_type: 'span', _key: 'k6', text: '', marks: []}],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ])
+    })
+  })
 })
