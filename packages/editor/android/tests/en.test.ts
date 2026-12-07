@@ -1,4 +1,4 @@
-// thumbjar-test-count: 5
+// thumbjar-test-count: 6
 import {runOnDevice} from 'thumbjar'
 import {expect, test} from 'vitest'
 
@@ -51,6 +51,21 @@ test('Scenario: Typing kyou twice into an empty editor with an in-flow placehold
   const run = await runOnDevice(context, {
     keyboard: 'en',
     url: 'http://localhost:8765/editor.html?empty=1&placeholder=Write',
+    prefix: '',
+    steps: [
+      {type: 'compose', letters: 'kyou', commit: 'space'},
+      {type: 'compose', letters: 'kyou', commit: 'space'},
+    ],
+  })
+
+  expect(run.text).toEqual('Kyou kyou ')
+})
+
+// SPIKE: control for the case above: `[]` with no placeholder, to separate a slot-swap failure from a placeholder one.
+test('Scenario: Typing kyou twice into an empty editor with no placeholder', async (context) => {
+  const run = await runOnDevice(context, {
+    keyboard: 'en',
+    url: 'http://localhost:8765/editor.html?empty=1',
     prefix: '',
     steps: [
       {type: 'compose', letters: 'kyou', commit: 'space'},

@@ -29,6 +29,10 @@ describe('the Japanese device tests', () => {
           state: 'failed',
         },
         {
+          name: 'Scenario: Typing kyou twice into an empty editor with no placeholder',
+          state: 'failed',
+        },
+        {
           name: 'Scenario: Typing kyou twice after existing text',
           state: 'failed',
         },
@@ -59,6 +63,10 @@ describe('the Japanese device tests', () => {
         },
         {
           name: 'Scenario: Typing kyou twice into an empty editor with an in-flow placeholder',
+          state: 'passed',
+        },
+        {
+          name: 'Scenario: Typing kyou twice into an empty editor with no placeholder',
           state: 'passed',
         },
         {
@@ -95,6 +103,10 @@ describe('the Japanese device tests', () => {
           state: 'failed',
         },
         {
+          name: 'Scenario: Typing kyou twice into an empty editor with no placeholder',
+          state: 'failed',
+        },
+        {
           name: 'Scenario: Typing kyou twice after existing text',
           state: 'failed',
         },
@@ -125,6 +137,10 @@ describe('the Japanese device tests', () => {
         },
         {
           name: 'Scenario: Typing kyou twice into an empty editor with an in-flow placeholder',
+          state: 'failed',
+        },
+        {
+          name: 'Scenario: Typing kyou twice into an empty editor with no placeholder',
           state: 'failed',
         },
         {
