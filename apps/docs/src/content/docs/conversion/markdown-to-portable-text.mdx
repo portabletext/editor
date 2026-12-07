@@ -5,10 +5,10 @@ description: Convert Markdown strings into Portable Text blocks using @portablet
 
 import {PackageManagers} from 'starlight-package-managers'
 
-{/* The schema, matcher, and supported-features tables mirror https://github.com/portabletext/markdown#readme. Keep the twins in sync: a claim corrected in one place is stale in the other. The Round-trip behavior section is a summary; [Markdown round-tripping](/conversion/markdown-round-tripping/) is canonical. */}
+{/* The schema, matcher, and supported-features tables mirror docs/markdown-to-portable-text.md and the supported-features table in the README of https://github.com/portabletext/markdown. Keep the twins in sync: a claim corrected in one place is stale in the other. The Round-trip behavior section is a summary; [Markdown round-tripping](/conversion/markdown-round-tripping/) is canonical. */}
 
 :::note[Prerequisites]
-This guide covers `@portabletext/markdown` **v1.x** ([changelog](https://github.com/portabletext/editor/releases)). No framework dependencies. Works in Node.js, Deno, edge runtimes, and browsers.
+This guide covers `@portabletext/markdown` **v2.x** ([changelog](https://github.com/portabletext/markdown/blob/main/CHANGELOG.md)). No framework dependencies. Works in Node.js, Deno, edge runtimes, and browsers.
 :::
 
 Convert Markdown strings into Portable Text blocks. Use this for importing content from Markdown-based systems (static site generators, GitHub READMEs, AI-generated content), processing user input, or migrating from Markdown-first CMSes.
@@ -35,7 +35,7 @@ Soft-wrapped lines within a paragraph join with a single space; a hard break (tw
 
 ## Schema configuration
 
-The conversion is schema-driven. The library only outputs types that exist in the schema, so the output always matches your content model.
+The conversion is schema-driven. The library only outputs types that exist in the schema, so the output matches your content model. The one exception is an object carried in a `json:object` fence or tagged code span: it comes back even when the schema doesn't declare its type, and is reported as `object-type-undeclared` to `onDegradation`. Check that report if you need to refuse such objects.
 
 The default schema includes:
 
@@ -43,59 +43,69 @@ The default schema includes:
 | --------------- | -------------------------------------------------------------- |
 | `styles`        | `normal`, `h1`-`h6`, `blockquote`                              |
 | `lists`         | `bullet`, `number`, `task`                                     |
-| `decorators`    | `strong`, `em`, `code`, `strike-through`                       |
+| `decorators`    | `strong`, `em`, `code`, `strike-through`, `underline`          |
 | `annotations`   | `link` (fields: `href`, `title`)                               |
 | `blockObjects`  | `code`, `image`, `horizontal-rule`, `html`, `table`, `callout` |
 | `inlineObjects` | `image`                                                        |
 
-To use a custom schema, build one with `compileSchema` and `defineSchema` from `@portabletext/schema` and pass it as the `schema` option; a Sanity schema converts first through `@portabletext/sanity-bridge`. The [package README](https://github.com/portabletext/markdown#schema-configuration) has the configuration recipes for both.
+To use a custom schema, build one with `compileSchema` and `defineSchema` from `@portabletext/schema` and pass it as the `schema` option; a Sanity schema converts first through `@portabletext/sanity-bridge`. The [package docs](https://github.com/portabletext/markdown/blob/main/docs/markdown-to-portable-text.md#schema-configuration) have the configuration recipes for both.
 
 ## Matchers
 
 Matchers control how Markdown elements map to schema types. The library includes defaults for all standard elements. You can override individual matchers when your schema uses different type names.
 
-| Group      | Matcher          | Markdown              | Maps to             |
-| ---------- | ---------------- | --------------------- | ------------------- |
-| `block`    | `normal`         | Paragraphs            | `'normal'`          |
-|            | `h1`-`h6`        | `#`-`######` headings | `'h1'`-`'h6'`       |
-|            | `blockquote`     | `>` blockquotes       | `'blockquote'`      |
-| `listItem` | `bullet`         | `- ` or `* ` lists    | `'bullet'`          |
-|            | `number`         | `1. ` ordered lists   | `'number'`          |
-| `marks`    | `strong`         | `**bold**`            | `'strong'`          |
-|            | `em`             | `*italic*`            | `'em'`              |
-|            | `code`           | `` `inline code` ``   | `'code'`            |
-|            | `strikeThrough`  | `~~strikethrough~~`   | `'strike-through'`  |
-|            | `link`           | `[text](url "title")` | `'link'`            |
-| `types`    | `code`           | Fenced code blocks    | `'code'`            |
-|            | `horizontalRule` | `---`                 | `'horizontal-rule'` |
-|            | `image`          | `![alt](src)`         | `'image'`           |
-|            | `html`           | HTML blocks           | `'html'`            |
-|            | `callout`        | `> [!NOTE]`, etc.     | `'callout'`         |
+| Group      | Matcher          | Markdown                | Maps to             |
+| ---------- | ---------------- | ----------------------- | ------------------- |
+| `block`    | `normal`         | Paragraphs              | `'normal'`          |
+|            | `h1`-`h6`        | `#`-`######` headings   | `'h1'`-`'h6'`       |
+|            | `blockquote`     | `>` blockquotes         | `'blockquote'`      |
+| `listItem` | `bullet`         | `- ` or `* ` lists      | `'bullet'`          |
+|            | `number`         | `1. ` ordered lists     | `'number'`          |
+|            | `task`           | `- [ ]` / `- [x]` items | `'task'`            |
+| `marks`    | `strong`         | `**bold**`              | `'strong'`          |
+|            | `em`             | `*italic*`              | `'em'`              |
+|            | `code`           | `` `inline code` ``     | `'code'`            |
+|            | `strikeThrough`  | `~~strikethrough~~`     | `'strike-through'`  |
+|            | `underline`      | `<u>underline</u>`      | `'underline'`       |
+|            | `link`           | `[text](url "title")`   | `'link'`            |
+| `types`    | `code`           | Fenced code blocks      | `'code'`            |
+|            | `horizontalRule` | `---`                   | `'horizontal-rule'` |
+|            | `image`          | `![alt](src)`           | `'image'`           |
+|            | `html`           | HTML blocks             | `'html'`            |
+|            | `callout`        | `> [!NOTE]`, etc.       | `'callout'`         |
+|            | `table`          | GFM pipe tables         | `'table'`           |
 
-Override a matcher when your schema uses a different name for a type (say, `'heading 1'` instead of `'h1'`): pass your own function under the matcher's group and name, resolve the type against `context.schema`, and return its name, or `undefined` to skip the element. The [package README](https://github.com/portabletext/markdown#configuring-matchers) has worked matcher recipes, including the structural `table`, `list`, and `blockquote` shapes.
+Override a matcher when your schema uses a different name for a type (say, `'heading 1'` instead of `'h1'`): pass your own function under the matcher's group and name, resolve the type against `context.schema`, and return its name, or `undefined` to skip the element. The [package docs](https://github.com/portabletext/markdown/blob/main/docs/markdown-to-portable-text.md#configuring-matchers) have worked matcher recipes, including the structural `table`, `list`, and `blockquote` shapes.
 
 ## Supported features
 
-| Feature          | Markdown to PT |
-| ---------------- | :------------: |
-| Headings (h1-h6) |       ✅       |
-| Paragraphs       |       ✅       |
-| Bold             |       ✅       |
-| Italic           |       ✅       |
-| Inline code      |       ✅       |
-| Strikethrough    |       ✅       |
-| Links            |       ✅       |
-| Blockquotes      |       ✅       |
-| Ordered lists    |       ✅       |
-| Unordered lists  |       ✅       |
-| Task lists       |       ✅       |
-| Nested lists     |       ✅       |
-| Code blocks      |       ✅       |
-| Horizontal rules |       ✅       |
-| Images           |       ✅       |
-| Tables           |       ✅       |
-| HTML blocks      |       ✅       |
-| Callouts         |       ✅       |
+| Feature                               |                   Markdown to PT                    |
+| ------------------------------------- | :-------------------------------------------------: |
+| Headings (h1-h6)                      |                         ✅                          |
+| Paragraphs                            |                         ✅                          |
+| Bold                                  |                         ✅                          |
+| Italic                                |                         ✅                          |
+| Inline code                           |                         ✅                          |
+| Strikethrough                         |                         ✅                          |
+| Links                                 |                         ✅                          |
+| Blockquotes                           |                         ✅                          |
+| Ordered lists                         |                         ✅                          |
+| Unordered lists                       |                         ✅                          |
+| Task lists                            |                         ✅                          |
+| Nested lists                          |                         ✅                          |
+| Code blocks                           |                         ✅                          |
+| Horizontal rules                      |                         ✅                          |
+| Images                                |                         ✅                          |
+| Tables                                |                         ✅                          |
+| HTML blocks                           |                         ✅                          |
+| Callouts                              |                         ✅                          |
+| Underline (`<u>`)                     |                         ✅                          |
+| Hard breaks                           |                         ✅                          |
+| Inline images                         |                         ✅                          |
+| Custom objects (`json:object` fences) |                         ✅                          |
+| Inline HTML                           | Skipped, or kept as text with `html.inline: 'text'` |
+| Footnotes                             |                         ❌                          |
+| Front matter                          |                         ❌                          |
 
 :::note
 This package uses markdown-it as its Markdown parser. Remark and unified plugins are not compatible.
@@ -103,11 +113,11 @@ This package uses markdown-it as its Markdown parser. Remark and unified plugins
 
 ## Reporting degradation
 
-A construct the schema can't represent (an undeclared decorator, a table with no `table` block object, and so on) degrades to a lossier shape by default rather than failing, silently: nothing reaches the console. `onDegradation` covers what an import pipeline or an agent that can't afford to lose content silently needs: a function is called once, after the whole document has been walked, only when at least one construct degraded, with every `Degradation` (`type`, `message`, `line` when available, `snippet` when there's source text to quote) in encounter order and a canonical grouped `message`, to observe the losses. Enforce against them by throwing your own error from inside that callback instead of returning lossy Portable Text; the throw propagates out of `markdownToPortableText`. The [package README](https://github.com/portabletext/markdown#reporting-degradation) has the full option shape, an enforce example, and the report object's fields.
+A construct the schema can't represent (an undeclared decorator, a table with no `table` block object, and so on) degrades to a lossier shape by default rather than failing, silently: nothing reaches the console. `onDegradation` covers what an import pipeline or an agent that can't afford to lose content silently needs: a function is called once, after the whole document has been walked, only when at least one construct degraded, with every `Degradation` (`type`, `message`, `line` when available, `snippet` when there's source text to quote) in encounter order and a canonical grouped `message`, to observe the losses. Enforce against them by throwing your own error from inside that callback instead of returning lossy Portable Text; the throw propagates out of `markdownToPortableText`. The [package docs](https://github.com/portabletext/markdown/blob/main/docs/markdown-to-portable-text.md#reporting-degradation) have the full option shape, an enforce example, and the report object's fields.
 
 ## Round-trip behavior
 
-Converting Markdown to Portable Text and back isn't a lossless mirror: translation normalizes rather than preserves, and structures either side can't express degrade predictably rather than failing. See [Markdown round-tripping](/conversion/markdown-round-tripping/) for the full contract, worked examples, and the named exceptions (linkified substrings, heading hard breaks, whitespace trimming).
+Converting Markdown to Portable Text and back isn't a lossless mirror: translation normalizes rather than preserves, and structures either side can't express degrade predictably rather than failing. See [Markdown round-tripping](/conversion/markdown-round-tripping/) for the full contract, worked examples, and the named exceptions (linkified substrings, whitespace trimming, and two `json:object` edge cases).
 
 ## Other conversion paths
 

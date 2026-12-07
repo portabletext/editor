@@ -6,8 +6,8 @@ import {
   textBlockDepthsContainers,
   textBlockDepthsSchemaDefinition,
 } from '../../../test-utils/text-block-depths'
-import {BlockIndexMap} from '../../internal-utils/block-index-map'
 import {buildIndexMaps} from '../../internal-utils/build-index-maps'
+import {IndexMap} from '../../internal-utils/index-map'
 import {resolveContainersRich} from '../../schema/resolve-containers-batch'
 import {resolveTestbedContainers} from '../../traversal/node-traversal-testbed'
 import type {PortableTextEditorEngine} from '../../types/editor-engine'
@@ -1264,12 +1264,12 @@ function createBareEditor(
   const editor = createEditor() as PortableTextEditorEngine
 
   editor.containers = resolveContainersRich(schema, textBlockDepthsContainers)
-  editor.blockIndexMap = new BlockIndexMap()
-  buildIndexMaps(snapshot.context, {blockIndexMap: editor.blockIndexMap})
+  editor.indexMap = new IndexMap()
+  buildIndexMaps(snapshot.context, {indexMap: editor.indexMap})
   editor.verifiedUniqueChildGroups = new Set()
   editor.snapshot = {
     ...snapshot,
-    blockIndexMap: editor.blockIndexMap,
+    indexMap: editor.indexMap,
   } as PortableTextEditorEngine['snapshot']
 
   return editor

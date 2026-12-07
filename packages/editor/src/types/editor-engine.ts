@@ -5,7 +5,7 @@ import type {DecoratedRange} from '../editor/range-decorations-machine'
 import type {ApplyContextFrame} from '../engine/core/apply-context'
 import type {DOMEditor} from '../engine/dom/plugin/dom-editor'
 import type {EngineOperation} from '../engine/interfaces/operation'
-import type {BlockIndexMap} from '../internal-utils/block-index-map'
+import type {IndexMap} from '../internal-utils/index-map'
 import type {
   AnnotationConfig,
   BlockObjectConfig,
@@ -52,7 +52,7 @@ export interface PortableTextEditorEngine extends DOMEditor {
   textBlocks: Map<string, TextBlockConfig>
 
   decoratedRanges: Array<DecoratedRange>
-  blockIndexMap: BlockIndexMap
+  indexMap: IndexMap
   history: History
   /**
    * Per-notify pending flags for the segmented selector channels

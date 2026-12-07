@@ -1,8 +1,8 @@
 import {compileSchema, defineSchema} from '@portabletext/schema'
 import {createTestKeyGenerator} from '@portabletext/test'
 import type {EditorSchema} from '../editor/editor-schema'
-import {BlockIndexMap} from '../internal-utils/block-index-map'
 import {buildIndexMaps} from '../internal-utils/build-index-maps'
+import {IndexMap} from '../internal-utils/index-map'
 import {defineContainer, type Container} from '../renderers/renderer.types'
 import type {RegisteredContainer} from '../schema/container-types'
 import {resolveContainerField} from '../schema/resolve-container-field'
@@ -263,19 +263,19 @@ export function createNodeTraversalTestbed() {
     codeBlockContainer,
     ...tableContainers,
   ])
-  const blockIndexMap = new BlockIndexMap()
-  buildIndexMaps({schema, containers, value}, {blockIndexMap})
+  const indexMap = new IndexMap()
+  buildIndexMaps({schema, containers, value}, {indexMap})
 
   const context = {
     schema,
     containers,
     value,
-    blockIndexMap,
+    indexMap,
   }
 
   const snapshot = {
     context: {schema, containers, value},
-    blockIndexMap,
+    indexMap,
   }
 
   return {

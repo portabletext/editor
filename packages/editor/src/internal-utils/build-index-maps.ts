@@ -5,22 +5,22 @@ import {serializePath} from '../paths/serialize-path'
 import type {RegisteredContainer} from '../schema/container-types'
 import {getNodeChildren} from '../traversal/get-children'
 import type {KeyedSegment} from '../types/paths'
-import type {BlockIndexMap} from './block-index-map'
+import type {IndexMap} from './index-map'
 
 /**
- * Mutates `blockIndexMap` in place. Used for initial engine population and
+ * Mutates `indexMap` in place. Used for initial engine population and
  * tests. During operation application the map is maintained incrementally
- * by `transform-block-index-map` helpers.
+ * by `transform-index-map` helpers.
  */
 export function buildIndexMaps(
   context: Pick<EditorContext, 'schema' | 'value' | 'containers'>,
   {
-    blockIndexMap,
+    indexMap,
   }: {
-    blockIndexMap: BlockIndexMap
+    indexMap: IndexMap
   },
 ): void {
-  blockIndexMap.clear()
+  indexMap.clear()
   for (let blockIndex = 0; blockIndex < context.value.length; blockIndex++) {
     const block = context.value.at(blockIndex)
     if (block == null || block._key === undefined) {
@@ -32,14 +32,8 @@ export function buildIndexMaps(
     const blockSegment: KeyedSegment = {_key: block._key}
     const blockPath: Path = [blockSegment]
     const blockKey = serializePath(blockPath)
-    blockIndexMap.add(blockKey, blockIndex)
-    collectDescendantIndexes(
-      context,
-      block,
-      blockPath,
-      undefined,
-      blockIndexMap,
-    )
+    indexMap.add(blockKey, blockIndex)
+    collectDescendantIndexes(context, block, blockPath, undefined, indexMap)
   }
 }
 
@@ -48,7 +42,7 @@ export function collectDescendantIndexes(
   node: Node,
   nodePath: Path,
   parent: RegisteredContainer | undefined,
-  blockIndexMap: BlockIndexMap,
+  indexMap: IndexMap,
 ): void {
   const result = getNodeChildren(context, node, parent)
   if (!result) {
@@ -64,14 +58,8 @@ export function collectDescendantIndexes(
     const childSegment: KeyedSegment = {_key: child._key}
     const childPath: Path = [...nodePath, result.fieldName, childSegment]
     const childKey = serializePath(childPath)
-    blockIndexMap.add(childKey, i)
+    indexMap.add(childKey, i)
 
-    collectDescendantIndexes(
-      context,
-      child,
-      childPath,
-      result.parent,
-      blockIndexMap,
-    )
+    collectDescendantIndexes(context, child, childPath, result.parent, indexMap)
   }
 }

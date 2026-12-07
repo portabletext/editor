@@ -8,6 +8,19 @@ export default defineConfig({
         test: {
           name: 'unit',
           environment: 'node',
+          provide: {withIndexMap: true},
+          typecheck: {
+            enabled: true,
+            include: ['src/**/*.test-d.ts'],
+          },
+        },
+      },
+      {
+        plugins: [],
+        test: {
+          name: 'unit (no index map)',
+          environment: 'node',
+          provide: {withIndexMap: false},
         },
       },
     ],

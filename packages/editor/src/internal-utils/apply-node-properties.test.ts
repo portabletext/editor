@@ -15,8 +15,8 @@ import {
   resolveContainersRich,
 } from '../schema/resolve-containers-batch'
 import {applyNodeProperties} from './apply-node-properties'
-import {BlockIndexMap} from './block-index-map'
 import {buildIndexMaps} from './build-index-maps'
+import {IndexMap} from './index-map'
 
 test('throws when the path is structurally unreachable', () => {
   const keyGenerator = createTestKeyGenerator()
@@ -152,14 +152,15 @@ function createBareEditor(
 ): Editor {
   const editor = createEditor()
   const containers = resolveContainers(schema, publicContainers)
-  const blockIndexMap = new BlockIndexMap()
-  buildIndexMaps({schema, containers, value}, {blockIndexMap})
+  const indexMap = new IndexMap()
+  buildIndexMaps({schema, containers, value}, {indexMap})
 
   editor.containers = resolveContainersRich(schema, publicContainers)
-  editor.blockIndexMap = blockIndexMap
+  editor.indexMap = indexMap
   editor.verifiedUniqueChildGroups = new Set()
   editor.snapshot = {
-    blockIndexMap,
+    indexMap,
+    blockIndexMap: indexMap,
     context: {
       containers,
       converters: [],

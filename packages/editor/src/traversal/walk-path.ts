@@ -109,7 +109,7 @@ export function walkPath(snapshot: TraversalSnapshot, path: Path): PathWalk {
       }
       return getNodeChildren(snapshot.context, node, parent)
     },
-    snapshot.blockIndexMap,
+    snapshot.indexMap,
     snapshot.context,
   )
 }
@@ -154,14 +154,14 @@ export function walkNodes<TParent>(
     fieldName: string | undefined,
     path: Path,
   ) => NodeChildren<TParent> | undefined,
-  blockIndexMap: ReadonlyMap<string, number> = new Map(),
+  indexMap: ReadonlyMap<string, number> = new Map(),
 ): PathWalk<TParent> {
   return walkNodesImpl(
     value,
     path,
     (entry, fieldName) =>
       childrenOf(entry.node, entry.container, fieldName, entry.path),
-    blockIndexMap,
+    indexMap,
   )
 }
 
@@ -172,7 +172,7 @@ function walkNodesImpl<TParent>(
     entry: WalkedNode<TParent>,
     fieldName: string | undefined,
   ) => NodeChildren<TParent> | undefined,
-  blockIndexMap: ReadonlyMap<string, number> = new Map(),
+  indexMap: ReadonlyMap<string, number> = new Map(),
   context?: TraversalSnapshot['context'],
 ): PathWalk<TParent> {
   const nodes: Array<WalkedNode<TParent>> = []
@@ -188,7 +188,7 @@ function walkNodesImpl<TParent>(
       return {status: 'invalid'}
     }
 
-    const index = findChildIndex(blockIndexMap, siblings, previousNode, segment)
+    const index = findChildIndex(indexMap, siblings, previousNode, segment)
     const node = siblings[index]!
 
     if (index === -1) {
@@ -418,7 +418,7 @@ function followsRule(path: Path, from: number): boolean {
 }
 
 function findChildIndex<TParent>(
-  blockIndexMap: ReadonlyMap<string, number>,
+  indexMap: ReadonlyMap<string, number>,
   siblings: Array<Node>,
   parentNode: WalkedNodeImpl<TParent> | undefined,
   segment: number | {_key: string},
@@ -431,13 +431,13 @@ function findChildIndex<TParent>(
       : -1
   }
 
-  if (blockIndexMap.size > 0) {
+  if (indexMap.size > 0) {
     // The map can miss (unkeyed transient nodes, e.g. `{_type:'table'}`
     // inserted by a remote patch before normalize mints a key) or disagree
     // with the traversed value (snapshots that pair the live map with a
     // pre-apply value, e.g. `textPatch`), so fall back to a linear scan.
     const key = serializePath([segment])
-    const mappedIndex = blockIndexMap.get(
+    const mappedIndex = indexMap.get(
       parentNode
         ? `${parentNode.key}${serializePathSegment(parentNode.children!.fieldName, false)}${key}`
         : key,

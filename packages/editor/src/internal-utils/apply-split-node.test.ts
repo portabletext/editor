@@ -15,8 +15,8 @@ import type {EngineOperation} from '../engine/interfaces/operation'
 import {resolveContainers} from '../schema/resolve-containers-batch'
 import type {PortableTextEditorEngine} from '../types/editor-engine'
 import {applySplitNode} from './apply-split-node'
-import {BlockIndexMap} from './block-index-map'
 import {buildIndexMaps} from './build-index-maps'
+import {IndexMap} from './index-map'
 
 describe(applySplitNode.name, () => {
   test('splitting a span inside its text removes the text after the split and inserts it as a new span', () => {
@@ -291,14 +291,15 @@ function createBareEditor(
   const schema = compileSchema(defineSchema({}))
   const editor = createEditor() as PortableTextEditorEngine
   const containers = resolveContainers(schema, [])
-  const blockIndexMap = new BlockIndexMap()
-  buildIndexMaps({schema, containers, value}, {blockIndexMap})
+  const indexMap = new IndexMap()
+  buildIndexMaps({schema, containers, value}, {indexMap})
 
   editor.containers = new Map()
-  editor.blockIndexMap = blockIndexMap
+  editor.indexMap = indexMap
   editor.verifiedUniqueChildGroups = new Set()
   editor.snapshot = {
-    blockIndexMap,
+    indexMap,
+    blockIndexMap: indexMap,
     context: {
       containers,
       converters: [],

@@ -242,9 +242,7 @@ function siblingIndex(
 
   // The map can be from an earlier value than the one traversed, so a hit
   // only counts when the value holds the key at that index.
-  const mappedIndex = snapshot.blockIndexMap.get(
-    serializePath([...prefix, segment]),
-  )
+  const mappedIndex = snapshot.indexMap.get(serializePath([...prefix, segment]))
 
   if (
     mappedIndex !== undefined &&
@@ -288,7 +286,7 @@ function* getNodesInRange(
 
   // Seek instead of scan: only the children between the boundaries'
   // branches at this level can intersect [from, to], so resolve those
-  // positions (O(1) through `blockIndexMap`) and iterate the window
+  // positions (O(1) through `indexMap`) and iterate the window
   // between them. The per-entry checks below stay the semantic source
   // of truth; an unresolvable boundary just leaves its side of the
   // window open, degrading to the previous full scan.

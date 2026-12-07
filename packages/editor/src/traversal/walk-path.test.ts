@@ -5,8 +5,8 @@ import {
   textBlockDepthsContainers,
   textBlockDepthsSchemaDefinition,
 } from '../../test-utils/text-block-depths'
-import {BlockIndexMap} from '../internal-utils/block-index-map'
 import {buildIndexMaps} from '../internal-utils/build-index-maps'
+import {IndexMap} from '../internal-utils/index-map'
 import {serializePath} from '../paths/serialize-path'
 import {defineContainer} from '../renderers/renderer.types'
 import {resolveContainers} from '../schema/resolve-containers'
@@ -19,10 +19,10 @@ const calloutContainer = containers.get('callout')
 const noteContainer = containers.get('note')
 
 function snapshotOf(value: Array<PortableTextBlock>) {
-  const blockIndexMap = new BlockIndexMap()
-  buildIndexMaps({schema, containers, value}, {blockIndexMap})
+  const indexMap = new IndexMap()
+  buildIndexMaps({schema, containers, value}, {indexMap})
 
-  return {context: {schema, containers, value}, blockIndexMap}
+  return {context: {schema, containers, value}, indexMap}
 }
 
 describe('walkPath at the root', () => {
@@ -1033,7 +1033,7 @@ describe('walkPath at the root', () => {
     }
     const blocks = [b0, b1, b2]
     const snapshot = snapshotOf(blocks)
-    snapshot.blockIndexMap.set('[_key=="b2"]', 0)
+    snapshot.indexMap.set('[_key=="b2"]', 0)
     const walk = walkPath(snapshot, [{_key: 'b2'}])
 
     expect(walk.status).toEqual('found')
@@ -1988,7 +1988,7 @@ describe('walkPath inside a callout', () => {
     const callout = {_key: 'c0', _type: 'callout', content: [b0, b1, b2]}
     const value = [callout]
     const snapshot = snapshotOf(value)
-    snapshot.blockIndexMap.set('[_key=="c0"].content[_key=="b2"]', 0)
+    snapshot.indexMap.set('[_key=="c0"].content[_key=="b2"]', 0)
     const walk = walkPath(snapshot, [{_key: 'c0'}, 'content', {_key: 'b2'}])
 
     expect(walk.status).toEqual('found')
@@ -3780,10 +3780,10 @@ test('cached keys equal serialized paths through null fields and indexes', () =>
       ],
     },
   ]
-  const blockIndexMap = new BlockIndexMap()
-  buildIndexMaps({schema, containers, value}, {blockIndexMap})
-  const mapGet = vi.spyOn(blockIndexMap, 'get')
-  const walk = walkPath({context: {schema, containers, value}, blockIndexMap}, [
+  const indexMap = new IndexMap()
+  buildIndexMaps({schema, containers, value}, {indexMap})
+  const mapGet = vi.spyOn(indexMap, 'get')
+  const walk = walkPath({context: {schema, containers, value}, indexMap}, [
     {_key: containerKey},
     'null',
     {_key: blockKey},

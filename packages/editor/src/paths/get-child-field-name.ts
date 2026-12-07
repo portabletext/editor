@@ -19,6 +19,6 @@ export function getChildFieldName(
   },
   path: Path,
 ): string | undefined {
-  return walkedNode(walkPath({context, blockIndexMap: new Map()}, path))
-    ?.children?.fieldName
+  return walkedNode(walkPath({context, indexMap: new Map()}, path))?.children
+    ?.fieldName
 }

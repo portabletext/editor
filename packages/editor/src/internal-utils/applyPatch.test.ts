@@ -11,8 +11,8 @@ import {inTestChange} from '../engine/core/change.test-utils'
 import {createEditor} from '../engine/create-editor'
 import type {PortableTextEditorEngine} from '../types/editor-engine'
 import {createApplyPatch} from './applyPatch'
-import {BlockIndexMap} from './block-index-map'
 import {buildIndexMaps} from './build-index-maps'
+import {IndexMap} from './index-map'
 
 describe(createApplyPatch.name, () => {
   describe('unset', () => {
@@ -187,12 +187,12 @@ function createFooEditor() {
   const editor = createEditor() as PortableTextEditorEngine
 
   editor.containers = new Map()
-  editor.blockIndexMap = new BlockIndexMap()
-  buildIndexMaps(snapshot.context, {blockIndexMap: editor.blockIndexMap})
+  editor.indexMap = new IndexMap()
+  buildIndexMaps(snapshot.context, {indexMap: editor.indexMap})
   editor.verifiedUniqueChildGroups = new Set()
   editor.snapshot = {
     ...snapshot,
-    blockIndexMap: editor.blockIndexMap,
+    indexMap: editor.indexMap,
   } as PortableTextEditorEngine['snapshot']
 
   return {

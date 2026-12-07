@@ -18,7 +18,7 @@ import {hasNodeSegmentFrom, structuralFieldName, walkPath} from './walk-path'
  * segment of the returned `path` is keyed for the first sibling with a
  * usable `_key`, and numeric for a later sibling with the same `_key`
  * and for a node normalization has not keyed yet. Given a
- * `blockIndexMap` built from the snapshot's value, the returned `path`
+ * `indexMap` built from the snapshot's value, the returned `path`
  * names the returned node:
  * `getNode(snapshot, entry.path).node === entry.node`.
  *

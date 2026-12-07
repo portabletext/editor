@@ -27,6 +27,9 @@ export default defineConfig({
     'packages/repair',
     'packages/sanity-bridge',
     'packages/schema',
+    'packages/steps',
+    'packages/test',
+    'packages/traversal',
     ...[
       'packages/plugin-character-pair-decorator',
       'packages/plugin-decorations',
@@ -39,6 +42,7 @@ export default defineConfig({
       'packages/plugin-paste-link',
       'packages/plugin-typeahead-picker',
       'packages/plugin-typography',
+      'packages/racejar',
     ].map((root) => ({root, importTime: false})),
     {
       root: 'packages/toolbar',

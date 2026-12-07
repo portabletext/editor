@@ -174,4 +174,34 @@ describe(pathEquals.name, () => {
       ),
     ).toBe(false)
   })
+
+  test('a segment with a number `_key` does not equal itself', () => {
+    const segment = {_key: 1} as never
+
+    expect(pathEquals([segment], [segment])).toBe(false)
+  })
+
+  test('an `undefined` segment does not equal itself', () => {
+    const segment = undefined as never
+
+    expect(pathEquals([segment], [segment])).toBe(false)
+  })
+
+  test('index tuples with the same bounds are equal', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+
+    expect(
+      pathEquals(
+        [{_key: blockKey}, 'children', [0, '']],
+        [{_key: blockKey}, 'children', [0, '']],
+      ),
+    ).toBe(true)
+  })
+
+  test('an empty string and an omitted bound are the same open end', () => {
+    const openRange = [undefined, undefined] as never
+
+    expect(pathEquals([openRange], [['', '']])).toBe(true)
+  })
 })

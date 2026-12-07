@@ -1,7 +1,7 @@
 import {compileSchema, defineSchema} from '@portabletext/schema'
 import {createTestKeyGenerator} from '@portabletext/test'
 import {describe, expect, test} from 'vitest'
-import {buildBlockIndexMap} from '../../test-utils/build-block-index-map'
+import {buildIndexMap} from '../../test-utils/build-index-map'
 import {createTestSnapshot} from '../../test-utils/create-test-snapshot'
 import {defineContainer, type Container} from '../renderers/renderer.types'
 import {resolveContainers} from '../schema/resolve-containers'
@@ -25,7 +25,7 @@ describe(getPathSubSchema.name, () => {
         containers: new Map(),
         value: [{_type: 'block', _key: 'b0', children: []}],
       },
-      blockIndexMap: new Map(),
+      indexMap: new Map(),
     }
 
     const subSchema = getPathSubSchema(context, [{_key: 'b0'}])
@@ -124,7 +124,7 @@ describe(getPathSubSchema.name, () => {
     ]
     const context = {
       context: {schema, containers, value},
-      blockIndexMap: buildBlockIndexMap(schema, containers, value),
+      indexMap: buildIndexMap(schema, containers, value),
     }
 
     const subSchema = getPathSubSchema(context, [
@@ -277,7 +277,7 @@ describe(getPathSubSchema.name, () => {
     const value = recursiveSectionValue()
     const context = {
       context: {schema, containers, value},
-      blockIndexMap: buildBlockIndexMap(schema, containers, value),
+      indexMap: buildIndexMap(schema, containers, value),
     }
 
     const subSchema = getPathSubSchema(context, [
@@ -330,7 +330,7 @@ describe(getPathSubSchema.name, () => {
     const value = recursiveSectionValue()
     const context = {
       context: {schema, containers, value},
-      blockIndexMap: buildBlockIndexMap(schema, containers, value),
+      indexMap: buildIndexMap(schema, containers, value),
     }
 
     const subSchema = getPathSubSchema(context, [
@@ -408,7 +408,7 @@ describe(getPathSubSchema.name, () => {
     ]
     const context = {
       context: {schema, containers, value},
-      blockIndexMap: buildBlockIndexMap(schema, containers, value),
+      indexMap: buildIndexMap(schema, containers, value),
     }
 
     const subSchema = getPathSubSchema(context, [
@@ -561,7 +561,7 @@ describe(getPathSubSchema.name, () => {
     ]
     const context = {
       context: {schema, containers, value},
-      blockIndexMap: buildBlockIndexMap(schema, containers, value),
+      indexMap: buildIndexMap(schema, containers, value),
     }
 
     const subSchema = getPathSubSchema(context, [

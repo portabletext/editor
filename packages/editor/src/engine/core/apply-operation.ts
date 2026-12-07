@@ -308,7 +308,7 @@ export function applyOperation(
         const removedNode = target.nodes.at(-1)!
         // Transform the selection BEFORE removing the node from the tree.
         // `findNearestSpans` anchors on the removed node's position, so the
-        // node must still be in the tree (and in `blockIndexMap`) to resolve
+        // node must still be in the tree (and in `indexMap`) to resolve
         // document order for keyed segments.
         moveSelectionOutOfNode(editor, path)
 

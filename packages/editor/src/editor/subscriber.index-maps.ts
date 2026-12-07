@@ -6,9 +6,9 @@ import type {Path} from '../engine/interfaces/path'
 import {debug} from '../internal-utils/debug'
 import {safeStringify} from '../internal-utils/safe-json'
 import {
-  transformBlockIndexMap,
+  transformIndexMap,
   walkKeyedChildrenInValue,
-} from '../internal-utils/transform-block-index-map'
+} from '../internal-utils/transform-index-map'
 import {serializePath} from '../paths/serialize-path'
 import type {PortableTextEditorEngine} from '../types/editor-engine'
 import {isNonArrayObject} from '../utils/is-non-array-object'
@@ -162,7 +162,7 @@ export function invalidateVerifiedGroups(
 }
 
 /**
- * Keeps `blockIndexMap` in sync with the value, transforming it
+ * Keeps `indexMap` in sync with the value, transforming it
  * incrementally per operation so the operation pipeline (which resolves
  * keyed paths through it) never observes a stale map.
  *
@@ -204,8 +204,8 @@ export function subscribeIndexMaps(
       return
     }
 
-    transformBlockIndexMap(
-      editor.blockIndexMap,
+    transformIndexMap(
+      editor.indexMap,
       operation,
       event.beforeValue,
       editor.snapshot.context.value,
