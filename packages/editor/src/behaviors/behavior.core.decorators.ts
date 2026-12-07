@@ -1,5 +1,5 @@
+import {getUnionSchema} from '@portabletext/traversal'
 import {defaultKeyboardShortcuts} from '../editor/default-keyboard-shortcuts'
-import {getUnionSchema} from '../traversal/get-union-schema'
 import {raise} from './behavior.types.action'
 import {defineBehavior} from './behavior.types.behavior'
 

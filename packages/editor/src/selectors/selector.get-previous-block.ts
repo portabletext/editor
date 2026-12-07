@@ -1,7 +1,6 @@
 import type {PortableTextBlock} from '@portabletext/schema'
+import {getSibling, getBlock} from '@portabletext/traversal'
 import type {EditorSelector} from '../editor/editor-selector'
-import {getSibling} from '../traversal/get-sibling'
-import {getBlock} from '../traversal/is-block'
 import type {BlockPath} from '../types/paths'
 import {getSelectionStartBlock} from './selector.get-selection-start-block'
 

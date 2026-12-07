@@ -4,6 +4,14 @@ import type {
   PortableTextTextBlock,
 } from '@portabletext/schema'
 import {isTextBlock, isTextBlockNode} from '@portabletext/schema'
+import {
+  getAncestor,
+  getEnclosingBlock,
+  getNode,
+  getParent,
+  isBlock,
+  isLeafObject,
+} from '@portabletext/traversal'
 import React, {
   forwardRef,
   useCallback,
@@ -21,12 +29,6 @@ import type {EditorActor} from '../../../editor/editor-machine'
 import {getEntireSoftLineDeleteEvents} from '../../../internal-utils/entire-soft-line-delete-event'
 import {getHardLineDeleteEvent} from '../../../internal-utils/hard-line-delete-event'
 import {isReplacementDelete} from '../../../internal-utils/is-replacement-delete'
-import {getAncestor} from '../../../traversal/get-ancestor'
-import {getEnclosingBlock} from '../../../traversal/get-enclosing-block'
-import {getNode} from '../../../traversal/get-node'
-import {getParent} from '../../../traversal/get-parent'
-import {isBlock} from '../../../traversal/is-block'
-import {isLeafObject} from '../../../traversal/is-leaf-object'
 import type {PortableTextEditorEngine} from '../../../types/editor-engine'
 import {getTextBlockSpanText} from '../../../utils/util.get-text-block-span-text'
 import {collapse} from '../../core/collapse'

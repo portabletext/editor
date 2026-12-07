@@ -761,6 +761,9 @@ importers:
       '@portabletext/to-html':
         specifier: ^6.0.0
         version: 6.0.0
+      '@portabletext/traversal':
+        specifier: workspace:^
+        version: link:../traversal
       '@sanity/diff-match-patch':
         specifier: 'catalog:'
         version: 3.2.1

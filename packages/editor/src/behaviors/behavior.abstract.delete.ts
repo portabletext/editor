@@ -4,6 +4,7 @@ import {
   type PortableTextTextBlock,
   type Schema,
 } from '@portabletext/schema'
+import {getSibling} from '@portabletext/traversal'
 import type {Path} from '../engine/interfaces/path'
 import {planMergeKeyRenames} from '../internal-utils/plan-merge-key-renames'
 import {getFocusChild} from '../selectors/selector.get-focus-child'
@@ -11,7 +12,6 @@ import {getFocusTextBlock} from '../selectors/selector.get-focus-text-block'
 import {isAtTheEndOfBlock} from '../selectors/selector.is-at-the-end-of-block'
 import {isAtTheStartOfBlock} from '../selectors/selector.is-at-the-start-of-block'
 import {isSelectionCollapsed} from '../selectors/selector.is-selection-collapsed'
-import {getSibling} from '../traversal/get-sibling'
 import {getBlockEndPoint} from '../utils/util.get-block-end-point'
 import {getBlockStartPoint} from '../utils/util.get-block-start-point'
 import {isEmptyTextBlock} from '../utils/util.is-empty-text-block'

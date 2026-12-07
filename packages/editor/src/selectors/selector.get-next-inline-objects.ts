@@ -1,7 +1,7 @@
 import type {PortableTextObject} from '@portabletext/schema'
+import {getChildren} from '@portabletext/traversal'
 import type {EditorSelector} from '../editor/editor-selector'
 import {parentPath} from '../engine/path/parent-path'
-import {getChildren} from '../traversal/get-children'
 import {isObject} from '../traversal/is-object'
 import type {ChildPath} from '../types/paths'
 import {isKeyedSegment} from '../utils/util.is-keyed-segment'

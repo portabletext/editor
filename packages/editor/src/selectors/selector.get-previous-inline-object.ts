@@ -1,6 +1,6 @@
 import type {PortableTextObject} from '@portabletext/schema'
+import {getSibling} from '@portabletext/traversal'
 import type {EditorSelector} from '../editor/editor-selector'
-import {getSibling} from '../traversal/get-sibling'
 import {isObject} from '../traversal/is-object'
 import type {ChildPath} from '../types/paths'
 import {getSelectionStartPoint} from './selector.get-selection-start-point'

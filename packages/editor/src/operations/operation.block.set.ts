@@ -1,10 +1,9 @@
 import {applyAll, set} from '@portabletext/patches'
 import {isTextBlockNode} from '@portabletext/schema'
+import {getNode, getPathSubSchema} from '@portabletext/traversal'
 import {applyNodeProperties} from '../internal-utils/apply-node-properties'
 import {safeStringify} from '../internal-utils/safe-json'
 import {getBlockObjectSchema} from '../schema/get-block-object-schema'
-import {getNode} from '../traversal/get-node'
-import {getPathSubSchema} from '../traversal/get-path-sub-schema'
 import {parseMarkDefs} from '../utils/parse-blocks'
 import type {OperationImplementation} from './operation.types'
 

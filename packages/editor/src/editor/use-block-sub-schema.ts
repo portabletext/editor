@@ -1,7 +1,7 @@
 import type {Schema} from '@portabletext/schema'
+import {getPathSubSchema} from '@portabletext/traversal'
 import type {Path} from '../engine/interfaces/path'
 import {useEngineStatic} from '../engine/react/hooks/use-engine-static'
-import {getPathSubSchema} from '../traversal/get-path-sub-schema'
 
 /**
  * Hook: resolve the sub-schema that applies at `path`.

@@ -1,3 +1,13 @@
+import {
+  getChildren,
+  getEnclosingBlock,
+  getFirstChild,
+  getNode,
+  getSibling,
+  getSpan,
+  getTextBlock,
+  isLeafObject,
+} from '@portabletext/traversal'
 import {pointRef} from '../engine/editor/point-ref'
 import type {Path} from '../engine/interfaces/path'
 import type {Point} from '../engine/interfaces/point'
@@ -9,14 +19,6 @@ import {rangeEdges} from '../engine/range/range-edges'
 import type {TextDirection, TextUnit} from '../engine/types/types'
 import {getEnclosingContainer} from '../schema/get-enclosing-container'
 import {resolveContainerByPath} from '../schema/resolve-container-by-path'
-import {getChildren} from '../traversal/get-children'
-import {getEnclosingBlock} from '../traversal/get-enclosing-block'
-import {getFirstChild} from '../traversal/get-first-child'
-import {getNode} from '../traversal/get-node'
-import {getSibling} from '../traversal/get-sibling'
-import {getSpan} from '../traversal/get-span'
-import {getTextBlock} from '../traversal/get-text-block'
-import {isLeafObject} from '../traversal/is-leaf-object'
 import type {PortableTextEditorEngine} from '../types/editor-engine'
 import {isEmptyTextBlock} from '../utils/util.is-empty-text-block'
 import {applyMergeNode} from './apply-merge-node'

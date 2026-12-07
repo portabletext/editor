@@ -1,12 +1,14 @@
 import {isSpan, isTextBlock, isTextBlockNode} from '@portabletext/schema'
 import {
+  getNode,
+  getParent,
+  getPathSubSchema,
+  getSibling,
+} from '@portabletext/traversal'
+import {
   applyInsertNodeAtPath,
   applyInsertNodeAtPoint,
 } from '../internal-utils/apply-insert-node'
-import {getNode} from '../traversal/get-node'
-import {getParent} from '../traversal/get-parent'
-import {getPathSubSchema} from '../traversal/get-path-sub-schema'
-import {getSibling} from '../traversal/get-sibling'
 import {parseInlineObject, parseSpan} from '../utils/parse-blocks'
 import {isKeyedSegment} from '../utils/util.is-keyed-segment'
 import type {OperationImplementation} from './operation.types'

@@ -1,5 +1,6 @@
 import {compileSchema, defineSchema} from '@portabletext/schema'
 import {createTestKeyGenerator} from '@portabletext/test'
+import {getContainer} from '@portabletext/traversal'
 import {describe, expect, test} from 'vitest'
 import {createTestSnapshot} from '../../test-utils/create-test-snapshot'
 import {
@@ -7,7 +8,6 @@ import {
   textBlockDepthsSchemaDefinition,
 } from '../../test-utils/text-block-depths'
 import {defineContainer} from '../renderers/renderer.types'
-import {getContainer} from '../traversal/get-container'
 import {
   createNodeTraversalTestbed,
   resolveTestbedContainers,

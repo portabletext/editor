@@ -1,4 +1,5 @@
 import {isSpan} from '@portabletext/schema'
+import {getNode} from '@portabletext/traversal'
 import {DOMEditor} from '../engine/dom/plugin/dom-editor'
 import {positions as editorPositions} from '../engine/editor/positions'
 import {range as editorRange} from '../engine/editor/range'
@@ -9,7 +10,6 @@ import {pathEquals} from '../engine/path/path-equals'
 import {comparePoints} from '../engine/point/compare-points'
 import {rangeEnd} from '../engine/range/range-end'
 import {rangeStart} from '../engine/range/range-start'
-import {getNode} from '../traversal/get-node'
 
 /**
  * Compute the visual line range that ends at `parentRange`'s end point

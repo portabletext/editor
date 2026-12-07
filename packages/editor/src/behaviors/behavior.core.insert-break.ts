@@ -1,4 +1,10 @@
 import type {PortableTextBlock} from '@portabletext/schema'
+import {
+  getEnclosingBlock,
+  getPathSubSchema,
+  getBlock,
+  isBlock,
+} from '@portabletext/traversal'
 import type {Path} from '../engine/interfaces/path'
 import {getDefaultStyle} from '../selectors/selector.get-default-style'
 import {getFocusInlineObject} from '../selectors/selector.get-focus-inline-object'
@@ -8,10 +14,7 @@ import {isAtTheEndOfBlock} from '../selectors/selector.is-at-the-end-of-block'
 import {isAtTheStartOfBlock} from '../selectors/selector.is-at-the-start-of-block'
 import {isSelectionCollapsed} from '../selectors/selector.is-selection-collapsed'
 import {isSelectionExpanded} from '../selectors/selector.is-selection-expanded'
-import {getEnclosingBlock} from '../traversal/get-enclosing-block'
 import {getNodes} from '../traversal/get-nodes'
-import {getPathSubSchema} from '../traversal/get-path-sub-schema'
-import {getBlock, isBlock} from '../traversal/is-block'
 import {getBlockEndPoint} from '../utils/util.get-block-end-point'
 import {getBlockStartPoint} from '../utils/util.get-block-start-point'
 import {getSelectionEndPoint} from '../utils/util.get-selection-end-point'

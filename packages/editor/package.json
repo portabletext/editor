@@ -99,6 +99,7 @@
     "@portabletext/repair": "workspace:^",
     "@portabletext/schema": "workspace:^",
     "@portabletext/to-html": "^6.0.0",
+    "@portabletext/traversal": "workspace:^",
     "@sanity/diff-match-patch": "catalog:",
     "@xstate/react": "catalog:",
     "obug": "catalog:",

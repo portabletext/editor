@@ -1,4 +1,12 @@
 import {isSpan, isTextBlock} from '@portabletext/schema'
+import {
+  getEnclosingBlock,
+  getParent,
+  getPathSubSchema,
+  getSibling,
+  getSpan,
+  getTextBlock,
+} from '@portabletext/traversal'
 import {end as editorEnd} from '../engine/editor/end'
 import {pathRef} from '../engine/editor/path-ref'
 import {rangeRef} from '../engine/editor/range-ref'
@@ -28,12 +36,6 @@ import {
 } from '../internal-utils/equality'
 import {toEngineBlock} from '../internal-utils/values'
 import {getDeclarationsInScope} from '../schema/declarations-in-scope'
-import {getEnclosingBlock} from '../traversal/get-enclosing-block'
-import {getParent} from '../traversal/get-parent'
-import {getPathSubSchema} from '../traversal/get-path-sub-schema'
-import {getSibling} from '../traversal/get-sibling'
-import {getSpan} from '../traversal/get-span'
-import {getTextBlock} from '../traversal/get-text-block'
 import type {EditorSelection} from '../types/editor'
 import type {PortableTextEditorEngine} from '../types/editor-engine'
 import {parseBlock} from '../utils/parse-blocks'

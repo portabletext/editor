@@ -1,9 +1,11 @@
+import {
+  getChildren,
+  getNode,
+  getSibling,
+  pathContains,
+} from '@portabletext/traversal'
 import {parentPath} from '../engine/path/parent-path'
 import {pathEquals} from '../engine/path/path-equals'
-import {getChildren} from '../traversal/get-children'
-import {getNode} from '../traversal/get-node'
-import {getSibling} from '../traversal/get-sibling'
-import {pathContains} from '../traversal/path-contains'
 import {raise} from './behavior.types.action'
 import {defineBehavior} from './behavior.types.behavior'
 

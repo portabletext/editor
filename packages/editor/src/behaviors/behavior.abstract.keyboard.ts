@@ -1,13 +1,15 @@
 import {createKeyboardShortcut} from '@portabletext/keyboard-shortcuts'
+import {
+  getEnclosingBlock,
+  getLeaf,
+  getSibling,
+  getBlock,
+} from '@portabletext/traversal'
 import {defaultKeyboardShortcuts} from '../editor/default-keyboard-shortcuts'
 import {getFocusInlineObject} from '../selectors/selector.get-focus-inline-object'
 import {getFocusTextBlock} from '../selectors/selector.get-focus-text-block'
 import {isSelectionCollapsed} from '../selectors/selector.is-selection-collapsed'
 import {isSelectionExpanded} from '../selectors/selector.is-selection-expanded'
-import {getEnclosingBlock} from '../traversal/get-enclosing-block'
-import {getLeaf} from '../traversal/get-leaf'
-import {getSibling} from '../traversal/get-sibling'
-import {getBlock} from '../traversal/is-block'
 import {getBlockEndPoint} from '../utils/util.get-block-end-point'
 import {getBlockStartPoint} from '../utils/util.get-block-start-point'
 import {isEmptyTextBlock} from '../utils/util.is-empty-text-block'

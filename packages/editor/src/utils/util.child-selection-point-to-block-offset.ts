@@ -1,5 +1,5 @@
 import {isSpan, isTextBlock} from '@portabletext/schema'
-import {getParent} from '../traversal/get-parent'
+import {getParent} from '@portabletext/traversal'
 import type {TraversalSnapshot} from '../traversal/traversal-snapshot'
 import type {BlockOffset} from '../types/block-offset'
 import type {EditorSelectionPoint} from '../types/editor'

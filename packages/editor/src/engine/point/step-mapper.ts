@@ -1,4 +1,4 @@
-import {pathContains} from '../../traversal/path-contains'
+import {pathContains} from '@portabletext/traversal'
 import {
   childAtTextOffset,
   textOffsetOfChild,

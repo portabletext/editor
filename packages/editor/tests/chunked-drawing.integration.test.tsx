@@ -6,6 +6,7 @@ import {
   type PortableTextBlock,
 } from '@portabletext/schema'
 import {createTestKeyGenerator} from '@portabletext/test'
+import {getChildren} from '@portabletext/traversal'
 import React, {StrictMode} from 'react'
 import {describe, expect, test, vi} from 'vitest'
 import {render} from 'vitest-browser-react'
@@ -24,7 +25,6 @@ import {
   defineTextBlock,
 } from '../src/renderers/renderer.types'
 import {createTestEditor} from '../src/test/vitest'
-import {getChildren} from '../src/traversal/get-children'
 import type {PortableTextEditorEngine} from '../src/types/editor-engine'
 
 const schemaDefinition = defineSchema({

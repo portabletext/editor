@@ -1,4 +1,5 @@
 import {isTextBlock, isTypedObject} from '@portabletext/schema'
+import {getContainerChildren} from '@portabletext/traversal'
 import type {EditorSchema} from '../editor/editor-schema'
 import type {Node} from '../engine/interfaces/node'
 import type {
@@ -6,7 +7,6 @@ import type {
   RegisteredContainer,
 } from '../schema/resolve-containers'
 import {isNonArrayObject} from '../utils/is-non-array-object'
-import {getContainerChildren} from './get-container-children'
 
 /**
  * Resolve a node's editable child array.

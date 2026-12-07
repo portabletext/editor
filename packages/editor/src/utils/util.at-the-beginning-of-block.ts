@@ -1,6 +1,6 @@
 import {isTextBlock, type PortableTextBlock} from '@portabletext/schema'
+import {getParent} from '@portabletext/traversal'
 import type {EditorSnapshot} from '../editor/editor-snapshot'
-import {getParent} from '../traversal/get-parent'
 import {isKeyedSegment} from './util.is-keyed-segment'
 import {isSelectionCollapsed} from './util.is-selection-collapsed'
 

@@ -1,12 +1,10 @@
 import {isSpan} from '@portabletext/schema'
+import {getNode, getSpan, isLeafObject} from '@portabletext/traversal'
 import type {EditorActor} from '../../../../editor/editor-machine'
 import {getEntireSoftLineDeleteEvents} from '../../../../internal-utils/entire-soft-line-delete-event'
 import {getHardLineDeleteEvent} from '../../../../internal-utils/hard-line-delete-event'
 import {isReplacementDelete} from '../../../../internal-utils/is-replacement-delete'
-import {getNode} from '../../../../traversal/get-node'
 import {getNodes} from '../../../../traversal/get-nodes'
-import {getSpan} from '../../../../traversal/get-span'
-import {isLeafObject} from '../../../../traversal/is-leaf-object'
 import {DOMEditor} from '../../../dom/plugin/dom-editor'
 import {
   applyStringDiff,

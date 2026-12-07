@@ -1,5 +1,5 @@
+import {getNode} from '@portabletext/traversal'
 import type {Path} from '../engine/interfaces/path'
-import {getNode} from '../traversal/get-node'
 import type {TraversalSnapshot} from '../traversal/traversal-snapshot'
 import {resolveContainerAt} from './resolve-container-at'
 

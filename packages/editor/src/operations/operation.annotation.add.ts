@@ -1,4 +1,11 @@
 import {isSpan, isTextBlock} from '@portabletext/schema'
+import {
+  getChildren,
+  getNode,
+  getPathSubSchema,
+  isBlock,
+  rangeIntersects,
+} from '@portabletext/traversal'
 import {isEdge} from '../engine/editor/is-edge'
 import {isEnd} from '../engine/editor/is-end'
 import {isStart} from '../engine/editor/is-start'
@@ -14,12 +21,7 @@ import {applyNodeProperties} from '../internal-utils/apply-node-properties'
 import {applySelect, resolveSelection} from '../internal-utils/apply-selection'
 import {applySplitNode} from '../internal-utils/apply-split-node'
 import {safeStringify} from '../internal-utils/safe-json'
-import {getChildren} from '../traversal/get-children'
-import {getNode} from '../traversal/get-node'
 import {getNodes} from '../traversal/get-nodes'
-import {getPathSubSchema} from '../traversal/get-path-sub-schema'
-import {isBlock} from '../traversal/is-block'
-import {rangeIntersects} from '../traversal/range-intersects'
 import {parseAnnotation} from '../utils/parse-blocks'
 import type {OperationImplementation} from './operation.types'
 

@@ -1,7 +1,7 @@
 import {isSpan, type PortableTextSpan} from '@portabletext/schema'
+import {getSibling} from '@portabletext/traversal'
 import type {EditorSelector} from '../editor/editor-selector'
 import type {Path} from '../engine/interfaces/path'
-import {getSibling} from '../traversal/get-sibling'
 import {getSelectionStartPoint} from './selector.get-selection-start-point'
 
 /**

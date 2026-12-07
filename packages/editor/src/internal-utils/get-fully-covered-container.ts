@@ -1,4 +1,5 @@
 import {isTextBlock} from '@portabletext/schema'
+import {getAncestor, getNode} from '@portabletext/traversal'
 import {end as editorEnd} from '../engine/editor/end'
 import {start as editorStart} from '../engine/editor/start'
 import type {Node} from '../engine/interfaces/node'
@@ -11,8 +12,6 @@ import {isBeforePoint} from '../engine/point/is-before-point'
 import {pointEquals} from '../engine/point/point-equals'
 import {rangeEdges} from '../engine/range/range-edges'
 import {isEditableContainer} from '../schema/is-editable-container'
-import {getAncestor} from '../traversal/get-ancestor'
-import {getNode} from '../traversal/get-node'
 import type {PortableTextEditorEngine} from '../types/editor-engine'
 
 /**

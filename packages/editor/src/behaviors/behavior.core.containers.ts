@@ -1,4 +1,10 @@
 import {createKeyboardShortcut} from '@portabletext/keyboard-shortcuts'
+import {
+  getAncestor,
+  getEnclosingBlock,
+  getLeaf,
+  getSibling,
+} from '@portabletext/traversal'
 import {defaultKeyboardShortcuts} from '../editor/default-keyboard-shortcuts'
 import type {Path} from '../engine/interfaces/path'
 import {pathEquals} from '../engine/path/path-equals'
@@ -10,10 +16,6 @@ import {getLastBlock} from '../selectors/selector.get-last-block'
 import {isAtTheEndOfBlock} from '../selectors/selector.is-at-the-end-of-block'
 import {isAtTheStartOfBlock} from '../selectors/selector.is-at-the-start-of-block'
 import {isSelectionCollapsed} from '../selectors/selector.is-selection-collapsed'
-import {getAncestor} from '../traversal/get-ancestor'
-import {getEnclosingBlock} from '../traversal/get-enclosing-block'
-import {getLeaf} from '../traversal/get-leaf'
-import {getSibling} from '../traversal/get-sibling'
 import type {TraversalSnapshot} from '../traversal/traversal-snapshot'
 import {isEmptyTextBlock} from '../utils/util.is-empty-text-block'
 import {raise} from './behavior.types.action'

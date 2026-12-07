@@ -1,5 +1,5 @@
+import {getPathSubSchema} from '@portabletext/traversal'
 import type {EditorSelector} from '../editor/editor-selector'
-import {getPathSubSchema} from '../traversal/get-path-sub-schema'
 import {getFocusTextBlock} from './selector.get-focus-text-block'
 
 /**

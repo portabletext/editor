@@ -1,5 +1,12 @@
 import type {PortableTextSpan} from '@portabletext/schema'
 import {isSpan, isTextBlock} from '@portabletext/schema'
+import {
+  getChildren,
+  getNode,
+  getParent,
+  isBlock,
+  rangeIntersects,
+} from '@portabletext/traversal'
 import {isEdge} from '../engine/editor/is-edge'
 import {isEnd} from '../engine/editor/is-end'
 import {isStart} from '../engine/editor/is-start'
@@ -16,12 +23,7 @@ import {rangeStart} from '../engine/range/range-start'
 import {applyNodeProperties} from '../internal-utils/apply-node-properties'
 import {applySelect, resolveSelection} from '../internal-utils/apply-selection'
 import {applySplitNode} from '../internal-utils/apply-split-node'
-import {getChildren} from '../traversal/get-children'
-import {getNode} from '../traversal/get-node'
 import {getNodes} from '../traversal/get-nodes'
-import {getParent} from '../traversal/get-parent'
-import {isBlock} from '../traversal/is-block'
-import {rangeIntersects} from '../traversal/range-intersects'
 import type {OperationImplementation} from './operation.types'
 
 export const removeAnnotationOperationImplementation: OperationImplementation<

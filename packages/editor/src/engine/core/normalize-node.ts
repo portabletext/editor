@@ -5,6 +5,11 @@ import {
 } from '@portabletext/repair'
 import {isTextBlock, type PortableTextBlock} from '@portabletext/schema'
 import {
+  getChildren,
+  getPathSubSchema,
+  getTextBlock,
+} from '@portabletext/traversal'
+import {
   getAdjacentSpansCorrection,
   getCanonicalCorrection,
   type CanonicalCorrection,
@@ -22,9 +27,6 @@ import {hasUsableKey, nodeSegment} from '../../paths/node-segment'
 import {serializePath} from '../../paths/serialize-path'
 import {resolveContainerAt} from '../../schema/resolve-container-at'
 import {resolveContainerByPath} from '../../schema/resolve-container-by-path'
-import {getChildren} from '../../traversal/get-children'
-import {getPathSubSchema} from '../../traversal/get-path-sub-schema'
-import {getTextBlock} from '../../traversal/get-text-block'
 import {isObject} from '../../traversal/is-object'
 import {childKind, walkParent, type NodeKind} from '../../traversal/walk-path'
 import {isNonArrayObject} from '../../utils/is-non-array-object'

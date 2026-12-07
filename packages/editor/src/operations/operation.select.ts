@@ -1,3 +1,4 @@
+import {getContainer} from '@portabletext/traversal'
 import {withoutNormalizing} from '../engine/editor/normalize'
 import {
   applyDeselect,
@@ -5,7 +6,6 @@ import {
   resolveSelection,
   selectionHasInvalidPath,
 } from '../internal-utils/apply-selection'
-import {getContainer} from '../traversal/get-container'
 import type {OperationImplementation} from './operation.types'
 
 export const selectOperationImplementation: OperationImplementation<
