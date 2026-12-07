@@ -42,7 +42,6 @@ describe('Snapshot leak surface', () => {
     const snapshot = captured[0]! as {context: object}
 
     expect(Object.keys(snapshot).sort()).toEqual([
-      'blockIndexMap',
       'context',
       'decoratorState',
       'indexMap',
@@ -89,7 +88,6 @@ describe('Snapshot leak surface', () => {
     const snapshot = captured[0]! as {context: object}
 
     expect(Object.keys(snapshot).sort()).toEqual([
-      'blockIndexMap',
       'context',
       'decoratorState',
       'indexMap',

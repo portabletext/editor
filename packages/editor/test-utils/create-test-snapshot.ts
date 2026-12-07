@@ -29,7 +29,6 @@ export function createTestSnapshot(snapshot: {
 
   return {
     indexMap,
-    blockIndexMap: indexMap,
     context,
     decoratorState: snapshot?.decoratorState ?? {},
   }
