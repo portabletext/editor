@@ -45,6 +45,7 @@ import {RelayContext} from './relay-context'
 import {RenderElement} from './render.element'
 import {RenderLeaf} from './render.leaf'
 import {RenderText, type RenderTextProps} from './render.text'
+import {RootPlaceholderContext} from './root-placeholder-context'
 import {SelectionStateProvider} from './selection-state-context'
 import {usePortableTextEditor} from './usePortableTextEditor'
 import {validateSelectionMachine} from './validate-selection-machine'
@@ -1038,35 +1039,37 @@ export const PortableTextEditable = forwardRef<
 
   return (
     <SelectionStateProvider>
-      <EngineEditable
-        {...restProps}
-        ref={callbackRef}
-        editorActor={editorActor}
-        data-read-only={readOnly}
-        autoFocus={false}
-        decorate={decorate}
-        onBlur={handleOnBlur}
-        onCopy={handleCopy}
-        onCut={handleCut}
-        onClick={handleClick}
-        onDOMBeforeInput={handleOnBeforeInput}
-        onDragStart={handleDragStart}
-        onDrag={handleDrag}
-        onDragEnd={handleDragEnd}
-        onDragEnter={handleDragEnter}
-        onDragOver={handleDragOver}
-        onDrop={handleDrop}
-        onDragLeave={handleDragLeave}
-        onFocus={handleOnFocus}
-        onKeyDown={handleKeyDown}
-        onKeyUp={handleKeyUp}
-        onPaste={handlePaste}
-        readOnly={readOnly}
-        renderElement={renderElement}
-        renderLeaf={renderLeaf}
-        renderText={renderText}
-        scrollSelectionIntoView={scrollSelectionIntoViewToEngine}
-      />
+      <RootPlaceholderContext value={renderPlaceholder}>
+        <EngineEditable
+          {...restProps}
+          ref={callbackRef}
+          editorActor={editorActor}
+          data-read-only={readOnly}
+          autoFocus={false}
+          decorate={decorate}
+          onBlur={handleOnBlur}
+          onCopy={handleCopy}
+          onCut={handleCut}
+          onClick={handleClick}
+          onDOMBeforeInput={handleOnBeforeInput}
+          onDragStart={handleDragStart}
+          onDrag={handleDrag}
+          onDragEnd={handleDragEnd}
+          onDragEnter={handleDragEnter}
+          onDragOver={handleDragOver}
+          onDrop={handleDrop}
+          onDragLeave={handleDragLeave}
+          onFocus={handleOnFocus}
+          onKeyDown={handleKeyDown}
+          onKeyUp={handleKeyUp}
+          onPaste={handlePaste}
+          readOnly={readOnly}
+          renderElement={renderElement}
+          renderLeaf={renderLeaf}
+          renderText={renderText}
+          scrollSelectionIntoView={scrollSelectionIntoViewToEngine}
+        />
+      </RootPlaceholderContext>
     </SelectionStateProvider>
   )
 })

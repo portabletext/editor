@@ -1,3 +1,4 @@
+import {isEmptyFieldPoint} from '../../internal-utils/empty-field'
 import {after} from '../editor/after'
 import {before} from '../editor/before'
 import type {Editor} from '../interfaces/editor'
@@ -18,6 +19,14 @@ export function move(editor: Editor, options: SelectionMoveOptions = {}): void {
   let {edge = null} = options
 
   if (!selection) {
+    return
+  }
+
+  if (
+    isEmptyFieldPoint(editor.snapshot, selection.anchor) &&
+    isEmptyFieldPoint(editor.snapshot, selection.focus)
+  ) {
+    // SPIKE: an empty field has no text node to move through.
     return
   }
 

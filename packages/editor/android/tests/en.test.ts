@@ -1,4 +1,4 @@
-// thumbjar-test-count: 4
+// thumbjar-test-count: 5
 import {runOnDevice} from 'thumbjar'
 import {expect, test} from 'vitest'
 
@@ -36,6 +36,21 @@ test('Scenario: Typing kyou twice into an empty block with a placeholder', async
   const run = await runOnDevice(context, {
     keyboard: 'en',
     url: 'http://localhost:8765/editor.html?placeholder=Type%20something',
+    prefix: '',
+    steps: [
+      {type: 'compose', letters: 'kyou', commit: 'space'},
+      {type: 'compose', letters: 'kyou', commit: 'space'},
+    ],
+  })
+
+  expect(run.text).toEqual('Kyou kyou ')
+})
+
+// SPIKE: the editor starts from `[]` and renders the placeholder in normal flow after the caret span, not absolutely positioned.
+test('Scenario: Typing kyou twice into an empty editor with an in-flow placeholder', async (context) => {
+  const run = await runOnDevice(context, {
+    keyboard: 'en',
+    url: 'http://localhost:8765/editor.html?empty=1&placeholder=Write',
     prefix: '',
     steps: [
       {type: 'compose', letters: 'kyou', commit: 'space'},

@@ -480,7 +480,16 @@ const useChildren = (
         <EmptyFieldBlock
           key="empty-field"
           fieldPath={emptyField.fieldPath}
-          showPlaceholder={isEditor(node)}
+          owner={
+            isEditor(node)
+              ? {kind: 'root'}
+              : {
+                  kind: 'container',
+                  node: node as PortableTextObject,
+                  path: parentPath,
+                  placeholder: childContainer?.container.placeholder,
+                }
+          }
           spanType={editor.snapshot.context.schema.span.name}
           renderLeaf={renderLeaf}
         />,

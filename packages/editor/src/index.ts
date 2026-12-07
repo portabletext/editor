@@ -61,6 +61,8 @@ export {
   type Container,
   type ContainerRender,
   type ContainerRenderProps,
+  type ContainerPlaceholder,
+  type ContainerPlaceholderProps,
   type Decorator,
   type DecoratorRender,
   type DecoratorRenderProps,
