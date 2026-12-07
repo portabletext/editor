@@ -1,7 +1,7 @@
 // Keep in sync with `packages/editor/src/traversal/get-children-positional-same-type.test.ts`.
 import {compileSchema, defineSchema} from '@portabletext/schema'
 import {describe, expect, test} from 'vitest'
-import {buildBlockIndexMap} from '../../test-utils/build-block-index-map'
+import {buildIndexMap} from '../../test-utils/build-index-map'
 import {defineContainer} from '../../test-utils/define-container'
 import type {Node} from '../engine/interfaces/node'
 import {compileContainers} from '../schema/compile-containers'
@@ -109,7 +109,7 @@ describe('getChildren with same _type registered under different parents', () =>
 
   const value: Array<Node> = [tableNode as Node, diagramNode as Node]
 
-  const blockIndexMap = buildBlockIndexMap(schema, containers, value)
+  const indexMap = buildIndexMap(schema, containers, value)
 
   const snapshot: TraversalSnapshot = {
     context: {
@@ -117,7 +117,7 @@ describe('getChildren with same _type registered under different parents', () =>
       containers,
       value,
     },
-    indexMap: blockIndexMap,
+    indexMap,
   }
 
   test('getChildren of cell inside table resolves content array', () => {

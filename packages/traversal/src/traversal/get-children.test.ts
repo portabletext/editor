@@ -206,7 +206,7 @@ describe(getChildren.name, () => {
     ).toEqual([])
   })
 
-  test('resolves correctly when blockIndexMap is empty (fallback)', () => {
+  test('resolves correctly when indexMap is empty (fallback)', () => {
     const snapshot = {
       ...testbed.snapshot,
       indexMap: new Map<string, number>(),
@@ -217,7 +217,7 @@ describe(getChildren.name, () => {
     ])
   })
 
-  test('resolves correctly when blockIndexMap disagrees with the value (fallback)', () => {
+  test('resolves correctly when indexMap disagrees with the value (fallback)', () => {
     // Point the `k11` lookup at the wrong sibling; the `_key` check rejects it
     // and rescans, so the result is unchanged.
     const staleMap = new Map(testbed.snapshot.indexMap)

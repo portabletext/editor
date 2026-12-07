@@ -2,10 +2,10 @@
 import {compileSchema, type PortableTextBlock} from '@portabletext/schema'
 import {createTestKeyGenerator} from '@portabletext/test'
 import {describe, expect, test, vi} from 'vitest'
-import {BlockIndexMap} from '../../test-utils/block-index-map'
-import {buildBlockIndexMap} from '../../test-utils/build-block-index-map'
+import {buildIndexMap} from '../../test-utils/build-index-map'
 import {buildIndexMaps} from '../../test-utils/build-index-maps'
 import {defineContainer} from '../../test-utils/define-container'
+import {IndexMap} from '../../test-utils/index-map'
 import {resolveContainers} from '../../test-utils/resolve-containers'
 import {
   textBlockDepthsContainers,
@@ -21,10 +21,10 @@ const calloutContainer = containers.get('callout')
 const noteContainer = containers.get('note')
 
 function snapshotOf(value: Array<PortableTextBlock>) {
-  const blockIndexMap = buildBlockIndexMap(schema, containers, value)
+  const indexMap = buildIndexMap(schema, containers, value)
 
-  return blockIndexMap
-    ? {context: {schema, containers, value}, indexMap: blockIndexMap}
+  return indexMap
+    ? {context: {schema, containers, value}, indexMap}
     : {context: {schema, containers, value}}
 }
 
@@ -3789,13 +3789,16 @@ test('cached keys equal serialized paths through null fields and indexes', () =>
       ],
     },
   ]
-  const blockIndexMap = new BlockIndexMap()
-  buildIndexMaps({schema, containers, value}, {blockIndexMap})
-  const mapGet = vi.spyOn(blockIndexMap, 'get')
-  const walk = walkPath(
-    {context: {schema, containers, value}, indexMap: blockIndexMap},
-    [{_key: containerKey}, 'null', {_key: blockKey}, 'children', 0],
-  )
+  const indexMap = new IndexMap()
+  buildIndexMaps({schema, containers, value}, {indexMap})
+  const mapGet = vi.spyOn(indexMap, 'get')
+  const walk = walkPath({context: {schema, containers, value}, indexMap}, [
+    {_key: containerKey},
+    'null',
+    {_key: blockKey},
+    'children',
+    0,
+  ])
   expect(mapGet.mock.calls).toEqual([
     ['[_key=="k0"]'],
     ['[_key=="k0"]["null"][_key=="k1"]'],

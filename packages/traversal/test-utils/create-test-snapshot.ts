@@ -1,7 +1,7 @@
 // Keep in sync with `packages/editor/test-utils/create-test-snapshot.ts`.
 import {compileSchema, defineSchema} from '@portabletext/schema'
 import type {TraversalSnapshot} from '../src/traversal/traversal-snapshot'
-import {buildBlockIndexMap} from './build-block-index-map'
+import {buildIndexMap} from './build-index-map'
 
 export function createTestSnapshot(snapshot: {
   context?: Partial<TraversalSnapshot['context']> & Record<string, unknown>
@@ -11,7 +11,7 @@ export function createTestSnapshot(snapshot: {
     schema: snapshot.context?.schema ?? compileSchema(defineSchema({})),
     value: snapshot.context?.value ?? [],
   }
-  const indexMap = buildBlockIndexMap(
+  const indexMap = buildIndexMap(
     context.schema,
     context.containers,
     context.value,

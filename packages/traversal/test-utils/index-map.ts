@@ -1,4 +1,4 @@
-// Keep in sync with `packages/editor/src/internal-utils/block-index-map.ts`.
+// Keep in sync with `packages/editor/src/internal-utils/index-map.ts`.
 import {serializePath} from '../src/paths/serialize-path'
 
 /**
@@ -6,9 +6,9 @@ import {serializePath} from '../src/paths/serialize-path'
  * `[_key=="b0"]`). `.get` and `.has` accept either a serialized path or a
  * bare `_key` so older consumers reading by `_key` keep working.
  */
-export class BlockIndexMap extends Map<string, number> {
+export class IndexMap extends Map<string, number> {
   // Paths that more than one node has. Any other path belongs to a single
-  // node, so `transformBlockIndexMap` can re-derive its entries from that
+  // node, so `transformIndexMap` can re-derive its entries from that
   // node alone instead of scanning its siblings.
   readonly #repeatedPaths = new Set<string>()
 

@@ -1,7 +1,7 @@
 // Keep in sync with `packages/editor/src/traversal/node-traversal-testbed.ts`.
 import {compileSchema, defineSchema} from '@portabletext/schema'
 import {createTestKeyGenerator} from '@portabletext/test'
-import {buildBlockIndexMap} from '../../test-utils/build-block-index-map'
+import {buildIndexMap} from '../../test-utils/build-index-map'
 import {
   defineContainer,
   type Container,
@@ -266,18 +266,18 @@ export function createNodeTraversalTestbed() {
     codeBlockContainer,
     ...tableContainers,
   ])
-  const blockIndexMap = buildBlockIndexMap(schema, containers, value)
+  const indexMap = buildIndexMap(schema, containers, value)
 
   const context = {
     schema,
     containers,
     value,
-    blockIndexMap,
+    indexMap,
   }
 
   const snapshot = {
     context: {schema, containers, value},
-    indexMap: blockIndexMap,
+    indexMap,
   }
 
   return {

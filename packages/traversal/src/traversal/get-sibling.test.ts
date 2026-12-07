@@ -317,7 +317,7 @@ describe(getSibling.name, () => {
     ).toBeUndefined()
   })
 
-  test('resolves the anchor when `blockIndexMap` misses', () => {
+  test('resolves the anchor when `indexMap` misses', () => {
     // An unmaintained map (e.g. a bare engine) must not hide siblings
     // that exist in the tree. Mirrors the `getNode`/`getChildren`
     // fallback.
@@ -331,7 +331,7 @@ describe(getSibling.name, () => {
     expect(entry?.path).toEqual([{_key: 'k4'}])
   })
 
-  test('resolves the anchor when `blockIndexMap` disagrees with the tree', () => {
+  test('resolves the anchor when `indexMap` disagrees with the tree', () => {
     // A stale map (snapshots pairing a live map with a pre-apply
     // value) previously returned the wrong sibling without
     // verification.
