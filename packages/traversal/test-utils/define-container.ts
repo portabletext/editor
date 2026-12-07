@@ -1,22 +1,14 @@
-import type {
-  BlockObjectDeclaration,
-  ContainerDeclaration,
-} from '../src/schema/compile-containers'
+import type {ContainerDeclaration} from '../src/schema/compile-containers'
 
 /**
  * Stands in for the editor's `defineContainer` in suites copied from the
- * editor, minus `render`.
+ * editor. A container declaration accepts everything an editor container
+ * registration holds, so the stand-in returns the declaration as it is.
  */
-export function defineContainer(config: {
-  type: string
-  arrayField: string
-  render?: unknown
-  of?: ReadonlyArray<ContainerDeclaration | BlockObjectDeclaration>
-}): ContainerDeclaration {
-  const {render: _render, ...declaration} = config
-  return {kind: 'container', ...declaration}
+export function defineContainer(
+  config: Omit<ContainerDeclaration, 'kind'>,
+): ContainerDeclaration {
+  return {kind: 'container', ...config}
 }
 
-export type Container = ContainerDeclaration & {
-  render?: (props: {children: unknown}) => unknown
-}
+export type Container = ContainerDeclaration

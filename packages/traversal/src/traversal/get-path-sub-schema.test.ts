@@ -4,14 +4,11 @@ import {createTestKeyGenerator} from '@portabletext/test'
 import {describe, expect, test} from 'vitest'
 import {buildBlockIndexMap} from '../../test-utils/build-block-index-map'
 import {createTestSnapshot} from '../../test-utils/create-test-snapshot'
-import {
-  defineContainer,
-  type Container,
-} from '../../test-utils/define-container'
+import {defineContainer} from '../../test-utils/define-container'
 import {resolveContainers} from '../../test-utils/resolve-containers'
 import {getPathSubSchema} from './get-path-sub-schema'
 
-const testRender: Container['render'] = ({children}) => children
+const testRender = ({children}: {children: unknown}) => children
 
 describe(getPathSubSchema.name, () => {
   test('returns root sub-schema when path is at root', () => {

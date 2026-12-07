@@ -15,25 +15,96 @@ import {
  * Entries in `of` apply only to the children of this container, and take
  * precedence over a top-level declaration of the same type there.
  *
+ * An editor container registration is a valid declaration as it is:
+ * `render` and text block entries in `of` are accepted and ignored.
+ *
  * @public
  */
 export type ContainerDeclaration = {
   kind: 'container'
   type: string
   arrayField: string
-  of?: ReadonlyArray<ContainerDeclaration | BlockObjectDeclaration>
+  render?: unknown
+  of?: ReadonlyArray<
+    ContainerDeclaration | TextBlockDeclaration | BlockObjectDeclaration
+  >
 }
 
 /**
  * Declares, inside a container's `of`, that objects of `type` are block
  * objects among that container's children, even where a top-level
- * declaration makes `type` a container.
+ * declaration makes `type` a container. An entry with type `'*'` is
+ * accepted and ignored.
  *
  * @public
  */
 export type BlockObjectDeclaration = {
   kind: 'blockObject'
   type: string
+  render?: unknown
+}
+
+/**
+ * A text block entry in a container's `of`. Accepted so an editor
+ * registration can be passed as it is, and ignored, since a text block
+ * holds spans, not child nodes.
+ *
+ * @public
+ */
+export type TextBlockDeclaration = {
+  kind: 'textBlock'
+  type: string
+  render?: unknown
+  of?: ReadonlyArray<
+    | SpanDeclaration
+    | InlineObjectDeclaration
+    | DecoratorDeclaration
+    | AnnotationDeclaration
+  >
+}
+
+/**
+ * A span entry in a text block declaration's `of`. Ignored.
+ *
+ * @public
+ */
+export type SpanDeclaration = {
+  kind: 'span'
+  type: string
+  render?: unknown
+}
+
+/**
+ * An inline object entry in a text block declaration's `of`. Ignored.
+ *
+ * @public
+ */
+export type InlineObjectDeclaration = {
+  kind: 'inlineObject'
+  type: string
+  render?: unknown
+}
+
+/**
+ * A decorator entry in a text block declaration's `of`. Ignored.
+ *
+ * @public
+ */
+export type DecoratorDeclaration = {
+  kind: 'decorator'
+  type: string
+  render?: unknown
+}
+
+/**
+ * An annotation entry in a text block declaration's `of`. Ignored.
+ *
+ * @public
+ */
+export type AnnotationDeclaration = {
+  kind: 'annotation'
+  type: string
+  render?: unknown
 }
 
 /**
@@ -53,6 +124,9 @@ export type BlockObjectDeclaration = {
  * `console.warn`. When a top-level type is declared more than once, the
  * first declaration is kept and the later ones are skipped with a
  * `console.warn`.
+ *
+ * `render`, text block entries and `'*'` block object entries are accepted
+ * and ignored, so an editor registration can be passed in as it is.
  *
  * @public
  */
@@ -118,7 +192,7 @@ function resolveNestedContainer(
             )
             return resolved ? [resolved] : []
           }
-          if (entry.kind !== 'blockObject') {
+          if (entry.kind !== 'blockObject' || entry.type === '*') {
             return []
           }
           if (!isKnownLeafType(schema, field, entry.type)) {
@@ -154,7 +228,6 @@ function isKnownLeafType(
   type: string,
 ): boolean {
   return (
-    type === '*' ||
     type === schema.block.name ||
     schema.blockObjects.some((blockObject) => blockObject.name === type) ||
     field.of.some((member) => (member.name ?? member.type) === type)

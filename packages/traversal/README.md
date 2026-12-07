@@ -78,7 +78,9 @@ A snapshot can also carry an `indexMap`: a `ReadonlyMap<string, number>` from ea
 
 ### `compileContainers`
 
-Resolves container declarations against a schema into the `Containers` map a snapshot carries. A declaration names an object type and the array field that holds its child nodes. Declarations nested in `of` apply only to the children of that container. A `{kind: 'blockObject', type}` entry in `of` makes `type` a block object among that container's children, even where a top-level declaration makes it a container. A declaration that doesn't match the schema is skipped with a `console.warn`.
+Resolves container declarations against a schema into the `Containers` map a snapshot carries. A declaration names an object type and the array field that holds its child nodes. Declarations nested in `of` apply only to the children of that container. A `{kind: 'blockObject', type}` entry in `of` makes `type` a block object among that container's children, even where a top-level declaration makes it a container.
+
+An editor container registration can be passed in as it is. Containers and block objects with an exact type are used for structure. `render`, text block entries and `'*'` block object entries are accepted and ignored. A container declaration whose type or field doesn't match the schema, a container declaration using the text block type and a repeated top-level type are skipped with a `console.warn`, along with the declarations nested inside them.
 
 ```ts continue
 import {compileContainers as cc} from '@portabletext/traversal'
