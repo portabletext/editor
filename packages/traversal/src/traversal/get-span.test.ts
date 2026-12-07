@@ -1,7 +1,9 @@
 // Keep in sync with `packages/editor/src/traversal/get-span.test.ts`.
-import {compileSchema} from '@portabletext/schema'
+import {compileSchema, defineSchema} from '@portabletext/schema'
+import {createTestKeyGenerator} from '@portabletext/test'
 import {describe, expect, test} from 'vitest'
 import {createTestSnapshot} from '../../test-utils/create-test-snapshot'
+import {defineContainer} from '../../test-utils/define-container'
 import {
   textBlockDepthsContainers,
   textBlockDepthsSchemaDefinition,
@@ -109,5 +111,64 @@ describe(`${getSpan.name} with a compact path to a text block`, () => {
     const snapshot = createTestSnapshot({context: {schema, containers, value}})
 
     expect(getSpan(snapshot, [0, 'body', 0, 0])).toEqual(undefined)
+  })
+})
+
+describe(`${getSpan.name} in a text block renamed by its container`, () => {
+  test('returns a span in a text block whose type a container renames', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const paragraphKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const schema = compileSchema(
+      defineSchema({
+        blockObjects: [
+          {
+            name: 'callout',
+            fields: [
+              {
+                name: 'content',
+                type: 'array',
+                of: [{type: 'block', name: 'paragraph'}],
+              },
+            ],
+          },
+        ],
+      }),
+    )
+    const containers = resolveTestbedContainers(schema, [
+      defineContainer({type: 'callout', arrayField: 'content'}),
+    ])
+    const span = {_type: 'span', _key: spanKey, text: 'foo', marks: []}
+    const paragraph = {
+      _type: 'paragraph',
+      _key: paragraphKey,
+      children: [span],
+      markDefs: [],
+      style: 'normal',
+    }
+    const callout = {_type: 'callout', _key: calloutKey, content: [paragraph]}
+    const snapshot = createTestSnapshot({
+      context: {schema, containers, value: [callout]},
+    })
+
+    expect(
+      getSpan(snapshot, [
+        {_key: calloutKey},
+        'content',
+        {_key: paragraphKey},
+        'children',
+        {_key: spanKey},
+      ]),
+    ).toEqual({
+      node: span,
+      path: [
+        {_key: calloutKey},
+        'content',
+        {_key: paragraphKey},
+        'children',
+        {_key: spanKey},
+      ],
+    })
   })
 })

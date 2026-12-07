@@ -112,6 +112,59 @@ describe(compileContainers.name, () => {
     }
   })
 
+  test('skips a nested declaration of a text block type its parent field renames', () => {
+    const schema = compileSchema(
+      defineSchema({
+        blockObjects: [
+          {
+            name: 'callout',
+            fields: [
+              {
+                name: 'content',
+                type: 'array',
+                of: [{type: 'block', name: 'paragraph'}],
+              },
+            ],
+          },
+        ],
+      }),
+    )
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      expect(
+        compileContainers(schema, [
+          {
+            kind: 'container',
+            type: 'callout',
+            arrayField: 'content',
+            of: [
+              {kind: 'container', type: 'paragraph', arrayField: 'children'},
+            ],
+          },
+        ]),
+      ).toEqual(
+        new Map([
+          [
+            'callout',
+            {
+              kind: 'container',
+              type: 'callout',
+              field: schema.blockObjects[0]!.fields[0],
+              of: [],
+            },
+          ],
+        ]),
+      )
+      expect(warnSpy.mock.calls).toEqual([
+        [
+          'compileContainers: type "paragraph" is the text block type, which holds spans, not blocks (nested inside "callout"). Declaration skipped.',
+        ],
+      ])
+    } finally {
+      warnSpy.mockRestore()
+    }
+  })
+
   test('pre-resolves nested containers, attaching resolved fields at each level', () => {
     const tableSchema = compileSchema(
       defineSchema({

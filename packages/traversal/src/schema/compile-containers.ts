@@ -5,6 +5,7 @@ import type {
   RegisteredBlockObject,
   RegisteredContainer,
 } from './container-types'
+import {isTextBlockType} from './is-text-block-type'
 import {
   resolveContainerFieldResolution,
   type ContainerFieldFailure,
@@ -228,7 +229,7 @@ function isKnownLeafType(
   type: string,
 ): boolean {
   return (
-    type === schema.block.name ||
+    isTextBlockType(schema, field.of, type) ||
     schema.blockObjects.some((blockObject) => blockObject.name === type) ||
     field.of.some((member) => (member.name ?? member.type) === type)
   )

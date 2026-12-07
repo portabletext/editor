@@ -513,3 +513,64 @@ describe(`${getAnnotation.name} with a compact path to a text block`, () => {
     })
   })
 })
+
+describe(`${getAnnotation.name} in a text block renamed by its container`, () => {
+  test('returns an annotation of a text block whose type a container renames', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const paragraphKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const linkKey = keyGenerator()
+    const link = {_type: 'link', _key: linkKey, href: 'https://example.com'}
+    const schema = compileSchema(
+      defineSchema({
+        blockObjects: [
+          {
+            name: 'callout',
+            fields: [
+              {
+                name: 'content',
+                type: 'array',
+                of: [{type: 'block', name: 'paragraph'}],
+              },
+            ],
+          },
+        ],
+      }),
+    )
+    const containers = resolveTestbedContainers(schema, [
+      defineContainer({type: 'callout', arrayField: 'content'}),
+    ])
+    const span = {_type: 'span', _key: spanKey, text: 'foo', marks: []}
+    const paragraph = {
+      _type: 'paragraph',
+      _key: paragraphKey,
+      children: [span],
+      markDefs: [link],
+      style: 'normal',
+    }
+    const callout = {_type: 'callout', _key: calloutKey, content: [paragraph]}
+    const snapshot = createTestSnapshot({
+      context: {schema, containers, value: [callout]},
+    })
+
+    expect(
+      getAnnotation(snapshot, [
+        {_key: calloutKey},
+        'content',
+        {_key: paragraphKey},
+        'markDefs',
+        {_key: linkKey},
+      ]),
+    ).toEqual({
+      node: link,
+      path: [
+        {_key: calloutKey},
+        'content',
+        {_key: paragraphKey},
+        'markDefs',
+        {_key: linkKey},
+      ],
+    })
+  })
+})
