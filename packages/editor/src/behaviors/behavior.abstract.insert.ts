@@ -1,4 +1,5 @@
 import {isTextBlockNode} from '@portabletext/schema'
+import {getNode} from '@portabletext/traversal'
 import type {EditorSnapshot} from '../editor/editor-snapshot'
 import type {Path} from '../engine/interfaces/path'
 import {siblingPath} from '../engine/path/sibling-path'
@@ -9,7 +10,6 @@ import {getFocusInlineObject} from '../selectors/selector.get-focus-inline-objec
 import {getFocusTextBlock} from '../selectors/selector.get-focus-text-block'
 import {getLastBlock} from '../selectors/selector.get-last-block'
 import {isSelectionCollapsed} from '../selectors/selector.is-selection-collapsed'
-import {getNode} from '../traversal/get-node'
 import type {PickFromUnion} from '../type-utils'
 import {getBlockEndPoint} from '../utils/util.get-block-end-point'
 import {getBlockStartPoint} from '../utils/util.get-block-start-point'

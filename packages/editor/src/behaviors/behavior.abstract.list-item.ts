@@ -1,6 +1,6 @@
+import {getPathSubSchema} from '@portabletext/traversal'
 import {getSelectedTextBlocks} from '../selectors/selector.get-selected-text-blocks'
 import {isActiveListItem} from '../selectors/selector.is-active-list-item'
-import {getPathSubSchema} from '../traversal/get-path-sub-schema'
 import {raise} from './behavior.types.action'
 import {defineBehavior} from './behavior.types.behavior'
 

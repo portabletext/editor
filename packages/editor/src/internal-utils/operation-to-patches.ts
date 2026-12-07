@@ -7,6 +7,7 @@ import {
   type Patch,
 } from '@portabletext/patches'
 import type {PortableTextBlock} from '@portabletext/schema'
+import {getSpan} from '@portabletext/traversal'
 import type {Node} from '../engine/interfaces/node'
 import type {
   EngineOperation,
@@ -16,7 +17,6 @@ import type {
 } from '../engine/interfaces/operation'
 import type {Path} from '../engine/interfaces/path'
 import {hasUsableKey, isAddressableByKey} from '../paths/node-segment'
-import {getSpan} from '../traversal/get-span'
 import type {TraversalSnapshot} from '../traversal/traversal-snapshot'
 import {isRecord} from '../utils/asserters'
 import {isKeyedSegment} from '../utils/util.is-keyed-segment'

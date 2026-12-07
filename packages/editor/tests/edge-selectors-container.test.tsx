@@ -1,5 +1,6 @@
 import {defineSchema} from '@portabletext/schema'
 import {createTestKeyGenerator} from '@portabletext/test'
+import {comparePoints} from '@portabletext/traversal'
 import {describe, expect, test} from 'vitest'
 import {userEvent} from 'vitest/browser'
 import {NodePlugin} from '../src/plugins/plugin.node'
@@ -8,7 +9,6 @@ import {isOverlappingSelection} from '../src/selectors/selector.is-overlapping-s
 import {isPointAfterSelection} from '../src/selectors/selector.is-point-after-selection'
 import {isPointBeforeSelection} from '../src/selectors/selector.is-point-before-selection'
 import {createTestEditor} from '../src/test/vitest'
-import {comparePoints} from '../src/traversal/compare-points'
 
 const schemaDefinition = defineSchema({
   blockObjects: [

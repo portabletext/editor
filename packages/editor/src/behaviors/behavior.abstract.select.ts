@@ -1,6 +1,5 @@
+import {getSibling, getBlock} from '@portabletext/traversal'
 import {getFocusBlock} from '../selectors/selector.get-focus-block'
-import {getSibling} from '../traversal/get-sibling'
-import {getBlock} from '../traversal/is-block'
 import {getBlockEndPoint} from '../utils/util.get-block-end-point'
 import {raise} from './behavior.types.action'
 import {defineBehavior} from './behavior.types.behavior'

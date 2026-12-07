@@ -3,9 +3,9 @@ import type {
   PortableTextObject,
   PortableTextTextBlock,
 } from '@portabletext/schema'
+import {isInline as isInlinePath} from '@portabletext/traversal'
 import React, {type JSX} from 'react'
 import {serializePath} from '../../../paths/serialize-path'
-import {isInline as isInlinePath} from '../../../traversal/is-inline'
 import {getTextBlockSpanText} from '../../../utils/util.get-text-block-span-text'
 import {isElementDecorationsEqual} from '../../dom/utils/range-list'
 import type {Path} from '../../interfaces/path'

@@ -1,9 +1,8 @@
 import {isTextBlock, type PortableTextTextBlock} from '@portabletext/schema'
+import {getEnclosingBlock, isBlock} from '@portabletext/traversal'
 import type {EditorSelector} from '../editor/editor-selector'
 import type {Path} from '../engine/interfaces/path'
-import {getEnclosingBlock} from '../traversal/get-enclosing-block'
 import {getNodes} from '../traversal/get-nodes'
-import {isBlock} from '../traversal/is-block'
 import {getSelectionEndPoint} from '../utils/util.get-selection-end-point'
 import {getSelectionStartPoint} from '../utils/util.get-selection-start-point'
 

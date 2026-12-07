@@ -1,7 +1,7 @@
 import {isTextBlockNode} from '@portabletext/schema'
+import {getNode} from '@portabletext/traversal'
 import {applyNodeProperties} from '../internal-utils/apply-node-properties'
 import {safeStringify} from '../internal-utils/safe-json'
-import {getNode} from '../traversal/get-node'
 import type {OperationImplementation} from './operation.types'
 
 export const blockUnsetOperationImplementation: OperationImplementation<

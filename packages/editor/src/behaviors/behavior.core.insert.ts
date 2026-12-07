@@ -1,8 +1,8 @@
+import {getPathSubSchema} from '@portabletext/traversal'
 import {getActiveAnnotationsMarks} from '../selectors/selector.get-active-annotation-marks'
 import {getActiveDecorators} from '../selectors/selector.get-active-decorators'
 import {getFocusSpan} from '../selectors/selector.get-focus-span'
 import {getMarkState} from '../selectors/selector.get-mark-state'
-import {getPathSubSchema} from '../traversal/get-path-sub-schema'
 import {raise} from './behavior.types.action'
 import {defineBehavior} from './behavior.types.behavior'
 

@@ -5,50 +5,6 @@ import type {TraversalSnapshot} from './traversal-snapshot'
 import {hasNodeSegmentFrom, structuralFieldName, walkPath} from './walk-path'
 
 /**
- * Get the node at a given path.
- *
- * Node segments can be keyed (`{_key}`, resolved by matching `_key`) or
- * indexed (numbers, resolved by index). Either way, a field name string
- * names the structural descent between every two node segments:
- * `[{_key:'b1'}, 'children', {_key:'s1'}]` and `[0, 'children', 0]`
- * both address the first block's span. A compact path that leaves the
- * field out, such as `[0, 0]`, addresses nothing and returns `undefined`.
- *
- * A keyed segment names the first sibling with its `_key`, so a
- * segment of the returned `path` is keyed for the first sibling with a
- * usable `_key`, and numeric for a later sibling with the same `_key`
- * and for a node normalization has not keyed yet. Given a
- * `indexMap` built from the snapshot's value, the returned `path`
- * names the returned node:
- * `getNode(snapshot, entry.path).node === entry.node`.
- *
- * A path that ends in data addresses the node that owns the data. The
- * data can be a primitive field (`[{_key:'b1'}, 'style']`), an
- * annotation in `markDefs` (`[{_key:'b1'}, 'markDefs', {_key:'m1'}]`),
- * or anything inside a field that is not the node's structural child
- * array, such as the content of a container that is not registered or
- * an inline object's own array. Each resolves to the node that holds
- * the field. Use `getAnnotation` to resolve an annotation itself.
- *
- * @public
- */
-export function getNode(
-  snapshot: TraversalSnapshot,
-  path: Path,
-): {node: Node; path: Path} | undefined {
-  const result = resolveNode(snapshot, path)
-
-  switch (result.status) {
-    case 'found':
-      return result.entry
-    case 'unreachable':
-      return result.owner
-    case 'missing':
-      return undefined
-  }
-}
-
-/**
  * Result of walking a path against a snapshot.
  *
  * `unreachable` is the one outcome that means "structurally impossible

@@ -1,9 +1,9 @@
 import {getSubSchema, type PortableTextBlock} from '@portabletext/schema'
+import {getPathSubSchema} from '@portabletext/traversal'
 import type {EditorSnapshot} from '../editor/editor-snapshot'
 import {getRootAcceptedTypes} from '../schema/get-root-accepted-types'
 import {resolveContainerAt} from '../schema/resolve-container-at'
 import {getSelectionStartBlock} from '../selectors/selector.get-selection-start-block'
-import {getPathSubSchema} from '../traversal/get-path-sub-schema'
 
 /**
  * Reshape an incoming `Array<PortableTextBlock>` so its top-level types

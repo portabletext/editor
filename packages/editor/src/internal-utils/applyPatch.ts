@@ -9,6 +9,7 @@ import type {
   UnsetPatch,
 } from '@portabletext/patches'
 import {type PortableTextBlock} from '@portabletext/schema'
+import {getSpan} from '@portabletext/traversal'
 import {
   cleanupEfficiency,
   DIFF_DELETE,
@@ -21,7 +22,6 @@ import {
 import type {EditorContext} from '../editor/editor-snapshot'
 import type {Node} from '../engine/interfaces/node'
 import {hasUsableKey, isAddressableByKey} from '../paths/node-segment'
-import {getSpan} from '../traversal/get-span'
 import type {PortableTextEditorEngine} from '../types/editor-engine'
 import type {KeyedSegment, Path} from '../types/paths'
 import {isRecord} from '../utils/asserters'

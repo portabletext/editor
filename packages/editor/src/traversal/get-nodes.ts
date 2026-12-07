@@ -1,3 +1,4 @@
+import {getChildren} from '@portabletext/traversal'
 import type {EditorSchema} from '../editor/editor-schema'
 import type {Node} from '../engine/interfaces/node'
 import type {Path} from '../engine/interfaces/path'
@@ -10,7 +11,7 @@ import type {
   RegisteredContainer,
 } from '../schema/resolve-containers'
 import {isNonArrayObject} from '../utils/is-non-array-object'
-import {getChildren, getNodeChildren} from './get-children'
+import {getNodeChildren} from './get-children'
 import {resolveChildEntryIndex} from './resolve-child-entry-index'
 import type {TraversalSnapshot} from './traversal-snapshot'
 import {walkPath} from './walk-path'

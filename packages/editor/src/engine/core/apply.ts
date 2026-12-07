@@ -1,7 +1,6 @@
 import type {PortableTextSpan} from '@portabletext/schema'
+import {getSibling, getSpan} from '@portabletext/traversal'
 import {getDirtyPaths} from '../../paths/get-dirty-paths'
-import {getSibling} from '../../traversal/get-sibling'
-import {getSpan} from '../../traversal/get-span'
 import {normalize} from '../editor/normalize'
 import type {Editor} from '../interfaces/editor'
 import {PathRef} from '../interfaces/path-ref'

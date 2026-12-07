@@ -1,4 +1,5 @@
 import {isSpan} from '@portabletext/schema'
+import {getPathSubSchema} from '@portabletext/traversal'
 import type {EditorSnapshot} from '../editor/editor-snapshot'
 import {isBackwardRange} from '../engine/range/is-backward-range'
 import {resolveSelection} from '../internal-utils/apply-selection'
@@ -13,7 +14,6 @@ import {getSelectionStartPoint} from '../selectors/selector.get-selection-start-
 import {isActiveAnnotation} from '../selectors/selector.is-active-annotation'
 import {isSelectionCollapsed} from '../selectors/selector.is-selection-collapsed'
 import {isSelectionExpanded} from '../selectors/selector.is-selection-expanded'
-import {getPathSubSchema} from '../traversal/get-path-sub-schema'
 import type {EditorSelection} from '../types/editor'
 import {isKeyedSegment} from '../utils/util.is-keyed-segment'
 import {forward, raise} from './behavior.types.action'

@@ -1,5 +1,5 @@
+import {getAncestors} from '@portabletext/traversal'
 import type {Path} from '../engine/interfaces/path'
-import {getAncestors} from '../traversal/get-ancestors'
 import {isObject} from '../traversal/is-object'
 import type {TraversalSnapshot} from '../traversal/traversal-snapshot'
 import type {RegisteredContainer} from './container-types'

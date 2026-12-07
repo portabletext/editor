@@ -21,7 +21,7 @@ export const tableContainers: ReadonlyArray<Container> = [
  * Container definition for the testbed's code block
  * (`code-block` → `code`).
  */
-export const codeBlockContainer: Container = defineContainer({
+const codeBlockContainer: Container = defineContainer({
   type: 'code-block',
   arrayField: 'code',
 })

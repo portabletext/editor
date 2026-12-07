@@ -1,25 +1,28 @@
-export {getAncestor} from './get-ancestor'
-export {getAncestors} from './get-ancestors'
-export {getAnnotation} from './get-annotation'
-export {getBlock, isBlock} from './is-block'
-export {getChildren} from './get-children'
-export {getContainer} from './get-container'
-export {getContainerChildren} from './get-container-children'
-export {getEnclosingBlock} from './get-enclosing-block'
-export {getFirstChild} from './get-first-child'
-export {getLastChild} from './get-last-child'
-export {getLeaf} from './get-leaf'
-export {getNode} from './get-node'
-export {getParent} from './get-parent'
-export {getPathSubSchema} from './get-path-sub-schema'
-export {getSibling} from './get-sibling'
-export {comparePoints} from './compare-points'
-export {pathContains} from './path-contains'
-export {rangeIntersects} from './range-intersects'
-export {getSpan} from './get-span'
-export {getTextBlock} from './get-text-block'
-export {getUnionSchema} from './get-union-schema'
-export {hasNode} from './has-node'
-export {isInline} from './is-inline'
-export {isLeafObject} from './is-leaf-object'
+export {
+  comparePoints,
+  getAncestor,
+  getAncestors,
+  getAnnotation,
+  getBlock,
+  getChildren,
+  getContainer,
+  getContainerChildren,
+  getEnclosingBlock,
+  getFirstChild,
+  getLastChild,
+  getLeaf,
+  getNode,
+  getParent,
+  getPathSubSchema,
+  getSibling,
+  getSpan,
+  getTextBlock,
+  getUnionSchema,
+  hasNode,
+  isBlock,
+  isInline,
+  isLeafObject,
+  pathContains,
+  rangeIntersects,
+} from '@portabletext/traversal'
 export {isObject} from './is-object'

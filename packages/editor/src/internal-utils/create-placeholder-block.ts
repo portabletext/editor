@@ -1,9 +1,9 @@
 import {getSubSchema, type PortableTextSpan} from '@portabletext/schema'
+import {getPathSubSchema} from '@portabletext/traversal'
 import type {Node} from '../engine/interfaces/node'
 import type {Path} from '../engine/interfaces/path'
 import type {ChildArrayField} from '../schema/container-types'
 import type {Containers} from '../schema/resolve-containers'
-import {getPathSubSchema} from '../traversal/get-path-sub-schema'
 
 type PlaceholderSnapshot = {
   context: {

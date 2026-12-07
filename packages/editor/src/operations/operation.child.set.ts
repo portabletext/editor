@@ -1,10 +1,9 @@
 import {isSpan} from '@portabletext/schema'
+import {getNode, getPathSubSchema} from '@portabletext/traversal'
 import {parentPath} from '../engine/path/parent-path'
 import {siblingPath} from '../engine/path/sibling-path'
 import {applyNodeProperties} from '../internal-utils/apply-node-properties'
 import {safeStringify} from '../internal-utils/safe-json'
-import {getNode} from '../traversal/get-node'
-import {getPathSubSchema} from '../traversal/get-path-sub-schema'
 import {isObject} from '../traversal/is-object'
 import type {OperationImplementation} from './operation.types'
 

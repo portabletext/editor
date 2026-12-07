@@ -1,13 +1,13 @@
 import {isTypedObject} from '@portabletext/schema'
+import {getContainerChildren} from '@portabletext/traversal'
 import type {Node} from '../engine/interfaces/node'
 import type {Path} from '../engine/interfaces/path'
 import {parseRangeSegment} from '../internal-utils/range-segment'
-import {hasUsableKey, nodeSegmentAt, nodeSegments} from '../paths/node-segment'
+import {hasUsableKey, nodeSegmentAt} from '../paths/node-segment'
 import {serializePath, serializePathSegment} from '../paths/serialize-path'
 import type {RegisteredContainer} from '../schema/resolve-containers'
 import {isNonArrayObject} from '../utils/is-non-array-object'
 import {isKeyedSegment} from '../utils/util.is-keyed-segment'
-import {getContainerChildren} from './get-container-children'
 import {getNodeChildren} from './get-node-children'
 import type {TraversalSnapshot} from './traversal-snapshot'
 
@@ -466,33 +466,14 @@ export function hasNodeSegmentFrom(path: Path, index: number): boolean {
 }
 
 /**
- * The walked nodes above the node `path` addresses, root first, or
- * `undefined` when `path` names no node.
- *
- * A path that ends in data (a field name, an annotation in `markDefs`)
- * addresses the node that owns the data.
- */
-export function ancestorNodes<TParent>(
-  walk: PathWalk<TParent>,
-): Array<WalkedNode<TParent>> | undefined {
-  switch (walk.status) {
-    case 'invalid':
-    case 'missing':
-      return undefined
-    case 'found':
-      return walk.nodes.slice(0, -1)
-  }
-}
-
-/**
  * The node whose array holds the node `path` addresses, found by walking
  * only the parent path. The rest of `path` (a field name, the node segment
  * and any trailing field names) is checked against the same rule without a
  * lookup, so a path that breaks it addresses no parent. Returns `undefined`
  * for a top-level node and for a path that addresses no array.
  *
- * Unlike {@link ancestorNodes}, the node at `path` itself is never looked
- * up, so its parent is found whether or not it exists.
+ * The node at `path` itself is never looked up, so its parent is found
+ * whether or not it exists.
  */
 export function walkParent(
   snapshot: TraversalSnapshot,
@@ -548,40 +529,4 @@ export function walkedNode<TParent>(
     return undefined
   }
   return walk.nodes.at(-1)
-}
-
-/**
- * Entries for the children of `parent` (the root when `undefined`), with
- * the paths `walkPath` would give them.
- */
-export function childEntries(
-  value: Array<Node>,
-  parent: WalkedNode | undefined,
-): Array<{node: Node; path: Path}> {
-  if (!parent) {
-    const segments = nodeSegments(value)
-    return value.flatMap((child, childIndex) =>
-      isNonArrayObject(child)
-        ? [{node: child, path: [segments[childIndex]!]}]
-        : [],
-    )
-  }
-
-  if (!parent.children) {
-    return []
-  }
-
-  const {children, fieldName} = parent.children
-  const segments = nodeSegments(children)
-
-  return children.flatMap((child, childIndex) =>
-    isNonArrayObject(child)
-      ? [
-          {
-            node: child,
-            path: [...parent.path, fieldName, segments[childIndex]!],
-          },
-        ]
-      : [],
-  )
 }

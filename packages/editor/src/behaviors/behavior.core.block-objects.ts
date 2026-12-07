@@ -1,14 +1,16 @@
 import {isSpan, isTextBlockNode} from '@portabletext/schema'
+import {
+  getFirstChild,
+  getLastChild,
+  getLeaf,
+  getNode,
+  getSibling,
+} from '@portabletext/traversal'
 import {defaultKeyboardShortcuts} from '../editor/default-keyboard-shortcuts'
 import {getEnclosingContainer} from '../schema/get-enclosing-container'
 import {getFocusBlockObject} from '../selectors/selector.get-focus-block-object'
 import {getFocusTextBlock} from '../selectors/selector.get-focus-text-block'
 import {isSelectionCollapsed} from '../selectors/selector.is-selection-collapsed'
-import {getFirstChild} from '../traversal/get-first-child'
-import {getLastChild} from '../traversal/get-last-child'
-import {getLeaf} from '../traversal/get-leaf'
-import {getNode} from '../traversal/get-node'
-import {getSibling} from '../traversal/get-sibling'
 import {isEmptyTextBlock} from '../utils/util.is-empty-text-block'
 import {isListBlock} from '../utils/util.is-list-block'
 import {raise} from './behavior.types.action'

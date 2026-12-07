@@ -1,6 +1,6 @@
 import type {PortableTextTextBlock} from '@portabletext/schema'
+import {getPathSubSchema} from '@portabletext/traversal'
 import type {EditorSelector} from '../editor/editor-selector'
-import {getPathSubSchema} from '../traversal/get-path-sub-schema'
 import {getSelectedTextBlocks} from './selector.get-selected-text-blocks'
 
 /**

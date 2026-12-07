@@ -1,5 +1,5 @@
+import {getNode} from '@portabletext/traversal'
 import {toKeyedPatchPath} from '../internal-utils/operation-to-patches'
-import {getNode} from '../traversal/get-node'
 import {isKeyedSegment} from '../utils/util.is-keyed-segment'
 import type {OperationImplementation} from './operation.types'
 

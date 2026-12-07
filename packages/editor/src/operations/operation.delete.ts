@@ -1,4 +1,12 @@
 import {isTextBlock, isTextBlockNode} from '@portabletext/schema'
+import {
+  getAncestor,
+  getChildren,
+  getNode,
+  getParent,
+  isBlock,
+  isInline,
+} from '@portabletext/traversal'
 import {range as editorRange} from '../engine/editor/range'
 import {unhangRange} from '../engine/editor/unhang-range'
 import {commonPath} from '../engine/path/common-path'
@@ -12,12 +20,6 @@ import {findCurrentLineRange} from '../internal-utils/find-current-line-range'
 import {unsetMatchedNodesInRange} from '../internal-utils/unset-matched-in-range'
 import {unwrapContainer} from '../internal-utils/unwrap-container'
 import {isEditableContainer} from '../schema/is-editable-container'
-import {getAncestor} from '../traversal/get-ancestor'
-import {getChildren} from '../traversal/get-children'
-import {getNode} from '../traversal/get-node'
-import {getParent} from '../traversal/get-parent'
-import {isBlock} from '../traversal/is-block'
-import {isInline} from '../traversal/is-inline'
 import {isObject} from '../traversal/is-object'
 import {isEmptyTextBlock} from '../utils/util.is-empty-text-block'
 import {isEqualSelectionPoints} from '../utils/util.is-equal-selection-points'

@@ -1,3 +1,8 @@
+import {
+  getAncestor,
+  getEnclosingBlock,
+  isLeafObject,
+} from '@portabletext/traversal'
 import {after} from '../engine/editor/after'
 import {before} from '../engine/editor/before'
 import {withoutNormalizing} from '../engine/editor/normalize'
@@ -5,9 +10,6 @@ import type {Range} from '../engine/interfaces/range'
 import {isAncestorPath} from '../engine/path/is-ancestor-path'
 import {isCollapsedRange} from '../engine/range/is-collapsed-range'
 import {rangeEdges} from '../engine/range/range-edges'
-import {getAncestor} from '../traversal/get-ancestor'
-import {getEnclosingBlock} from '../traversal/get-enclosing-block'
-import {isLeafObject} from '../traversal/is-leaf-object'
 import type {PortableTextEditorEngine} from '../types/editor-engine'
 import {applyDelete, type SelectionMode} from './delete-internal'
 

@@ -1,9 +1,11 @@
+import {
+  getNode,
+  getSibling,
+  getSpan,
+  isLeafObject,
+} from '@portabletext/traversal'
 import {isCollapsedRange} from '../engine/range/is-collapsed-range'
 import {applySelect} from '../internal-utils/apply-selection'
-import {getNode} from '../traversal/get-node'
-import {getSibling} from '../traversal/get-sibling'
-import {getSpan} from '../traversal/get-span'
-import {isLeafObject} from '../traversal/is-leaf-object'
 import type {OperationImplementation} from './operation.types'
 
 export const insertTextOperationImplementation: OperationImplementation<

@@ -1,6 +1,6 @@
 import type {FieldDefinition, OfDefinition, Schema} from '@portabletext/schema'
+import {getAncestors} from '@portabletext/traversal'
 import type {Path, PathSegment} from '../engine/interfaces/path'
-import {getAncestors} from '../traversal/get-ancestors'
 import type {TraversalSnapshot} from '../traversal/traversal-snapshot'
 
 /**
@@ -111,29 +111,4 @@ export function resolveOfMember(
     }
   }
   return undefined
-}
-
-/**
- * Rewrite each bare reference in `of` whose type is declared inline in
- * `scope` as the inline declaration it refers to, so `getSubSchema`, which
- * only sees root declarations, resolves it to the declaration in scope.
- */
-export function resolveReferencesInScope(
-  schema: Schema,
-  of: ReadonlyArray<OfDefinition>,
-  scope: DeclarationScope,
-): ReadonlyArray<OfDefinition> {
-  return of.map((member) => {
-    if (member.type === 'block' || member.type === 'object') {
-      return member
-    }
-    const fields = scope.get(member.type)
-    const rootDeclaration = schema.blockObjects.find(
-      (blockObject) => blockObject.name === member.type,
-    )
-    if (!fields || fields === rootDeclaration?.fields) {
-      return member
-    }
-    return {...member, type: 'object', name: member.name ?? member.type, fields}
-  })
 }

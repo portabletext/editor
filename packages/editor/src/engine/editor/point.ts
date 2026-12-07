@@ -1,7 +1,5 @@
 import {isSpan, isTextBlockNode} from '@portabletext/schema'
-import {getLeaf} from '../../traversal/get-leaf'
-import {isBlock} from '../../traversal/is-block'
-import {isInline} from '../../traversal/is-inline'
+import {getLeaf, isBlock, isInline} from '@portabletext/traversal'
 import type {Editor} from '../interfaces/editor'
 import type {Location} from '../interfaces/location'
 import type {Path} from '../interfaces/path'

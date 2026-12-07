@@ -1,5 +1,11 @@
 import {isTextBlock, type PortableTextSpan} from '@portabletext/schema'
 import {
+  getChildren,
+  getEnclosingBlock,
+  isBlock,
+  rangeIntersects,
+} from '@portabletext/traversal'
+import {
   assign,
   fromCallback,
   setup,
@@ -20,10 +26,6 @@ import {rangeEdges} from '../engine/range/range-edges'
 import {rangeIntersection} from '../engine/range/range-intersection'
 import {transformRange} from '../engine/range/transform-range'
 import {isDeepEqual} from '../internal-utils/equality'
-import {getChildren} from '../traversal/get-children'
-import {getEnclosingBlock} from '../traversal/get-enclosing-block'
-import {isBlock} from '../traversal/is-block'
-import {rangeIntersects} from '../traversal/range-intersects'
 import type {TraversalSnapshot} from '../traversal/traversal-snapshot'
 import {walkPath} from '../traversal/walk-path'
 import type {

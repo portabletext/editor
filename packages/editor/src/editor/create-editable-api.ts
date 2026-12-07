@@ -5,6 +5,15 @@ import {
   type PortableTextChild,
   type PortableTextObject,
 } from '@portabletext/schema'
+import {
+  getLeaf,
+  getNode,
+  getPathSubSchema,
+  getTextBlock,
+  getBlock,
+  isBlock,
+  rangeIntersects,
+} from '@portabletext/traversal'
 import {getDomNode} from '../dom-traversal/get-dom-node'
 import type {Path as InternalPath} from '../engine/interfaces/path'
 import {parentPath} from '../engine/path/parent-path'
@@ -20,13 +29,7 @@ import {getFocusSpan} from '../selectors/selector.get-focus-span'
 import {getFragment} from '../selectors/selector.get-fragment'
 import {getSelectedValue} from '../selectors/selector.get-selected-value'
 import {isActiveAnnotation} from '../selectors/selector.is-active-annotation'
-import {getLeaf} from '../traversal/get-leaf'
-import {getNode} from '../traversal/get-node'
 import {getNodes} from '../traversal/get-nodes'
-import {getPathSubSchema} from '../traversal/get-path-sub-schema'
-import {getTextBlock} from '../traversal/get-text-block'
-import {getBlock, isBlock} from '../traversal/is-block'
-import {rangeIntersects} from '../traversal/range-intersects'
 import type {
   EditableAPI,
   EditableAPIDeleteOptions,

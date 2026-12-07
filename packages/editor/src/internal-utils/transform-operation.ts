@@ -1,4 +1,5 @@
 import type {InsertPatch, Patch} from '@portabletext/patches'
+import {getEnclosingBlock, pathContains} from '@portabletext/traversal'
 import {
   DIFF_DELETE,
   DIFF_EQUAL,
@@ -7,8 +8,6 @@ import {
 } from '@sanity/diff-match-patch'
 import type {Node} from '../engine/interfaces/node'
 import type {EngineOperation} from '../engine/interfaces/operation'
-import {getEnclosingBlock} from '../traversal/get-enclosing-block'
-import {pathContains} from '../traversal/path-contains'
 import type {TraversalSnapshot} from '../traversal/traversal-snapshot'
 import type {PortableTextEditorEngine} from '../types/editor-engine'
 import type {Path} from '../types/paths'
