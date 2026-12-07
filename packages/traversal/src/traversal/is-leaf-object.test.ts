@@ -4,6 +4,7 @@ import {createTestKeyGenerator} from '@portabletext/test'
 import {describe, expect, test} from 'vitest'
 import {buildBlockIndexMap} from '../../test-utils/build-block-index-map'
 import {createTestSnapshot} from '../../test-utils/create-test-snapshot'
+import {defineContainer} from '../../test-utils/define-container'
 import type {
   ChildArrayField,
   RegisteredContainer,
@@ -552,5 +553,53 @@ describe(`${isLeafObject.name} for the node that owns a data path`, () => {
         {_key: 'k7'},
       ]),
     ).toEqual(true)
+  })
+})
+
+describe(`${isLeafObject.name} with a text block renamed by its container`, () => {
+  test('a text block whose type a container renames is not a leaf object', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const paragraphKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const schema = compileSchema(
+      defineSchema({
+        blockObjects: [
+          {
+            name: 'callout',
+            fields: [
+              {
+                name: 'content',
+                type: 'array',
+                of: [{type: 'block', name: 'paragraph'}],
+              },
+            ],
+          },
+        ],
+      }),
+    )
+    const containers = resolveTestbedContainers(schema, [
+      defineContainer({type: 'callout', arrayField: 'content'}),
+    ])
+    const span = {_type: 'span', _key: spanKey, text: 'foo', marks: []}
+    const paragraph = {
+      _type: 'paragraph',
+      _key: paragraphKey,
+      children: [span],
+      markDefs: [],
+      style: 'normal',
+    }
+    const callout = {_type: 'callout', _key: calloutKey, content: [paragraph]}
+    const snapshot = createTestSnapshot({
+      context: {schema, containers, value: [callout]},
+    })
+
+    expect(
+      isLeafObject(snapshot, [
+        {_key: calloutKey},
+        'content',
+        {_key: paragraphKey},
+      ]),
+    ).toEqual(false)
   })
 })

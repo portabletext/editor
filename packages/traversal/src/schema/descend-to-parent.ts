@@ -1,8 +1,8 @@
 // Keep in sync with `packages/editor/src/schema/descend-to-parent.ts`.
 import type {Path} from '../engine/interfaces/path'
-import {getAncestors} from '../traversal/get-ancestors'
 import {isObject} from '../traversal/is-object'
 import type {TraversalSnapshot} from '../traversal/traversal-snapshot'
+import {ancestorNodes, walkPath} from '../traversal/walk-path'
 import type {RegisteredContainer} from './container-types'
 import {resolveContainerAt} from './resolve-container-at'
 
@@ -22,9 +22,12 @@ export function descendToParent(
   snapshot: TraversalSnapshot,
   path: Path,
 ): {parent: RegisteredContainer; parentPath: Path} | undefined {
-  const ancestors = getAncestors(snapshot, path)
-  for (const ancestor of ancestors) {
-    if (!isObject(snapshot, ancestor.node)) {
+  const ancestors = ancestorNodes(walkPath(snapshot, path))
+  if (!ancestors || ancestors.some((node) => node.children === undefined)) {
+    return undefined
+  }
+  for (const ancestor of ancestors.reverse()) {
+    if (!isObject(snapshot, ancestor.node, ancestor.container?.field.of)) {
       continue
     }
     const resolved = resolveContainerAt(

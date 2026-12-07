@@ -693,3 +693,67 @@ function recursiveSectionValue() {
     },
   ]
 }
+
+describe(`${getPathSubSchema.name} in a text block renamed by its container`, () => {
+  test('returns the container sub-schema at a span in a text block whose type the container renames', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const paragraphKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const schema = compileSchema(
+      defineSchema({
+        decorators: [{name: 'strong'}],
+        blockObjects: [
+          {
+            name: 'callout',
+            fields: [
+              {
+                name: 'content',
+                type: 'array',
+                of: [
+                  {
+                    type: 'block',
+                    name: 'paragraph',
+                    decorators: [{name: 'em'}],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+    )
+    const containers = resolveContainers(schema, [
+      defineContainer({
+        type: 'callout',
+        arrayField: 'content',
+        render: testRender,
+      }),
+    ])
+    const span = {_type: 'span', _key: spanKey, text: 'foo', marks: []}
+    const paragraph = {
+      _type: 'paragraph',
+      _key: paragraphKey,
+      children: [span],
+      markDefs: [],
+      style: 'normal',
+    }
+    const snapshot = createTestSnapshot({
+      context: {
+        schema,
+        containers,
+        value: [{_type: 'callout', _key: calloutKey, content: [paragraph]}],
+      },
+    })
+
+    expect(
+      getPathSubSchema(snapshot, [
+        {_key: calloutKey},
+        'content',
+        {_key: paragraphKey},
+        'children',
+        {_key: spanKey},
+      ])?.decorators,
+    ).toEqual([{name: 'em', value: 'em'}])
+  })
+})

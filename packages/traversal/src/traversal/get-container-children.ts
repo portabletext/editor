@@ -1,5 +1,6 @@
 // Keep in sync with `packages/editor/src/traversal/get-container-children.ts`.
 import type {Node} from '../engine/interfaces/node'
+import {isRenamedTextBlockType} from '../schema/is-text-block-type'
 import type {
   Containers,
   RegisteredContainer,
@@ -57,6 +58,9 @@ function resolveNodeContainer(
   parent: RegisteredContainer | undefined,
   node: Node,
 ): RegisteredContainer | undefined {
+  if (isRenamedTextBlockType(parent?.field.of, node._type)) {
+    return undefined
+  }
   if (parent?.of) {
     for (const entry of parent.of) {
       if (entry.type === node._type) {

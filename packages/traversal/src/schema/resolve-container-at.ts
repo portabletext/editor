@@ -9,6 +9,7 @@ import type {
   RegisteredContainer,
   RegisteredPositional,
 } from './container-types'
+import {isRenamedTextBlockType} from './is-text-block-type'
 
 /**
  * Walk the editor value following `path` and return the
@@ -93,6 +94,9 @@ function resolveNodeEntry(
   node: Node,
 ): RegisteredContainer | RegisteredPositional | undefined {
   if (!isNonArrayObject(node)) {
+    return undefined
+  }
+  if (isRenamedTextBlockType(parent?.field.of, node._type)) {
     return undefined
   }
   if (parent?.of) {

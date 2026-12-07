@@ -1,9 +1,9 @@
 // Keep in sync with `packages/editor/src/traversal/get-annotation.ts`.
-import {isTextBlock, type PortableTextObject} from '@portabletext/schema'
+import type {PortableTextObject} from '@portabletext/schema'
 import type {Path} from '../engine/interfaces/path'
 import {nodeSegmentAt} from '../paths/node-segment'
+import {isTextBlockIn} from '../schema/is-text-block-type'
 import {isKeyedSegment} from '../utils/util.is-keyed-segment'
-import {isBlock} from './is-block'
 import type {TraversalSnapshot} from './traversal-snapshot'
 import {walkPath} from './walk-path'
 
@@ -38,8 +38,12 @@ export function getAnnotation(
     fieldSegment !== 'markDefs' ||
     (!isKeyedSegment(annotationSegment) &&
       typeof annotationSegment !== 'number') ||
-    !isBlock(snapshot, block.path) ||
-    !isTextBlock({schema: snapshot.context.schema}, block.node)
+    block.kind !== 'text block' ||
+    !isTextBlockIn(
+      snapshot.context.schema,
+      block.container?.field.of,
+      block.node,
+    )
   ) {
     return undefined
   }

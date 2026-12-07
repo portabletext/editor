@@ -5,6 +5,7 @@ import type {Path} from '../engine/interfaces/path'
 import {parseRangeSegment} from '../internal-utils/range-segment'
 import {hasUsableKey, nodeSegmentAt, nodeSegments} from '../paths/node-segment'
 import {serializePath, serializePathSegment} from '../paths/serialize-path'
+import {isTextBlockType} from '../schema/is-text-block-type'
 import type {RegisteredContainer} from '../schema/resolve-containers'
 import {isNonArrayObject} from '../utils/is-non-array-object'
 import {isKeyedSegment} from '../utils/util.is-keyed-segment'
@@ -111,33 +112,41 @@ export function walkPath(snapshot: TraversalSnapshot, path: Path): PathWalk {
       return getNodeChildren(snapshot.context, node, parent)
     },
     snapshot.indexMap,
-    snapshot.context,
+    (node, parentKind, container) =>
+      childKind(snapshot.context, parentKind, node, container),
   )
 }
 
 export type NodeKind = 'text block' | 'span' | 'object'
 
-function nodeKind(
-  context: TraversalSnapshot['context'],
-  parentKind: NodeKind | undefined,
-  node: {_type?: unknown},
-): NodeKind {
-  return parentKind === 'text block'
-    ? node._type === context.schema.span.name
-      ? 'span'
-      : 'object'
-    : node._type === context.schema.block.name
-      ? 'text block'
-      : 'object'
-}
-
+/**
+ * `container` is the registration whose field holds the node: a field can
+ * accept a text block under its own name, so the kind is positional.
+ */
 function childKind(
   context: TraversalSnapshot['context'],
   parentKind: NodeKind | undefined,
   node: unknown,
+  container: RegisteredContainer | undefined,
 ): NodeKind | undefined {
-  return isTypedObject(node) ? nodeKind(context, parentKind, node) : undefined
+  if (!isTypedObject(node)) {
+    return undefined
+  }
+
+  if (parentKind === 'text block') {
+    return node._type === context.schema.span.name ? 'span' : 'object'
+  }
+
+  return isTextBlockType(context.schema, container?.field.of, node._type)
+    ? 'text block'
+    : 'object'
 }
+
+type KindOf<TParent> = (
+  node: Node,
+  parentKind: NodeKind | undefined,
+  container: TParent | undefined,
+) => NodeKind | undefined
 
 /**
  * {@link walkPath} over any value with any notion of a node's structural
@@ -174,7 +183,7 @@ function walkNodesImpl<TParent>(
     fieldName: string | undefined,
   ) => NodeChildren<TParent> | undefined,
   blockIndexMap: ReadonlyMap<string, number> = new Map(),
-  context?: TraversalSnapshot['context'],
+  kindOf?: KindOf<TParent>,
 ): PathWalk<TParent> {
   const nodes: Array<WalkedNode<TParent>> = []
   let siblings: Array<Node> = value
@@ -209,7 +218,7 @@ function walkNodesImpl<TParent>(
       index,
       siblings,
       container,
-      context,
+      kindOf,
       childrenOf,
       typeof nextSegment === 'string' ? nextSegment : undefined,
     )
@@ -269,7 +278,7 @@ class WalkedNodeImpl<TParent> implements WalkedNode<TParent> {
   declare private cachedSegment: number | {_key: string} | undefined
   declare private cachedPath: Path | undefined
   declare private cachedKey: string | undefined
-  declare private readonly context: TraversalSnapshot['context'] | undefined
+  declare private readonly kindOf: KindOf<TParent> | undefined
   declare private kindResolved: boolean
   declare private cachedKind: NodeKind | undefined
   declare private childrenResolved: boolean
@@ -287,7 +296,7 @@ class WalkedNodeImpl<TParent> implements WalkedNode<TParent> {
     index: number,
     siblings: Array<Node>,
     container: TParent | undefined,
-    context: TraversalSnapshot['context'] | undefined,
+    kindOf: KindOf<TParent> | undefined,
     childrenOf: (
       entry: WalkedNode<TParent>,
       fieldName: string | undefined,
@@ -305,7 +314,7 @@ class WalkedNodeImpl<TParent> implements WalkedNode<TParent> {
     this.cachedSegment = keyedSegment
     this.cachedPath = undefined
     this.cachedKey = undefined
-    this.context = context
+    this.kindOf = kindOf
     this.kindResolved = false
     this.cachedKind = undefined
     this.childrenResolved = false
@@ -314,9 +323,11 @@ class WalkedNodeImpl<TParent> implements WalkedNode<TParent> {
 
   get kind(): NodeKind | undefined {
     if (!this.kindResolved) {
-      this.cachedKind = this.context
-        ? childKind(this.context, this.previous?.kind, this.node)
-        : undefined
+      this.cachedKind = this.kindOf?.(
+        this.node,
+        this.previous?.kind,
+        this.container,
+      )
       this.kindResolved = true
     }
     return this.cachedKind

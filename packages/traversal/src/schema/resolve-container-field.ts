@@ -2,6 +2,7 @@
 import type {FieldDefinition, OfDefinition} from '@portabletext/schema'
 import type {EditorSchema} from '../editor/editor-schema'
 import type {ChildArrayField} from './container-types'
+import {isTextBlockType} from './is-text-block-type'
 
 /**
  * JSON primitive type names. Arrays containing only primitive types don't
@@ -153,7 +154,7 @@ export function resolveContainerFieldResolution(
   fieldName: string,
   parentOf?: ReadonlyArray<OfDefinition>,
 ): ContainerFieldResolution {
-  if (type === schema.block.name) {
+  if (isTextBlockType(schema, parentOf, type)) {
     return {failure: 'text-block'}
   }
 

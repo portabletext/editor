@@ -207,6 +207,82 @@ describe(`${getContainer.name} with a data path`, () => {
   })
 })
 
+describe(`${getContainer.name} with a type that is a text block in one field and a container elsewhere`, () => {
+  const schema = compileSchema(
+    defineSchema({
+      blockObjects: [
+        {
+          name: 'callout',
+          fields: [
+            {
+              name: 'content',
+              type: 'array',
+              of: [{type: 'block', name: 'paragraph'}],
+            },
+          ],
+        },
+        {
+          name: 'paragraph',
+          fields: [{name: 'body', type: 'array', of: [{type: 'block'}]}],
+        },
+      ],
+    }),
+  )
+  const containers = resolveTestbedContainers(schema, [
+    defineContainer({type: 'callout', arrayField: 'content'}),
+    defineContainer({type: 'paragraph', arrayField: 'body'}),
+  ])
+  const keyGenerator = createTestKeyGenerator()
+  const nestedParagraph = {
+    _type: 'paragraph',
+    _key: keyGenerator(),
+    children: [{_type: 'span', _key: keyGenerator(), text: 'foo', marks: []}],
+    markDefs: [],
+    style: 'normal',
+    body: [],
+  }
+  const callout = {
+    _type: 'callout',
+    _key: keyGenerator(),
+    content: [nestedParagraph],
+  }
+  const rootParagraph = {
+    _type: 'paragraph',
+    _key: keyGenerator(),
+    body: [
+      {
+        _type: 'block',
+        _key: keyGenerator(),
+        children: [
+          {_type: 'span', _key: keyGenerator(), text: 'bar', marks: []},
+        ],
+        markDefs: [],
+        style: 'normal',
+      },
+    ],
+  }
+  const value = [callout, rootParagraph]
+  const snapshot = createTestSnapshot({
+    context: {schema, containers, value: value as never},
+  })
+
+  test('a text block in the field that renames it is not a container', () => {
+    const path = [{_key: callout._key}, 'content', {_key: nestedParagraph._key}]
+
+    expect(resolveContainerAt(containers, value, path)).toEqual(undefined)
+    expect(getContainer(snapshot, path)).toEqual(undefined)
+  })
+
+  test('the same type at the root is a container', () => {
+    const path = [{_key: rootParagraph._key}]
+
+    expect(resolveContainerAt(containers, value, path)).toEqual(
+      containers.get('paragraph'),
+    )
+    expect(getContainer(snapshot, path)).toEqual({node: rootParagraph, path})
+  })
+})
+
 describe(isEditableContainer.name, () => {
   const testbed = createNodeTraversalTestbed()
   const codeBlockNotRegistered = {

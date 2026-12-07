@@ -1,10 +1,9 @@
 // Keep in sync with `packages/editor/src/traversal/is-leaf-object.ts`.
-import {isTypedObject, isSpanNode, isTextBlockNode} from '@portabletext/schema'
 import type {Path} from '../engine/interfaces/path'
 import {isEditableContainer} from '../schema/is-editable-container'
 import {getNode} from './get-node'
-import {isBlock} from './is-block'
 import type {TraversalSnapshot} from './traversal-snapshot'
+import {walkedNode, walkPath} from './walk-path'
 
 /**
  * Check whether the node at `path` is an object that is not a registered container.
@@ -24,10 +23,7 @@ export function isLeafObject(snapshot: TraversalSnapshot, path: Path): boolean {
   }
 
   return (
-    isTypedObject(entry.node) &&
-    (isBlock(snapshot, entry.path)
-      ? !isTextBlockNode(snapshot.context, entry.node)
-      : !isSpanNode(snapshot.context, entry.node)) &&
+    walkedNode(walkPath(snapshot, entry.path))?.kind === 'object' &&
     !isEditableContainer(snapshot, entry.path)
   )
 }
