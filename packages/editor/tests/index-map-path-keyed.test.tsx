@@ -114,22 +114,4 @@ describe('indexMap is keyed by path with bare-_key read fallback', () => {
     expect(indexMap.has('b1')).toBe(true)
     expect(indexMap.has('missing')).toBe(false)
   })
-
-  test('Scenario: deprecated `blockIndexMap` is the same map as `indexMap`', async () => {
-    const keyGenerator = createTestKeyGenerator()
-    const {editor} = await createTestEditor({
-      keyGenerator,
-      initialValue: [
-        {
-          _key: keyGenerator(),
-          _type: 'block',
-          children: [{_key: keyGenerator(), _type: 'span', text: 'foo'}],
-        },
-      ],
-    })
-
-    const snapshot = editor.getSnapshot()
-
-    expect(snapshot.blockIndexMap).toBe(snapshot.indexMap)
-  })
 })

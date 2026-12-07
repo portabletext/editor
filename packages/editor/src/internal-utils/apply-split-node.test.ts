@@ -299,7 +299,6 @@ function createBareEditor(
   editor.verifiedUniqueChildGroups = new Set()
   editor.snapshot = {
     indexMap,
-    blockIndexMap: indexMap,
     context: {
       containers,
       converters: [],

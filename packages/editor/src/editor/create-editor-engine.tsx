@@ -46,7 +46,6 @@ export function createEditorEngine(
   // (selection, value, etc) are mutated in place by operations.
   editor.snapshot = {
     indexMap,
-    blockIndexMap: indexMap,
     context: {
       containers: new Map(),
       converters: context.initialConverters,

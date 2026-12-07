@@ -36,7 +36,6 @@ function createBareEditor(value: Array<PortableTextBlock>): Editor {
   editor.verifiedUniqueChildGroups = new Set()
   editor.snapshot = {
     indexMap: editor.indexMap,
-    blockIndexMap: editor.indexMap,
     context: {
       containers: new Map(),
       converters: [],
