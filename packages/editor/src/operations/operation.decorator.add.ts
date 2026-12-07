@@ -12,6 +12,7 @@ import {rangeStart} from '../engine/range/range-start'
 import {applyNodeProperties} from '../internal-utils/apply-node-properties'
 import {applySelect, resolveSelection} from '../internal-utils/apply-selection'
 import {applySplitNode} from '../internal-utils/apply-split-node'
+import {getEmptyField} from '../internal-utils/empty-field'
 import {getNodes} from '../traversal/get-nodes'
 import {getParent} from '../traversal/get-parent'
 import {getPathSubSchema} from '../traversal/get-path-sub-schema'
@@ -105,6 +106,10 @@ export const decoratorAddOperationImplementation: OperationImplementation<
         applyNodeProperties(editor, {marks}, spanPath)
       }
     }) // end withoutNormalizing
+  } else if (getEmptyField(editor.snapshot, at.focus.path)) {
+    // SPIKE: a caret at a field point has no span to mark; the decorator
+    // applies to the text the first edit inserts.
+    editor.snapshot.decoratorState[mark] = true
   } else {
     const selectedSpan = Array.from(
       getNodes(editor.snapshot, {

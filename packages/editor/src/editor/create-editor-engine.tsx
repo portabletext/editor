@@ -2,7 +2,6 @@ import {plugins} from '../engine-plugins/engine-plugins'
 import {createEditor} from '../engine/create-editor'
 import {withDOM} from '../engine/dom/plugin/with-dom'
 import {buildIndexMaps} from '../internal-utils/build-index-maps'
-import {createPlaceholderBlock} from '../internal-utils/create-placeholder-block'
 import {debug} from '../internal-utils/debug'
 import {IndexMap} from '../internal-utils/index-map'
 import type {PortableTextEditorEngine} from '../types/editor-engine'
@@ -26,18 +25,6 @@ export function createEditorEngine(
 
   const indexMap = new IndexMap()
 
-  const placeholderBlock = createPlaceholderBlock({
-    context: {
-      schema: context.schema,
-      // No containers registered at engine-init time. NodePlugin
-      // registrations run later, after the engine is attached.
-      containers: new Map(),
-      value: [],
-      keyGenerator: context.keyGenerator,
-    },
-    indexMap,
-  })
-
   const editor = createEditor()
 
   // The engine's observable state lives on `editor.snapshot`. The
@@ -53,7 +40,7 @@ export function createEditorEngine(
       readOnly: context.initialReadOnly,
       schema: context.schema,
       selection: null,
-      value: [placeholderBlock],
+      value: [],
     },
     decoratorState: {},
   }
@@ -75,7 +62,7 @@ export function createEditorEngine(
   editor.remotePatches = []
   editor.undoStepId = undefined
 
-  editor.placeholderKey = placeholderBlock._key
+  editor.placeholderKey = undefined
   editor.lastSyncedValue = undefined
   editor.valueUnsetEmitted = false
   editor.isPatching = true

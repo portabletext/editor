@@ -21,6 +21,7 @@ import {applyNodeProperties} from '../internal-utils/apply-node-properties'
 import {applySelect, resolveSelection} from '../internal-utils/apply-selection'
 import {applySplitNode} from '../internal-utils/apply-split-node'
 import {deleteRange} from '../internal-utils/delete-range'
+import {getEmptyField} from '../internal-utils/empty-field'
 import {
   isDeepEqual,
   isEqualChildren,
@@ -163,6 +164,17 @@ function resolveTarget(args: {
 
   if (editor.snapshot.context.value.length === 0) {
     return {kind: 'empty-editor'}
+  }
+
+  if (at) {
+    // SPIKE: a caret at an empty container field inserts into the field.
+    const emptyField = getEmptyField(
+      editor.snapshot,
+      rangeEnd(at, editor.snapshot.context).path,
+    )
+    if (emptyField) {
+      return {kind: 'first-child', insertAt: [...emptyField.fieldPath, 0]}
+    }
   }
 
   const [startPoint, endPoint] = at

@@ -10,13 +10,8 @@ import {
   type CanonicalCorrection,
 } from '../../canonical-correction'
 import {getCaretCorrection, type CaretCorrection} from '../../caret-correction'
-import {withoutPatching} from '../../engine-plugins/engine-plugin.without-patching'
-import {applyInsertNodeAtPath} from '../../internal-utils/apply-insert-node'
 import {applyMergeNode} from '../../internal-utils/apply-merge-node'
-import {
-  createPlaceholderBlock,
-  resolvePlaceholderStyle,
-} from '../../internal-utils/create-placeholder-block'
+import {resolvePlaceholderStyle} from '../../internal-utils/create-placeholder-block'
 import {debug} from '../../internal-utils/debug'
 import {hasUsableKey, nodeSegment} from '../../paths/node-segment'
 import {serializePath} from '../../paths/serialize-path'
@@ -97,16 +92,8 @@ export const normalizeNode: WithEditorFirstArg<Editor['normalizeNode']> = (
    * Add a placeholder block when the editor is empty
    */
   if (isEditor(node) && node.snapshot.context.value.length === 0) {
-    editor.applyContext.push(Object.freeze({kind: 'placeholder'}))
-    try {
-      const placeholder = createPlaceholderBlock(editor.snapshot)
-      withoutPatching(editor, () => {
-        applyInsertNodeAtPath(editor, placeholder, [0])
-      })
-      editor.placeholderKey = placeholder._key
-    } finally {
-      editor.applyContext.pop()
-    }
+    // SPIKE: an empty root field stays `[]`. The editor renders a text block
+    // there for display and caret only.
     return
   }
 

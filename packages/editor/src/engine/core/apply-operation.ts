@@ -6,6 +6,7 @@ import {
   type Patch,
 } from '@portabletext/patches'
 import type {PortableTextBlock} from '@portabletext/schema'
+import {getTextBlockFieldValue} from '../../internal-utils/empty-field'
 import {
   findNearestSpans,
   firstSpanIn,
@@ -649,6 +650,13 @@ function moveSelectionOutOfNode(editor: Editor, path: Path): void {
             path: previousSpan.path,
             offset: previousSpan.node.text.length,
           }
+        } else if (
+          getTextBlockFieldValue(editor.snapshot, removedPath.slice(0, -1))
+            ?.length === 1
+        ) {
+          // SPIKE: removing the last block of a field leaves the caret at the
+          // field point.
+          selection[key] = {path: removedPath.slice(0, -1), offset: 0}
         } else {
           const ownSpan = firstSpanIn(editor.snapshot, removedPath)
 

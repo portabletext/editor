@@ -1,6 +1,9 @@
 import {getDomNode} from '../../../dom-traversal/get-dom-node'
 import {getDomNodePath} from '../../../dom-traversal/get-dom-node-path'
+import {isEmptyFieldPoint} from '../../../internal-utils/empty-field'
 import {safeStringify} from '../../../internal-utils/safe-json'
+import {deserializePath} from '../../../paths/deserialize-path'
+import {serializePath} from '../../../paths/serialize-path'
 import {getAncestor} from '../../../traversal/get-ancestor'
 import {hasNode} from '../../../traversal/has-node'
 import {isLeafObject} from '../../../traversal/is-leaf-object'
@@ -8,6 +11,7 @@ import {path as editorPath} from '../../editor/path'
 import {start as editorStart} from '../../editor/start'
 import type {BaseEditor, Editor} from '../../interfaces/editor'
 import type {EngineOperation} from '../../interfaces/operation'
+import type {Path} from '../../interfaces/path'
 import type {Point} from '../../interfaces/point'
 import type {Range} from '../../interfaces/range'
 import type {RangeRef} from '../../interfaces/range-ref'
@@ -328,9 +332,10 @@ export const DOMEditor: DOMEditorInterface = {
 
   hasRange: (editor, range) => {
     const {anchor, focus} = range
-    return (
-      hasNode(editor.snapshot, anchor.path) &&
-      hasNode(editor.snapshot, focus.path)
+    return [anchor, focus].every(
+      (point) =>
+        hasNode(editor.snapshot, point.path) ||
+        isEmptyFieldPoint(editor.snapshot, point),
     )
   },
 
@@ -355,6 +360,20 @@ export const DOMEditor: DOMEditorInterface = {
   },
 
   toDOMPoint: (editor, point) => {
+    if (isEmptyFieldPoint(editor.snapshot, point)) {
+      // SPIKE: a field point maps to the zero-width text node of the block
+      // the empty field renders, like a block object's spacer.
+      const fieldEl = getEmptyFieldElement(editor, point.path)
+      const domText = fieldEl?.querySelector('[data-pt-zero-width]')
+        ?.childNodes[0]
+      if (domText) {
+        return [domText, 0]
+      }
+      throw new Error(
+        `Cannot find a DOM node for empty field: ${safeStringify(point)}`,
+      )
+    }
+
     const el = getDomNode(editor, point.path)
 
     if (!el) {
@@ -476,6 +495,11 @@ export const DOMEditor: DOMEditorInterface = {
       ? domPoint
       : normalizeDOMPoint(domPoint)
     const parentNode = nearestNode.parentNode as DOMElement
+
+    const emptyFieldPoint = toEmptyFieldPoint(editor, nearestNode)
+    if (emptyFieldPoint) {
+      return emptyFieldPoint as T extends true ? Point | null : Point
+    }
     let textNode: DOMElement | null = null
     let offset = 0
 
@@ -939,4 +963,45 @@ export const DOMEditor: DOMEditorInterface = {
 
     return range as unknown as T extends true ? Range | null : Range
   },
+}
+
+/**
+ * SPIKE: the element an empty field renders, found by its field path.
+ */
+function getEmptyFieldElement(
+  editor: Editor,
+  fieldPath: Path,
+): HTMLElement | undefined {
+  const editorEl = editor.domElement
+  if (!editorEl) {
+    return undefined
+  }
+  const element = editorEl.querySelector(
+    `[data-pt-empty-field="${CSS.escape(serializePath(fieldPath))}"]`,
+  )
+  return element instanceof HTMLElement &&
+    element.closest('[data-pt-editor]') === editorEl
+    ? element
+    : undefined
+}
+
+/**
+ * SPIKE: a DOM position inside the block an empty field renders maps to the
+ * field point, as long as the field is still empty.
+ */
+function toEmptyFieldPoint(
+  editor: Editor,
+  domNode: DOMNode,
+): Point | undefined {
+  const element = isDOMElement(domNode) ? domNode : domNode.parentElement
+  const fieldEl = element?.closest('[data-pt-empty-field]')
+  if (!fieldEl || fieldEl.closest('[data-pt-editor]') !== editor.domElement) {
+    return undefined
+  }
+  const serialized = fieldEl.getAttribute('data-pt-empty-field') ?? ''
+  const point = {
+    path: serialized === '' ? [] : deserializePath(serialized),
+    offset: 0,
+  }
+  return isEmptyFieldPoint(editor.snapshot, point) ? point : undefined
 }
