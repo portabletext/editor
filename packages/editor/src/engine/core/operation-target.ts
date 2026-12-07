@@ -54,6 +54,17 @@ export function resolveOperationTarget(
   const {path} = operation
 
   if (path.length === 0) {
+    if (
+      editor.snapshot.context.value.length === 0 &&
+      (operation.type === 'unset' ||
+        (operation.type === 'set' &&
+          Array.isArray(operation.value) &&
+          operation.value.length === 0))
+    ) {
+      // SPIKE: emptying a field that is already empty changes nothing, so a
+      // caret at the field point survives.
+      return undefined
+    }
     return operation.type === 'set' || operation.type === 'unset'
       ? {kind: 'root'}
       : undefined

@@ -21,6 +21,10 @@ import {
   reconcileChildChunks,
   type Chunk,
 } from '../../../internal-utils/chunks'
+import {
+  getEmptyContainerField,
+  getEmptyField,
+} from '../../../internal-utils/empty-field'
 import {nodeSegment} from '../../../paths/node-segment'
 import type {ContainerConfig} from '../../../renderers/renderer.types'
 import {isNonArrayObject} from '../../../utils/is-non-array-object'
@@ -35,6 +39,7 @@ import type {
   RenderTextProps,
 } from '../components/editable'
 import type ElementComponentType from '../components/element'
+import {EmptyFieldBlock} from '../components/empty-field-block'
 import ObjectNodeComponent from '../components/object-node'
 import TextComponent from '../components/text'
 import {useDecorationsByChild} from './use-decorations-by-child'
@@ -459,6 +464,27 @@ const useChildren = (
       if (!renderedChunkIds.has(chunkId)) {
         chunkElementCache.delete(chunkId)
       }
+    }
+  }
+
+  if (children.length === 0) {
+    // SPIKE: an empty field renders a text block for display and caret only.
+    // It is not in the value; its DOM carries the field's path.
+    const emptyField = isEditor(node)
+      ? getEmptyField(editor.snapshot, [])
+      : isContainerNode
+        ? getEmptyContainerField(editor.snapshot, parentPath)
+        : undefined
+    if (emptyField) {
+      elements.push(
+        <EmptyFieldBlock
+          key="empty-field"
+          fieldPath={emptyField.fieldPath}
+          showPlaceholder={isEditor(node)}
+          spanType={editor.snapshot.context.schema.span.name}
+          renderLeaf={renderLeaf}
+        />,
+      )
     }
   }
 

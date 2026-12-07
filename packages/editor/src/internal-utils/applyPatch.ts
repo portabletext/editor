@@ -98,6 +98,24 @@ function resolveNegativeIndexes(
   patch: Patch,
 ): Patch | undefined {
   if (
+    patch.type === 'insert' &&
+    patch.path.at(-1) === -1 &&
+    !patch.path.slice(0, -1).some((segment) => isNegativeIndex(segment))
+  ) {
+    const arrayValue =
+      patch.path.length === 1 ? value : getValue(value, patch.path.slice(0, -1))
+    if (Array.isArray(arrayValue) && arrayValue.length === 0) {
+      // SPIKE: like Sanity, an insert at -1 into an empty array inserts its
+      // items, whatever their number or the position.
+      return {
+        ...patch,
+        path: [...patch.path.slice(0, -1), 0],
+        position: 'before',
+      }
+    }
+  }
+
+  if (
     patch.type !== 'set' &&
     patch.type !== 'unset' &&
     patch.type !== 'inc' &&
@@ -436,6 +454,11 @@ function incDecPatch(
 
 function unsetPatch(editor: PortableTextEditorEngine, patch: UnsetPatch) {
   if (patch.path.length === 0) {
+    if (editor.snapshot.context.value.length === 0) {
+      // SPIKE: the field is already empty; the caret stays at the field
+      // point.
+      return false
+    }
     applyDeselect(editor)
   }
 

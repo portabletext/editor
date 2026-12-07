@@ -1,5 +1,9 @@
 import type {PortableTextSpan} from '@portabletext/schema'
 import {getSibling, getSpan} from '@portabletext/traversal'
+import {
+  isFieldShapedPoint,
+  relocateFieldSelection,
+} from '../../internal-utils/empty-field'
 import {getDirtyPaths} from '../../paths/get-dirty-paths'
 import {normalize} from '../editor/normalize'
 import type {Editor} from '../interfaces/editor'
@@ -48,6 +52,7 @@ export const apply: WithEditorFirstArg<Editor['apply']> = (editor, op) => {
   // reads the final op.node._key (apply-operation may re-key nodes to
   // resolve duplicate keys, mutating op.node in place).
   applyOperation(editor, op, target)
+  relocateFieldSelection(editor)
 
   updateDirtyPaths(editor, getDirtyPaths(editor.snapshot.context, op))
 
@@ -75,7 +80,18 @@ export const apply: WithEditorFirstArg<Editor['apply']> = (editor, op) => {
         focus: op.newProperties.focus,
       })
 
-      if (previousSelectionIsCollapsed && newSelectionIsCollapsed) {
+      if (
+        previousSelectionIsCollapsed &&
+        newSelectionIsCollapsed &&
+        isFieldShapedPoint(op.properties.focus)
+      ) {
+        // SPIKE: leaving a field point for the block the first edit inserted
+        // keeps the cursor's marks.
+      } else if (
+        previousSelectionIsCollapsed &&
+        newSelectionIsCollapsed &&
+        !isFieldShapedPoint(op.newProperties.focus)
+      ) {
         const focusSpanEntry = getSpan(
           editor.snapshot,
           op.properties.focus.path,

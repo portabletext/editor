@@ -14,6 +14,7 @@ import type {PortableTextEditorEngine} from '../types/editor-engine'
 import {blockOffsetToSpanSelectionPoint} from '../utils/util.block-offset'
 import {isEqualSelectionPoints} from '../utils/util.is-equal-selection-points'
 import {getBlockKeyFromSelectionPoint} from '../utils/util.selection-point'
+import {getEmptyField} from './empty-field'
 
 type ResolveSelectionEditor = Pick<PortableTextEditorEngine, 'snapshot'>
 
@@ -111,6 +112,11 @@ function resolveSelectionPoint(
       value: editor.snapshot.context.value,
     },
     indexMap: editor.snapshot.indexMap,
+  }
+
+  if (getEmptyField(snapshot, selectionPoint.path)) {
+    // SPIKE: a caret in an empty field points at the field.
+    return {path: selectionPoint.path, offset: 0}
   }
 
   const walk = walkPath(snapshot, selectionPoint.path)

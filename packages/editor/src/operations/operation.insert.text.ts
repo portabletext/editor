@@ -6,6 +6,10 @@ import {
 } from '@portabletext/traversal'
 import {isCollapsedRange} from '../engine/range/is-collapsed-range'
 import {applySelect} from '../internal-utils/apply-selection'
+import {
+  getEmptyField,
+  materializeEmptyField,
+} from '../internal-utils/empty-field'
 import type {OperationImplementation} from './operation.types'
 
 export const insertTextOperationImplementation: OperationImplementation<
@@ -38,6 +42,25 @@ export const insertTextOperationImplementation: OperationImplementation<
   }
 
   let {path, offset} = selection.anchor
+
+  const emptyField = getEmptyField(editor.snapshot, path)
+
+  if (emptyField) {
+    if (operation.text.length === 0) {
+      return
+    }
+    // SPIKE: the first local edit at a field point inserts a real text block
+    // into the field, in the same change as the text.
+    const spanPath = materializeEmptyField(editor, emptyField)
+    applySelect(editor, {path: spanPath, offset: 0})
+    editor.apply({
+      type: 'insert.text',
+      path: spanPath,
+      offset: 0,
+      text: operation.text,
+    })
+    return
+  }
 
   const nodeEntry = getNode(editor.snapshot, path)
 

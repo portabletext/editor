@@ -81,7 +81,14 @@ export function insertNodePatch(
   const arrayFieldPath = path.slice(0, -1)
 
   if (arrayFieldPath.length === 0) {
-    return [insert([operation.node], operation.position, path)]
+    // SPIKE: the first block of an empty root field may land in a document
+    // that has no field yet.
+    return beforeValue.length === 0
+      ? [
+          setIfMissing([], []),
+          insert([operation.node], operation.position, path),
+        ]
+      : [insert([operation.node], operation.position, path)]
   }
 
   return [

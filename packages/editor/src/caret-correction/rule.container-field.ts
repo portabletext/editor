@@ -43,6 +43,11 @@ export function getContainerFieldCorrection(
   )
   const firstChildType = field.of.at(0)
 
+  if (acceptsBlocks && !needsField) {
+    // SPIKE: an empty field that accepts text blocks stays `[]`.
+    return undefined
+  }
+
   let childNode: CaretNode | undefined
   if (acceptsBlocks) {
     childNode = createTextBlock(context, container.placeholderStyle())
