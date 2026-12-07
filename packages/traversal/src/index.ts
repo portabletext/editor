@@ -6,8 +6,13 @@ export {pathContains} from './path-contains'
 export {pathEquals} from './path-equals'
 export {compileContainers} from './schema/compile-containers'
 export type {
+  AnnotationDeclaration,
   BlockObjectDeclaration,
   ContainerDeclaration,
+  DecoratorDeclaration,
+  InlineObjectDeclaration,
+  SpanDeclaration,
+  TextBlockDeclaration,
 } from './schema/compile-containers'
 export type {
   Containers,

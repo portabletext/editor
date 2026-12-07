@@ -1,9 +1,6 @@
 import {compileSchema, defineSchema} from '@portabletext/schema'
 import {describe, expect, test, vi} from 'vitest'
-import {
-  compileContainers,
-  type ContainerDeclaration,
-} from './compile-containers'
+import {compileContainers} from './compile-containers'
 
 describe(compileContainers.name, () => {
   const calloutSchema = compileSchema(
@@ -64,7 +61,7 @@ describe(compileContainers.name, () => {
             {
               kind: 'textBlock',
               type: 'block',
-            } as unknown as ContainerDeclaration,
+            },
           ],
         },
       ]),
@@ -836,7 +833,6 @@ describe('registration warnings', () => {
             of: [
               {kind: 'blockObject', type: 'image'},
               {kind: 'blockObject', type: 'missing'},
-              {kind: 'blockObject', type: '*'},
             ],
           },
         ]),
@@ -864,10 +860,7 @@ describe('registration warnings', () => {
                   {type: 'image'},
                 ],
               },
-              of: [
-                {kind: 'blockObject', type: 'image'},
-                {kind: 'blockObject', type: '*'},
-              ],
+              of: [{kind: 'blockObject', type: 'image'}],
             },
           ],
         ]),
@@ -877,6 +870,90 @@ describe('registration warnings', () => {
           'compileContainers: type "missing" not found in the schema (nested inside "callout"). Declaration skipped.',
         ],
       ])
+    } finally {
+      warnSpy.mockRestore()
+    }
+  })
+
+  test('an editor registration compiles silently, using only its structure', () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const schema = compileSchema(
+        defineSchema({
+          blockObjects: [
+            {
+              name: 'callout',
+              fields: [
+                {
+                  name: 'content',
+                  type: 'array',
+                  of: [{type: 'block'}, {type: 'image'}],
+                },
+              ],
+            },
+            {name: 'image'},
+          ],
+          inlineObjects: [{name: 'stock-ticker'}],
+          decorators: [{name: 'strong'}],
+          annotations: [{name: 'link'}],
+        }),
+      )
+      const render = () => null
+
+      expect(
+        compileContainers(schema, [
+          {
+            kind: 'container',
+            type: 'callout',
+            arrayField: 'content',
+            render,
+            of: [
+              {
+                kind: 'textBlock',
+                type: 'block',
+                render,
+                of: [
+                  {kind: 'span', type: 'span', render},
+                  {kind: 'inlineObject', type: 'stock-ticker', render},
+                  {kind: 'decorator', type: 'strong', render},
+                  {kind: 'annotation', type: 'link', render},
+                ],
+              },
+              {kind: 'blockObject', type: '*', render},
+              {kind: 'blockObject', type: 'image', render},
+            ],
+          },
+        ]),
+      ).toEqual(
+        new Map([
+          [
+            'callout',
+            {
+              kind: 'container',
+              type: 'callout',
+              field: {
+                name: 'content',
+                type: 'array',
+                of: [
+                  {
+                    type: 'block',
+                    styles: [
+                      {name: 'normal', title: 'Normal', value: 'normal'},
+                    ],
+                    decorators: [{name: 'strong', value: 'strong'}],
+                    annotations: [{name: 'link', fields: []}],
+                    lists: [],
+                    inlineObjects: [{name: 'stock-ticker', fields: []}],
+                  },
+                  {type: 'image'},
+                ],
+              },
+              of: [{kind: 'blockObject', type: 'image'}],
+            },
+          ],
+        ]),
+      )
+      expect(warnSpy).not.toHaveBeenCalled()
     } finally {
       warnSpy.mockRestore()
     }

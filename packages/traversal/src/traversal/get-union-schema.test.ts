@@ -2,14 +2,11 @@
 import {compileSchema, defineSchema} from '@portabletext/schema'
 import {describe, expect, test} from 'vitest'
 import {createTestSnapshot} from '../../test-utils/create-test-snapshot'
-import {
-  defineContainer,
-  type Container,
-} from '../../test-utils/define-container'
+import {defineContainer} from '../../test-utils/define-container'
 import {resolveContainers} from '../../test-utils/resolve-containers'
 import {getUnionSchema} from './get-union-schema'
 
-const testRender: Container['render'] = ({children}) => children
+const testRender = ({children}: {children: unknown}) => children
 
 describe(getUnionSchema.name, () => {
   test('returns the root schema when no containers are registered', () => {

@@ -9,6 +9,10 @@ export default defineConfig({
           name: 'unit',
           environment: 'node',
           provide: {withIndexMap: true},
+          typecheck: {
+            enabled: true,
+            include: ['src/**/*.test-d.ts'],
+          },
         },
       },
       {
