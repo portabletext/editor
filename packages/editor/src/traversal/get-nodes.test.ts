@@ -899,11 +899,11 @@ describe(getNodes.name, () => {
     })
   })
 
-  describe('from/to range when `blockIndexMap` has no entries', () => {
+  describe('from/to range when `indexMap` has no entries', () => {
     test('a root block after the range yields nothing', () => {
       const snapshot = {
         context: testbed.snapshot.context,
-        blockIndexMap: new Map<string, number>(),
+        indexMap: new Map<string, number>(),
       }
 
       const nodes = [
@@ -920,7 +920,7 @@ describe(getNodes.name, () => {
     test('a table cell after the range yields nothing', () => {
       const snapshot = {
         context: testbed.snapshot.context,
-        blockIndexMap: new Map<string, number>(),
+        indexMap: new Map<string, number>(),
       }
 
       const nodes = [
@@ -951,7 +951,7 @@ describe(getNodes.name, () => {
     })
   })
 
-  describe('from/to range when `blockIndexMap` predates an insert', () => {
+  describe('from/to range when `indexMap` predates an insert', () => {
     test('blocks inserted before the `to` block are in range', () => {
       const keyGenerator = createTestKeyGenerator()
       const fooBlock = {
@@ -989,7 +989,7 @@ describe(getNodes.name, () => {
       })
       const snapshot = {
         context: snapshotAfterInsert.context,
-        blockIndexMap: snapshotBeforeInsert.blockIndexMap,
+        indexMap: snapshotBeforeInsert.indexMap,
       }
 
       const nodes = [
@@ -1065,7 +1065,7 @@ describe(getNodes.name, () => {
       })
       const snapshot = {
         context: snapshotAfterInsert.context,
-        blockIndexMap: snapshotBeforeInsert.blockIndexMap,
+        indexMap: snapshotBeforeInsert.indexMap,
       }
 
       const nodes = [

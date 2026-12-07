@@ -231,4 +231,32 @@ describe(pathContains.name, () => {
       ),
     ).toBe(true)
   })
+
+  test('a segment with a number `_key` does not contain itself', () => {
+    const segment = {_key: 1} as never
+
+    expect(pathContains([segment], [segment, 'text'])).toBe(false)
+  })
+
+  test('a segment with a number `_key` in the descendant past the ancestor is not contained', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const segment = {_key: 1} as never
+
+    expect(
+      pathContains([{_key: blockKey}], [{_key: blockKey}, 'children', segment]),
+    ).toBe(false)
+  })
+
+  test('the empty path does not contain a path with an `undefined` segment', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const segment = undefined as never
+
+    expect(pathContains([], [{_key: blockKey}, segment])).toBe(false)
+  })
+
+  test('an index tuple contains a path inside it when the bounds are the same', () => {
+    expect(pathContains([[0, '']], [[0, ''], 'children'])).toBe(true)
+  })
 })

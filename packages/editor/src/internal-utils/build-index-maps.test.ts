@@ -4,8 +4,8 @@ import {
   type PortableTextBlock,
 } from '@portabletext/schema'
 import {describe, expect, test} from 'vitest'
-import {BlockIndexMap} from './block-index-map'
 import {buildIndexMaps} from './build-index-maps'
+import {IndexMap} from './index-map'
 
 function textBlock(_key: string): PortableTextBlock {
   return {
@@ -29,11 +29,11 @@ const schema = compileSchema(
 )
 
 describe(buildIndexMaps.name, () => {
-  const blockIndexMap = new BlockIndexMap()
+  const indexMap = new IndexMap()
 
   test('empty', () => {
-    buildIndexMaps({schema, containers: new Map(), value: []}, {blockIndexMap})
-    expect(blockIndexMap).toEqual(new BlockIndexMap())
+    buildIndexMaps({schema, containers: new Map(), value: []}, {indexMap})
+    expect(indexMap).toEqual(new IndexMap())
   })
 
   test('text blocks with children', () => {
@@ -43,10 +43,10 @@ describe(buildIndexMaps.name, () => {
         containers: new Map(),
         value: [textBlock('k0'), textBlock('k1')],
       },
-      {blockIndexMap},
+      {indexMap},
     )
-    expect(blockIndexMap).toEqual(
-      new BlockIndexMap([
+    expect(indexMap).toEqual(
+      new IndexMap([
         ['[_key=="k0"]', 0],
         ['[_key=="k0"].children[_key=="k0-s0"]', 0],
         ['[_key=="k1"]', 1],
@@ -62,10 +62,10 @@ describe(buildIndexMaps.name, () => {
         containers: new Map(),
         value: [textBlock('k0'), {_key: 'k1', _type: 'image'}, textBlock('k2')],
       },
-      {blockIndexMap},
+      {indexMap},
     )
-    expect(blockIndexMap).toEqual(
-      new BlockIndexMap([
+    expect(indexMap).toEqual(
+      new IndexMap([
         ['[_key=="k0"]', 0],
         ['[_key=="k0"].children[_key=="k0-s0"]', 0],
         ['[_key=="k1"]', 1],

@@ -12,7 +12,7 @@ import {walkPath} from './walk-path'
  * A numeric last segment is an index into the raw array, which can hold
  * non-object entries that `children` leaves out. The path is walked and the
  * node found is mapped back into `children`. A keyed last segment uses
- * `blockIndexMap` when every segment before it is keyed, checks the entry at
+ * `indexMap` when every segment before it is keyed, checks the entry at
  * the mapped index, and falls back to a linear scan.
  *
  * Callers pass the snapshot rather than reading a live one, because some
@@ -57,7 +57,7 @@ export function resolveChildEntryIndex(
   }
 
   if (fullyKeyed) {
-    const mappedIndex = snapshot.blockIndexMap.get(serializePath(childPath))
+    const mappedIndex = snapshot.indexMap.get(serializePath(childPath))
     if (
       mappedIndex !== undefined &&
       children[mappedIndex]?.node._key === lastSegment._key

@@ -14,15 +14,15 @@ import {
 import {createTestKeyGenerator} from '@portabletext/test'
 import {beforeEach, describe, expect, it, test} from 'vitest'
 import {createActor} from 'xstate'
-import {buildBlockIndexMap} from '../../test-utils/build-block-index-map'
+import {buildIndexMap} from '../../test-utils/build-index-map'
 import {createTestSnapshot} from '../../test-utils/create-test-snapshot'
 import {editorMachine} from '../editor/editor-machine'
 import {plugins} from '../engine-plugins/engine-plugins'
 import {createEditor} from '../engine/create-editor'
 import type {Node} from '../engine/interfaces/node'
 import {defaultKeyGenerator} from '../utils/key-generator'
-import {BlockIndexMap} from './block-index-map'
 import {buildIndexMaps} from './build-index-maps'
+import {IndexMap} from './index-map'
 import {
   insertNodePatch,
   operationToPatches,
@@ -42,9 +42,9 @@ const editorActor = createActor(editorMachine, {
 })
 const e = createEditor()
 e.containers = new Map()
-e.blockIndexMap = new BlockIndexMap()
+e.indexMap = new IndexMap()
 e.snapshot = {
-  blockIndexMap: e.blockIndexMap,
+  indexMap: e.indexMap,
   context: {
     containers: new Map(),
     converters: [],
@@ -239,7 +239,7 @@ describe(textPatch.name, () => {
         value: editor.snapshot.context.value as Array<PortableTextBlock>,
       },
       {
-        blockIndexMap: editor.blockIndexMap,
+        indexMap: editor.indexMap,
       },
     )
     editor.onChange()
@@ -307,7 +307,7 @@ describe(textPatch.name, () => {
             containers: new Map(),
             value: blockObjectChildren,
           },
-          blockIndexMap: buildBlockIndexMap(
+          indexMap: buildIndexMap(
             blockObjectSchema,
             new Map(),
             blockObjectChildren,

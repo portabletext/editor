@@ -1,4 +1,5 @@
 import type {Path} from '@portabletext/patches'
+import {primitiveOrRangeSegmentEquals} from './internal-utils/range-segment'
 import {isKeyedSegment} from './is-keyed-segment'
 
 /**
@@ -6,7 +7,9 @@ import {isKeyedSegment} from './is-keyed-segment'
  * segment at every position.
  *
  * Keyed segments compare by `_key`, so `{_key: 'b1'}` equals any other
- * `{_key: 'b1'}`. Numbers and strings compare by identity. A keyed segment
+ * `{_key: 'b1'}`. Numbers and strings compare by value, and index tuples such
+ * as `[0, '']` by their bounds. A segment outside the `Path` type, such as
+ * `{_key: 1}` or `undefined`, never equals anything. A keyed segment
  * never equals an index segment, even when both address the same node in a
  * document, because the comparison reads the paths only.
  *
@@ -35,7 +38,7 @@ export function pathEquals(path: Path, another: Path): boolean {
       if (segment._key !== otherSegment._key) {
         return false
       }
-    } else if (segment !== otherSegment) {
+    } else if (!primitiveOrRangeSegmentEquals(segment, otherSegment)) {
       return false
     }
   }

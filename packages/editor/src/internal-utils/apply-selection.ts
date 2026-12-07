@@ -89,7 +89,7 @@ export function selectionHasInvalidPath(
       containers: editor.snapshot.context.containers,
       value: editor.snapshot.context.value,
     },
-    blockIndexMap: editor.snapshot.blockIndexMap,
+    indexMap: editor.snapshot.indexMap,
   }
 
   return [selection.anchor, selection.focus].some(
@@ -113,7 +113,7 @@ function resolveSelectionPoint(
       containers: editor.snapshot.context.containers,
       value: editor.snapshot.context.value,
     },
-    blockIndexMap: editor.snapshot.blockIndexMap,
+    indexMap: editor.snapshot.indexMap,
   }
 
   const walk = walkPath(snapshot, selectionPoint.path)

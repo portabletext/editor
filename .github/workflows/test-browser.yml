@@ -14,6 +14,9 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+permissions:
+  contents: read
+
 # Each browser runs as three parts: the editor's suite split into two Vitest
 # shards, and one job for every other package. The rulesets on `main` and
 # `next` require the check names `Browser tests (<browser>)`, so one job per
@@ -52,7 +55,7 @@ jobs:
 
     steps: &steps
       - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@v6
         with:
           node-version: lts/*

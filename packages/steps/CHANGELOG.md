@@ -1,5 +1,12 @@
 # @portabletext/steps
 
+## 1.0.3
+
+### Patch Changes
+
+- Updated dependencies [[`58c3344`](https://github.com/portabletext/editor/commit/58c33442824699850fb90cf7cb5b779f2fffacee), [`dec49f6`](https://github.com/portabletext/editor/commit/dec49f6e3b095e870e9899153c366d7260f376d8), [`af41a64`](https://github.com/portabletext/editor/commit/af41a6411e2e873a1325ccdf9320ebb28b7bf789), [`07628e1`](https://github.com/portabletext/editor/commit/07628e1002b732b8f12a669cb4f5263dda6bbcf3)]:
+  - @portabletext/traversal@1.1.0
+
 ## 1.0.2
 
 ### Patch Changes

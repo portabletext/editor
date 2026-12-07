@@ -131,7 +131,7 @@ function isRootBlock(
 ): boolean {
   return (
     blockKey !== undefined &&
-    editor.blockIndexMap.has(serializePath([{_key: blockKey}]))
+    editor.indexMap.has(serializePath([{_key: blockKey}]))
   )
 }
 

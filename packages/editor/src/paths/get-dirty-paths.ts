@@ -181,7 +181,7 @@ export function getDirtyPaths(
           // A keyless node gets its first key. It was never dirtied by
           // name, so dirty it and its subtree now.
           keyedNode = walkedNode(
-            walkPath({context, blockIndexMap: new Map()}, nodePath),
+            walkPath({context, indexMap: new Map()}, nodePath),
           )?.node
           dirtyPath = [...dirtyPath.slice(0, -1), {_key: op.value}]
         }
@@ -293,10 +293,7 @@ export function getDirtyPaths(
           nodePath.length === 0
             ? undefined
             : walkedNode(
-                walkPath(
-                  {context, blockIndexMap: new Map()},
-                  parentPath(op.path),
-                ),
+                walkPath({context, indexMap: new Map()}, parentPath(op.path)),
               )
         const children =
           nodePath.length === 0

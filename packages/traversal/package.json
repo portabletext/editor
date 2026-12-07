@@ -1,6 +1,6 @@
 {
   "name": "@portabletext/traversal",
-  "version": "1.0.2",
+  "version": "1.1.0",
   "description": "Find, compare and walk the nodes of any Portable Text document",
   "keywords": [
     "path",
@@ -45,12 +45,13 @@
     "clean": "del .turbo && del dist && del node_modules",
     "dev": "pkg-utils watch",
     "test": "vitest --run",
-    "test:unit": "vitest --run --project unit",
-    "test:unit:watch": "vitest --project unit",
+    "test:unit": "vitest --run --project 'unit*'",
+    "test:unit:watch": "vitest --project 'unit*'",
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@portabletext/patches": "workspace:^"
+    "@portabletext/patches": "workspace:^",
+    "@portabletext/schema": "workspace:^"
   },
   "devDependencies": {
     "@portabletext/test": "workspace:^",

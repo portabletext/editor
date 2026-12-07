@@ -5,8 +5,8 @@ import {
 } from '@portabletext/schema'
 import {createTestKeyGenerator} from '@portabletext/test'
 import {createEditor} from '../src/engine/create-editor'
-import {BlockIndexMap} from '../src/internal-utils/block-index-map'
 import {buildIndexMaps} from '../src/internal-utils/build-index-maps'
+import {IndexMap} from '../src/internal-utils/index-map'
 import {resolveContainers} from '../src/schema/resolve-containers-batch'
 import type {PortableTextEditorEngine} from '../src/types/editor-engine'
 
@@ -24,13 +24,14 @@ export function createBareEditor(
 ): PortableTextEditorEngine {
   const editor = createEditor() as PortableTextEditorEngine
   const containers = resolveContainers(schema, [])
-  const blockIndexMap = new BlockIndexMap()
-  buildIndexMaps({schema, containers, value}, {blockIndexMap})
+  const indexMap = new IndexMap()
+  buildIndexMaps({schema, containers, value}, {indexMap})
   editor.containers = new Map()
-  editor.blockIndexMap = blockIndexMap
+  editor.indexMap = indexMap
   editor.verifiedUniqueChildGroups = new Set()
   editor.snapshot = {
-    blockIndexMap,
+    indexMap,
+    blockIndexMap: indexMap,
     context: {
       containers,
       converters: [],

@@ -10,8 +10,8 @@ import {withRemoteChanges} from '../../engine-plugins/engine-plugin.remote-chang
 import {pluginUndoing} from '../../engine-plugins/engine-plugin.undoing'
 import {pluginWithoutHistory} from '../../engine-plugins/engine-plugin.without-history'
 import {withoutPatching} from '../../engine-plugins/engine-plugin.without-patching'
-import {BlockIndexMap} from '../../internal-utils/block-index-map'
 import {buildIndexMaps} from '../../internal-utils/build-index-maps'
+import {IndexMap} from '../../internal-utils/index-map'
 import {selectOperationImplementation} from '../../operations/operation.select'
 import {defineContainer, type Container} from '../../renderers/renderer.types'
 import {
@@ -32,10 +32,11 @@ function createBareEditor(value: Array<PortableTextBlock>): Editor {
   const editor = createEditor()
 
   editor.containers = new Map()
-  editor.blockIndexMap = new BlockIndexMap()
+  editor.indexMap = new IndexMap()
   editor.verifiedUniqueChildGroups = new Set()
   editor.snapshot = {
-    blockIndexMap: editor.blockIndexMap,
+    indexMap: editor.indexMap,
+    blockIndexMap: editor.indexMap,
     context: {
       containers: new Map(),
       converters: [],
@@ -456,10 +457,7 @@ describe('operation channel', () => {
     ]
     const editor = createBareEditor(value)
     const containers = resolveContainers(schema, publicContainers)
-    buildIndexMaps(
-      {schema, containers, value},
-      {blockIndexMap: editor.blockIndexMap},
-    )
+    buildIndexMaps({schema, containers, value}, {indexMap: editor.indexMap})
     editor.containers = resolveContainersRich(schema, publicContainers)
     editor.snapshot.context.schema = schema
     editor.snapshot.context.containers = containers
