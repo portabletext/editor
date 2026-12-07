@@ -3,7 +3,7 @@ import type {
   PortableTextSpan,
   PortableTextTextBlock,
 } from '@portabletext/schema'
-import type {ReactElement} from 'react'
+import type {ReactElement, ReactNode} from 'react'
 import type {Path} from '../engine/interfaces/path'
 import type {ChildArrayField} from '../schema/resolve-containers'
 
@@ -238,7 +238,30 @@ export type Container = {
    * `InlineObject`) belong in `TextBlock.of`, not here.
    */
   of?: ReadonlyArray<Container | TextBlock | BlockObject>
+  /**
+   * SPIKE: rendered in normal flow after the caret when this container's
+   * field is empty.
+   */
+  placeholder?: ContainerPlaceholder
 }
+
+/**
+ * @public
+ * SPIKE: props for a container's empty-field placeholder. `node` and `path`
+ * are the container's own.
+ */
+export type ContainerPlaceholderProps = {
+  node: PortableTextObject
+  path: Path
+  focused: boolean
+}
+
+/**
+ * @public
+ */
+export type ContainerPlaceholder = (
+  props: ContainerPlaceholderProps,
+) => ReactNode
 
 /**
  * @public
@@ -471,6 +494,7 @@ export function defineContainer<const TType extends string>(config: {
     renderDefault: (props: ContainerRenderProps) => ReactElement
   }) => ReactElement
   of?: ReadonlyArray<Container | TextBlock | BlockObject>
+  placeholder?: ContainerPlaceholder
 }): Container {
   return {kind: 'container', ...config} as unknown as Container
 }

@@ -46,6 +46,21 @@ test('Scenario: Typing kyou twice into an empty block with a placeholder', async
   expect(run.text).toEqual('Kyou kyou ')
 })
 
+// SPIKE: the editor starts from `[]` and renders the placeholder in normal flow after the caret span, not absolutely positioned.
+test('Scenario: Typing kyou twice into an empty editor with an in-flow placeholder', async (context) => {
+  const run = await runOnDevice(context, {
+    keyboard: 'en',
+    url: 'http://localhost:8765/editor.html?empty=1&placeholder=Write',
+    prefix: '',
+    steps: [
+      {type: 'compose', letters: 'kyou', commit: 'space'},
+      {type: 'compose', letters: 'kyou', commit: 'space'},
+    ],
+  })
+
+  expect(run.text).toEqual('Kyou kyou ')
+})
+
 test('Scenario: Typing kyou twice after existing text', async (context) => {
   const run = await runOnDevice(context, {
     keyboard: 'en',

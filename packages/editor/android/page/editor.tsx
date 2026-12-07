@@ -15,18 +15,25 @@ const schemaDefinition = defineSchema({styles: [{name: 'normal'}]})
 const params = new URLSearchParams(location.search)
 const prefix = params.get('prefix') ?? ''
 const placeholder = params.get('placeholder')
+// SPIKE: `?empty=1` starts from `[]`, so the editor renders its empty-field
+// slot, with `placeholder` in normal flow after the caret.
+const empty = params.get('empty') === '1'
 
 const keyGenerator = createTestKeyGenerator()
 
-const initialValue = [
-  {
-    _type: 'block',
-    _key: keyGenerator(),
-    style: 'normal',
-    markDefs: [],
-    children: [{_type: 'span', _key: keyGenerator(), text: prefix, marks: []}],
-  },
-]
+const initialValue = empty
+  ? []
+  : [
+      {
+        _type: 'block',
+        _key: keyGenerator(),
+        style: 'normal',
+        markDefs: [],
+        children: [
+          {_type: 'span', _key: keyGenerator(), text: prefix, marks: []},
+        ],
+      },
+    ]
 
 function Probe() {
   const editor = useEditor()
