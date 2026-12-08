@@ -39,12 +39,12 @@ const schemaDefinition = defineSchema({
   ],
 })
 
-const cell = (key: string, text: string) => ({
+const cell = (key: string, text: string, blockType = 'block') => ({
   _type: 'cell',
   _key: key,
   value: [
     {
-      _type: 'block',
+      _type: blockType,
       _key: `b-${key}`,
       style: 'normal',
       markDefs: [],
@@ -126,13 +126,14 @@ function pastedCell(
   blockKey: string,
   spanKey: string,
   text: string,
+  blockType = 'block',
 ) {
   return {
     _type: 'cell',
     _key: cellKey,
     value: [
       {
-        _type: 'block',
+        _type: blockType,
         _key: blockKey,
         style: 'normal',
         markDefs: [],
@@ -403,6 +404,81 @@ describe('pasting a table fragment into a table', () => {
               _type: 'row',
               _key: 'r1',
               cells: [cell('c10', 'C'), cell('c11', 'D')],
+            },
+          ],
+        },
+      ])
+    })
+  })
+})
+
+describe('pasting a table fragment with a renamed root text block', () => {
+  test('Scenario: a fragment extending past the bottom pads the grown row with renamed text blocks', async () => {
+    const {editor} = await createTestEditor({
+      keyGenerator: createTestKeyGenerator(),
+      schemaDefinition: defineSchema({
+        ...schemaDefinition,
+        block: {name: 'text'},
+      }),
+      initialValue: [
+        {
+          _type: 'table',
+          _key: 't0',
+          rows: [
+            {
+              _type: 'row',
+              _key: 'r0',
+              cells: [cell('c00', 'A', 'text'), cell('c01', 'B', 'text')],
+            },
+          ],
+        },
+      ],
+      children: <TablePlugin />,
+    })
+    editor.send({type: 'focus'})
+    const caret = {
+      anchor: {path: spanPath('c00'), offset: 1},
+      focus: {path: spanPath('c00'), offset: 1},
+    }
+    editor.send({type: 'select', at: caret})
+    expect(editor.getSnapshot().context.selection?.focus.offset).toBe(1)
+
+    pasteFragment(
+      editor,
+      [
+        {
+          _type: 'table',
+          _key: 'x-t',
+          rows: [
+            {_type: 'row', _key: 'x-r0', cells: [cell('x-c0', 'P', 'text')]},
+            {_type: 'row', _key: 'x-r1', cells: [cell('x-c1', 'Q', 'text')]},
+          ],
+        },
+      ],
+      caret,
+    )
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'table',
+          _key: 't0',
+          rows: [
+            {
+              _type: 'row',
+              _key: 'r0',
+              cells: [
+                pastedCell('c00', 'k2', 'k3', 'P', 'text'),
+                cell('c01', 'B', 'text'),
+              ],
+            },
+            {
+              _type: 'row',
+              _key: 'k4',
+              cells: [
+                pastedCell('k5', 'k6', 'k7', 'Q', 'text'),
+                pastedCell('k8', 'k9', 'k10', '', 'text'),
+              ],
             },
           ],
         },
