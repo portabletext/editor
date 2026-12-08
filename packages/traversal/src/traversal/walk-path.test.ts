@@ -3845,3 +3845,161 @@ describe('walkPath with siblings that share a key', () => {
     ])
   })
 })
+
+describe('walkPath with a childField', () => {
+  test('a mark definition is a walked node when the child field follows the path', () => {
+    const fooSpan = {_key: 's0', _type: 'span', text: 'foo'}
+    const link = {_key: 'l0', _type: 'link', href: 'https://a'}
+    const block = {
+      _key: 'b0',
+      _type: 'block',
+      children: [fooSpan],
+      markDefs: [link],
+    }
+    const value = [block]
+    const walk = walkPath(
+      snapshotOf(value),
+      [{_key: 'b0'}, 'markDefs', {_key: 'l0'}],
+      {
+        childField: (node, pathField) =>
+          pathField !== undefined &&
+          Array.isArray((node.node as Record<string, unknown>)[pathField])
+            ? {name: pathField}
+            : undefined,
+      },
+    )
+
+    expect(walk.status).toEqual('found')
+    if (walk.status !== 'found') {
+      return
+    }
+    expect(walk.rest).toEqual([])
+    expect(
+      walk.nodes.map((n) => ({
+        node: n.node,
+        kind: n.kind,
+        path: n.path,
+        segmentIndex: n.segmentIndex,
+        index: n.index,
+        siblings: n.siblings,
+        container: n.container,
+        children: n.children,
+      })),
+    ).toEqual([
+      {
+        node: block,
+        kind: undefined,
+        path: [{_key: 'b0'}],
+        segmentIndex: 0,
+        index: 0,
+        siblings: value,
+        container: undefined,
+        children: {children: [link], fieldName: 'markDefs', parent: undefined},
+      },
+      {
+        node: link,
+        kind: undefined,
+        path: [{_key: 'b0'}, 'markDefs', {_key: 'l0'}],
+        segmentIndex: 2,
+        index: 0,
+        siblings: [link],
+        container: undefined,
+        children: undefined,
+      },
+    ])
+  })
+
+  test('every node has no kind, where the same walk without a childField has one', () => {
+    const fooSpan = {_key: 's0', _type: 'span', text: 'foo'}
+    const block = {_key: 'b0', _type: 'block', children: [fooSpan]}
+    const value = [block]
+    const path = [{_key: 'b0'}, 'children', {_key: 's0'}]
+    const walk = walkPath(snapshotOf(value), path, {
+      childField: (_node, pathField) =>
+        pathField === undefined ? undefined : {name: pathField},
+    })
+    const schemaWalk = walkPath(snapshotOf(value), path)
+
+    expect(walk.status).toEqual('found')
+    if (walk.status !== 'found') {
+      return
+    }
+    expect(walk.nodes.map((n) => n.kind)).toEqual([undefined, undefined])
+    expect(schemaWalk.status).toEqual('found')
+    if (schemaWalk.status !== 'found') {
+      return
+    }
+    expect(schemaWalk.nodes.map((n) => n.kind)).toEqual(['text block', 'span'])
+  })
+
+  test('the parent the child field returns is the container of the nodes inside', () => {
+    const block = {_key: 'b0', _type: 'block', children: []}
+    const callout = {_key: 'c0', _type: 'callout', content: [block]}
+    const value = [callout]
+    const walk = walkPath<{type: string}>(
+      snapshotOf(value),
+      [{_key: 'c0'}, 'content', {_key: 'b0'}],
+      {
+        childField: (node) =>
+          node.node._type === 'callout'
+            ? {name: 'content', parent: {type: 'callout'}}
+            : undefined,
+      },
+    )
+
+    expect(walk.status).toEqual('found')
+    if (walk.status !== 'found') {
+      return
+    }
+    expect(
+      walk.nodes.map((n) => ({
+        node: n.node,
+        container: n.container,
+        children: n.children,
+      })),
+    ).toEqual([
+      {
+        node: callout,
+        container: undefined,
+        children: {
+          children: [block],
+          fieldName: 'content',
+          parent: {type: 'callout'},
+        },
+      },
+      {node: block, container: {type: 'callout'}, children: undefined},
+    ])
+  })
+
+  test('a child field naming an absent field holds no children, so the node under it is missing', () => {
+    const callout = {_key: 'c0', _type: 'callout'}
+    const value = [callout]
+    const walk = walkPath(snapshotOf(value), [{_key: 'c0'}, 'content', 0], {
+      childField: () => ({name: 'content'}),
+    })
+
+    expect(walk.status).toEqual('missing')
+    if (walk.status !== 'missing') {
+      return
+    }
+    expect(walk.siblings).toEqual([])
+    expect(walk.segmentIndex).toEqual(2)
+    expect(walk.nodes.map((n) => n.node)).toEqual([callout])
+  })
+
+  test('a child field naming a field that is not an array holds no children', () => {
+    const callout = {_key: 'c0', _type: 'callout', content: 'foo'}
+    const value = [callout]
+    const walk = walkPath(snapshotOf(value), [{_key: 'c0'}], {
+      childField: () => ({name: 'content'}),
+    })
+
+    expect(walk.status).toEqual('found')
+    if (walk.status !== 'found') {
+      return
+    }
+    expect(walk.nodes.map((n) => n.children)).toEqual([
+      {children: [], fieldName: 'content', parent: undefined},
+    ])
+  })
+})

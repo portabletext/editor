@@ -33,10 +33,6 @@ export function isEditableContainer(
   // ancestor (chain validity falls out of the single descent), so the
   // single call below answers both "is the node here a container?" and
   // "is the ancestor chain valid?" in one walk.
-  const resolved = resolveContainerAt(
-    snapshot.context.containers,
-    snapshot.context.value,
-    entry.path,
-  )
+  const resolved = resolveContainerAt(snapshot, entry.path)
   return !!(resolved && 'field' in resolved)
 }
