@@ -182,3 +182,17 @@ Feature: Markdown Behaviors
       | "h4"  |
       | "h5"  |
       | "h6"  |
+
+  Scenario Outline: Pair shortcuts follow CommonMark flanking rules
+    Given the editor state is "B: |"
+    When the editor is focused
+    And <text> is typed
+    Then the editor state is <new state>
+
+    Examples:
+      | text                            | new state                            |
+      | "dataset_assets_upoad_from_url" | "B: dataset_assets_upoad_from_url\|" |
+      | "my_var and other_var"          | "B: my_var and other_var\|"          |
+      | "2*3*4"                         | "B: 2[em:3]4\|"                      |
+      | "*foo**bar*"                    | "B: [em:foobar\|]"                   |
+      | "foo _bar_ baz"                 | "B: foo [em:bar] baz\|"              |

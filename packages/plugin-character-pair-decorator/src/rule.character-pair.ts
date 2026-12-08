@@ -42,7 +42,7 @@ export function createCharacterPairRule(config: {
   return defineInputRule({
     // `$`-anchored: the pair must close at the insertion point, so at most
     // one match fires per insert.
-    on: new RegExp(`${pairRegex}$`),
+    on: new RegExp(`${pairRegex}$`, 'u'),
     // A pair only deletes its markers, so a match whose CONTENT spans an
     // inline object is harmless and must decorate (`**bo`, insert an
     // object, `ld**`). An inline object anywhere else in the match, between

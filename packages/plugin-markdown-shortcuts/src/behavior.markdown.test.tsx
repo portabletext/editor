@@ -16,6 +16,21 @@ Feature({
       const {editor, locator} = await createTestEditor({
         children: (
           <MarkdownShortcutsPlugin
+            boldDecorator={({context}) =>
+              context.schema.decorators.find(
+                (decorator) => decorator.name === 'strong',
+              )?.name
+            }
+            codeDecorator={({context}) =>
+              context.schema.decorators.find(
+                (decorator) => decorator.name === 'code',
+              )?.name
+            }
+            italicDecorator={({context}) =>
+              context.schema.decorators.find(
+                (decorator) => decorator.name === 'em',
+              )?.name
+            }
             defaultStyle={({context}) => context.schema.styles[0]?.name}
             headingStyle={({context, props}) =>
               context.schema.styles.find(
@@ -36,7 +51,7 @@ Feature({
         ),
         schemaDefinition: defineSchema({
           annotations: [{name: 'comment'}, {name: 'link'}],
-          decorators: [{name: 'em'}, {name: 'strong'}],
+          decorators: [{name: 'code'}, {name: 'em'}, {name: 'strong'}],
           blockObjects: [{name: 'image'}, {name: 'break'}],
           inlineObjects: [{name: 'stock-ticker'}],
           lists: [{name: 'bullet'}, {name: 'number'}],
