@@ -1,8 +1,12 @@
+import {
+  walkPath,
+  type TraversalSnapshot,
+  type WalkedNode,
+} from '@portabletext/traversal'
 import type {Node} from '../engine/interfaces/node'
 import type {Path} from '../engine/interfaces/path'
+import {hasNodeSegmentFrom} from '../paths/walked-node'
 import {isNonArrayObject} from '../utils/is-non-array-object'
-import type {TraversalSnapshot} from './traversal-snapshot'
-import {hasNodeSegmentFrom, structuralFieldName, walkPath} from './walk-path'
 
 /**
  * Result of walking a path against a snapshot.
@@ -18,7 +22,7 @@ import {hasNodeSegmentFrom, structuralFieldName, walkPath} from './walk-path'
  * benign race (the node removed by a concurrent edit) produce the
  * same state, so they cannot be told apart.
  */
-export type ResolveNodeResult =
+type ResolveNodeResult =
   | {status: 'found'; entry: {node: Node; path: Path}}
   | {status: 'missing'}
   | {status: 'unreachable'; owner: {node: Node; path: Path} | undefined}
@@ -49,4 +53,16 @@ export function resolveNode(
   }
 
   return {status: 'found', entry}
+}
+
+/**
+ * The node's structural child field, named by its kind or registration even
+ * when the field holds no array.
+ */
+function structuralFieldName(node: WalkedNode): string | undefined {
+  if (node.children) {
+    return node.children.fieldName
+  }
+
+  return node.kind === 'text block' ? 'children' : undefined
 }

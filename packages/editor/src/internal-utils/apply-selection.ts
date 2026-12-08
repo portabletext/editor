@@ -1,5 +1,11 @@
 import {isSpan, isTextBlock} from '@portabletext/schema'
-import {getChildren, getLeaf, getNode, isBlock} from '@portabletext/traversal'
+import {
+  getChildren,
+  getLeaf,
+  getNode,
+  isBlock,
+  walkPath,
+} from '@portabletext/traversal'
 import {end as editorEnd} from '../engine/editor/end'
 import {start as editorStart} from '../engine/editor/start'
 import type {Path} from '../engine/interfaces/path'
@@ -8,7 +14,7 @@ import type {Range} from '../engine/interfaces/range'
 import {isPoint} from '../engine/point/is-point'
 import {pointEquals} from '../engine/point/point-equals'
 import {isRange} from '../engine/range/is-range'
-import {walkedNode, walkPath} from '../traversal/walk-path'
+import {walkedNode} from '../paths/walked-node'
 import type {EditorSelection} from '../types/editor'
 import type {PortableTextEditorEngine} from '../types/editor-engine'
 import {blockOffsetToSpanSelectionPoint} from '../utils/util.block-offset'

@@ -1,7 +1,7 @@
 import type {Path} from '../engine/interfaces/path'
-import {resolveNode} from '../traversal/get-node'
 import type {PortableTextEditorEngine} from '../types/editor-engine'
 import {isKeyedSegment} from '../utils/util.is-keyed-segment'
+import {resolveNode} from './resolve-node'
 import {safeStringify} from './safe-json'
 
 /**

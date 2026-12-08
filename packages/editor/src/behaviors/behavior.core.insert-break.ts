@@ -4,6 +4,7 @@ import {
   getPathSubSchema,
   getBlock,
   isBlock,
+  getNodes,
 } from '@portabletext/traversal'
 import type {Path} from '../engine/interfaces/path'
 import {getDefaultStyle} from '../selectors/selector.get-default-style'
@@ -14,7 +15,6 @@ import {isAtTheEndOfBlock} from '../selectors/selector.is-at-the-end-of-block'
 import {isAtTheStartOfBlock} from '../selectors/selector.is-at-the-start-of-block'
 import {isSelectionCollapsed} from '../selectors/selector.is-selection-collapsed'
 import {isSelectionExpanded} from '../selectors/selector.is-selection-expanded'
-import {getNodes} from '../traversal/get-nodes'
 import {getBlockEndPoint} from '../utils/util.get-block-end-point'
 import {getBlockStartPoint} from '../utils/util.get-block-start-point'
 import {getSelectionEndPoint} from '../utils/util.get-selection-end-point'

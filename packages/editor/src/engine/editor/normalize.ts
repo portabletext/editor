@@ -1,7 +1,6 @@
 import {isTextBlock} from '@portabletext/schema'
-import {getNode, hasNode} from '@portabletext/traversal'
+import {getNode, hasNode, getNodes} from '@portabletext/traversal'
 import {serializePath} from '../../paths/serialize-path'
-import {getNodes} from '../../traversal/get-nodes'
 import type {Editor} from '../interfaces/editor'
 import type {EngineOperation} from '../interfaces/operation'
 import type {Path} from '../interfaces/path'

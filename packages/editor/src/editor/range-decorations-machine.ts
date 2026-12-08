@@ -4,6 +4,8 @@ import {
   getEnclosingBlock,
   isBlock,
   rangeIntersects,
+  walkPath,
+  type TraversalSnapshot,
 } from '@portabletext/traversal'
 import {
   assign,
@@ -26,8 +28,6 @@ import {rangeEdges} from '../engine/range/range-edges'
 import {rangeIntersection} from '../engine/range/range-intersection'
 import {transformRange} from '../engine/range/transform-range'
 import {isDeepEqual} from '../internal-utils/equality'
-import type {TraversalSnapshot} from '../traversal/traversal-snapshot'
-import {walkPath} from '../traversal/walk-path'
 import type {
   Decoration,
   DecorationMapping,

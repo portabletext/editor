@@ -1,16 +1,18 @@
 import type {PortableTextBlock} from '@portabletext/schema'
+import {walkPath} from '@portabletext/traversal'
 import type {EditorContext} from '../editor/editor-snapshot'
 import type {Node} from '../engine/interfaces/node'
 import type {EngineOperation} from '../engine/interfaces/operation'
 import type {Path} from '../engine/interfaces/path'
 import {parentPath as getParentPath} from '../engine/path/parent-path'
 import {splitNodePath} from '../engine/path/split-node-path'
+import {namedArrayField} from '../paths/named-array-field'
 import {serializePath} from '../paths/serialize-path'
+import {walkedNode} from '../paths/walked-node'
 import type {RegisteredContainer} from '../schema/container-types'
-import {getNodeChildren} from '../traversal/get-children'
-import {namedArrayField, walkedNode, walkNodes} from '../traversal/walk-path'
 import {isKeyedSegment} from '../utils/util.is-keyed-segment'
 import {buildIndexMaps, collectDescendantIndexes} from './build-index-maps'
+import {getNodeChildren} from './get-node-children'
 import {getValue} from './get-value'
 import type {IndexMap} from './index-map'
 
@@ -50,7 +52,7 @@ export function transformIndexMap(
       // existing sibling (keyed) or is a literal index (numeric); for keyed
       // paths the map already holds the index (it reflects `beforeValue` here,
       // before this op mutates it), so this is O(1) instead of a linear scan.
-      const anchorIndex = childIndexFromMap(map, beforeValue, op.path)
+      const anchorIndex = childIndexFromMap(map, context, beforeValue, op.path)
       if (anchorIndex < 0) {
         // The anchor doesn't exist in `beforeValue`, so the operation
         // cannot have changed the tree.
@@ -118,7 +120,7 @@ export function transformIndexMap(
         }
         return
       }
-      const removeIndex = childIndexFromMap(map, beforeValue, op.path)
+      const removeIndex = childIndexFromMap(map, context, beforeValue, op.path)
       const beforeSiblingContext = resolveSiblingContext(
         context,
         beforeValue,
@@ -133,7 +135,7 @@ export function transformIndexMap(
         : undefined
       const sharedKey =
         removedPath !== undefined && map.isRepeated(serializePath(removedPath))
-      pruneSubtreeAtPath(map, beforeValue, op.path)
+      pruneSubtreeAtPath(map, context, beforeValue, op.path)
       if (removeIndex >= 0) {
         const siblingContext = resolveSiblingContext(
           context,
@@ -200,7 +202,7 @@ export function transformIndexMap(
       // Last segment is keyed or numeric (full node replacement). The
       // replacement may carry a different `_key` than the path
       // addresses, so locate the new node by index instead of by key.
-      const childIndex = childIndexFromMap(map, beforeValue, op.path)
+      const childIndex = childIndexFromMap(map, context, beforeValue, op.path)
       if (childIndex >= 0) {
         replaceChild(map, context, beforeValue, afterValue, op.path, childIndex)
       }
@@ -227,6 +229,7 @@ export function transformIndexMap(
  */
 function childIndexFromMap(
   map: ReadonlyMap<string, number>,
+  context: PureTransformContext,
   beforeValue: ReadonlyArray<Node>,
   path: Path,
 ): number {
@@ -249,14 +252,21 @@ function childIndexFromMap(
       }
     }
   }
-  return resolveChildIndexInValue(beforeValue, path)
+  return resolveChildIndexInValue(context, beforeValue, path)
 }
 
 function resolveChildIndexInValue(
+  context: PureTransformContext,
   value: ReadonlyArray<Node>,
   path: Path,
 ): number {
-  const walk = walkNodes(value as Array<Node>, path, namedArrayField)
+  const walk = walkPath(
+    {context: {...context, value: value as Array<Node>}},
+    path,
+    {
+      childField: namedArrayField,
+    },
+  )
   const node = walk.status === 'found' ? walkedNode(walk) : undefined
   return node?.index ?? -1
 }
@@ -285,7 +295,7 @@ function resolveSiblingContext(
   if (typeof fieldSegment !== 'string') {
     return undefined
   }
-  const keyedParentPath = toKeyedPath(value, getParentPath(opPath))
+  const keyedParentPath = toKeyedPath(context, value, getParentPath(opPath))
   if (keyedParentPath === undefined) {
     return undefined
   }
@@ -364,14 +374,15 @@ function reindexSiblings(
  */
 function pruneSubtreeAtPath(
   map: IndexMap,
+  context: PureTransformContext,
   beforeValue: ReadonlyArray<Node>,
   nodePath: Path,
 ): void {
-  const node = resolveNodeAtPath(beforeValue, nodePath)
+  const node = resolveNodeAtPath(context, beforeValue, nodePath)
   if (!node) {
     return
   }
-  const keyedPath = toKeyedPath(beforeValue, nodePath)
+  const keyedPath = toKeyedPath(context, beforeValue, nodePath)
   if (keyedPath === undefined) {
     return
   }
@@ -485,7 +496,7 @@ function reconcileOwnerSubtree(
   if (ownerPath.length === 0) {
     return
   }
-  const childIndex = resolveChildIndexInValue(beforeValue, ownerPath)
+  const childIndex = resolveChildIndexInValue(context, beforeValue, ownerPath)
   if (childIndex < 0) {
     return
   }
@@ -511,8 +522,18 @@ function hasKeyedEntries(value: unknown): boolean {
  * resolving against `value`. Returns `undefined` if any segment
  * doesn't resolve, or if a keyed node has no `_key`.
  */
-function toKeyedPath(value: ReadonlyArray<Node>, path: Path): Path | undefined {
-  const walk = walkNodes(value as Array<Node>, path, namedArrayField)
+function toKeyedPath(
+  context: PureTransformContext,
+  value: ReadonlyArray<Node>,
+  path: Path,
+): Path | undefined {
+  const walk = walkPath(
+    {context: {...context, value: value as Array<Node>}},
+    path,
+    {
+      childField: namedArrayField,
+    },
+  )
   if (walk.status !== 'found' || !walkedNode(walk)) {
     return undefined
   }
@@ -536,7 +557,7 @@ function handleKeyChange(
 ): void {
   // The renamed node still sits at the same child index in
   // `afterValue`, so locate it by index.
-  const childIndex = resolveChildIndexInValue(beforeValue, nodePath)
+  const childIndex = resolveChildIndexInValue(context, beforeValue, nodePath)
   if (childIndex < 0) {
     return
   }
@@ -563,7 +584,7 @@ function replaceChild(
   )
   const siblingContext = resolveSiblingContext(context, afterValue, nodePath)
   if (!beforeSiblingContext || !siblingContext) {
-    pruneSubtreeAtPath(map, beforeValue, nodePath)
+    pruneSubtreeAtPath(map, context, beforeValue, nodePath)
     return
   }
   const oldKey = beforeSiblingContext.children[childIndex]?._key
@@ -579,7 +600,7 @@ function replaceChild(
     childIndex,
   )
   // Drop all map entries that lived under the node's old path.
-  pruneSubtreeAtPath(map, beforeValue, nodePath)
+  pruneSubtreeAtPath(map, context, beforeValue, nodePath)
   if (oldKeyShared) {
     reindexKeyGroup(
       map,
@@ -709,9 +730,16 @@ function reindexKeyGroup(
  * keyed segments. Returns `undefined` if any segment doesn't resolve.
  */
 function resolveNodeAtPath(
+  context: PureTransformContext,
   value: ReadonlyArray<Node>,
   path: Path,
 ): Node | undefined {
-  const walk = walkNodes(value as Array<Node>, path, namedArrayField)
+  const walk = walkPath(
+    {context: {...context, value: value as Array<Node>}},
+    path,
+    {
+      childField: namedArrayField,
+    },
+  )
   return walk.status === 'found' ? walkedNode(walk)?.node : undefined
 }

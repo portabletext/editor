@@ -6,6 +6,7 @@ import {
   getParent,
   isBlock,
   rangeIntersects,
+  getNodes,
 } from '@portabletext/traversal'
 import {isEdge} from '../engine/editor/is-edge'
 import {isEnd} from '../engine/editor/is-end'
@@ -23,7 +24,6 @@ import {rangeStart} from '../engine/range/range-start'
 import {applyNodeProperties} from '../internal-utils/apply-node-properties'
 import {applySelect, resolveSelection} from '../internal-utils/apply-selection'
 import {applySplitNode} from '../internal-utils/apply-split-node'
-import {getNodes} from '../traversal/get-nodes'
 import type {OperationImplementation} from './operation.types'
 
 export const removeAnnotationOperationImplementation: OperationImplementation<

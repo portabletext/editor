@@ -1,5 +1,5 @@
 import {isSpan, isTextBlock} from '@portabletext/schema'
-import {getNode, getParent, isInline} from '@portabletext/traversal'
+import {getNode, getParent, isInline, getNodes} from '@portabletext/traversal'
 import {isEdge} from '../engine/editor/is-edge'
 import {isEnd} from '../engine/editor/is-end'
 import {isStart} from '../engine/editor/is-start'
@@ -14,7 +14,6 @@ import {rangeStart} from '../engine/range/range-start'
 import {applyNodeProperties} from '../internal-utils/apply-node-properties'
 import {resolveSelection} from '../internal-utils/apply-selection'
 import {applySplitNode} from '../internal-utils/apply-split-node'
-import {getNodes} from '../traversal/get-nodes'
 import type {OperationImplementation} from './operation.types'
 
 export const decoratorRemoveOperationImplementation: OperationImplementation<

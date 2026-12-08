@@ -23,10 +23,7 @@ export function serializePath(path: Path): string {
  * Serialize one segment. `head` is true for the first segment of a path, where
  * a field gets no leading `.` and `true`, `false` and `null` stay bare.
  */
-export function serializePathSegment(
-  segment: PathSegment,
-  head: boolean,
-): string {
+function serializePathSegment(segment: PathSegment, head: boolean): string {
   if (isKeyedSegment(segment)) {
     return `[_key=="${segment._key}"]`
   }

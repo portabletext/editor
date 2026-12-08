@@ -1,16 +1,17 @@
 import {compileSchema, defineSchema} from '@portabletext/schema'
 import {createTestKeyGenerator} from '@portabletext/test'
+import {getNode, hasNode, walkPath} from '@portabletext/traversal'
 import {describe, expect, test} from 'vitest'
 import {createTestSnapshot} from '../../test-utils/create-test-snapshot'
+import {
+  createNodeTraversalTestbed,
+  resolveTestbedContainers,
+} from '../../test-utils/node-traversal-testbed'
 import {
   textBlockDepthsContainers,
   textBlockDepthsSchemaDefinition,
 } from '../../test-utils/text-block-depths'
-import {
-  createNodeTraversalTestbed,
-  resolveTestbedContainers,
-} from '../traversal/node-traversal-testbed'
-import {resolveSelection} from './apply-selection'
+import {resolveSelection, selectionHasInvalidPath} from './apply-selection'
 
 describe(resolveSelection.name, () => {
   const schema = compileSchema(
@@ -920,5 +921,79 @@ describe(`${resolveSelection.name} with a compact path to a text block inside a 
         },
       ),
     ).toEqual(null)
+  })
+})
+
+describe(selectionHasInvalidPath.name, () => {
+  test('missing nodes are addressable while adjacent keyed segments are invalid', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const missingKey = keyGenerator()
+    const childKey = keyGenerator()
+    const snapshot = createTestSnapshot({})
+    const missingPath = [{_key: missingKey}, 'children', {_key: childKey}]
+    const invalidPath = [{_key: missingKey}, {_key: childKey}]
+
+    expect(walkPath(snapshot, missingPath)).toEqual({
+      status: 'missing',
+      nodes: [],
+      siblings: [],
+      segmentIndex: 0,
+    })
+    expect(walkPath(snapshot, invalidPath)).toEqual({status: 'invalid'})
+    expect(getNode(snapshot, missingPath)).toEqual(undefined)
+    expect(getNode(snapshot, invalidPath)).toEqual(undefined)
+    expect(hasNode(snapshot, missingPath)).toEqual(false)
+    expect(hasNode(snapshot, invalidPath)).toEqual(false)
+    expect(
+      selectionHasInvalidPath(
+        {snapshot},
+        {
+          anchor: {path: missingPath, offset: 0},
+          focus: {path: missingPath, offset: 0},
+        },
+      ),
+    ).toEqual(false)
+    expect(
+      selectionHasInvalidPath(
+        {snapshot},
+        {
+          anchor: {path: invalidPath, offset: 0},
+          focus: {path: invalidPath, offset: 0},
+        },
+      ),
+    ).toEqual(true)
+  })
+
+  test('a field under a span is addressable data, not an invalid path', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const snapshot = createTestSnapshot({
+      context: {
+        value: [
+          {
+            _type: 'block',
+            _key: blockKey,
+            children: [{_type: 'span', _key: spanKey, text: 'foo'}],
+          },
+        ],
+      },
+    })
+    const path = [{_key: blockKey}, 'children', {_key: spanKey}, 'text']
+    expect(walkPath(snapshot, path).status).toEqual('found')
+    expect(getNode(snapshot, path)).toEqual({
+      node: {_type: 'span', _key: 'k1', text: 'foo'},
+      path: [{_key: 'k0'}, 'children', {_key: 'k1'}],
+    })
+    expect(hasNode(snapshot, path)).toEqual(true)
+    expect(
+      selectionHasInvalidPath(
+        {snapshot},
+        {
+          anchor: {path, offset: 0},
+          focus: {path, offset: 0},
+        },
+      ),
+    ).toEqual(false)
   })
 })

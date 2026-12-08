@@ -2,7 +2,7 @@ import {compileSchema, defineSchema} from '@portabletext/schema'
 import {createTestKeyGenerator} from '@portabletext/test'
 import {describe, expect, test} from 'vitest'
 import {createTestSnapshot} from '../../test-utils/create-test-snapshot'
-import {resolveTestbedContainers} from '../traversal/node-traversal-testbed'
+import {resolveTestbedContainers} from '../../test-utils/node-traversal-testbed'
 import {getMarkState} from './selector.get-mark-state'
 
 describe(getMarkState.name, () => {

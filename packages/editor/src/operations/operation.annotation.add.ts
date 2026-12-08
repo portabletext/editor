@@ -5,6 +5,7 @@ import {
   getPathSubSchema,
   isBlock,
   rangeIntersects,
+  getNodes,
 } from '@portabletext/traversal'
 import {isEdge} from '../engine/editor/is-edge'
 import {isEnd} from '../engine/editor/is-end'
@@ -21,7 +22,6 @@ import {applyNodeProperties} from '../internal-utils/apply-node-properties'
 import {applySelect, resolveSelection} from '../internal-utils/apply-selection'
 import {applySplitNode} from '../internal-utils/apply-split-node'
 import {safeStringify} from '../internal-utils/safe-json'
-import {getNodes} from '../traversal/get-nodes'
 import {parseAnnotation} from '../utils/parse-blocks'
 import type {OperationImplementation} from './operation.types'
 

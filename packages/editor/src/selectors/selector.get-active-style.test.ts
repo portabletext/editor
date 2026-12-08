@@ -1,7 +1,7 @@
 import {compileSchema, defineSchema} from '@portabletext/schema'
 import {expect, test} from 'vitest'
 import {createTestSnapshot} from '../../test-utils/create-test-snapshot'
-import {resolveTestbedContainers} from '../traversal/node-traversal-testbed'
+import {resolveTestbedContainers} from '../../test-utils/node-traversal-testbed'
 import {getActiveStyle} from './selector.get-active-style'
 
 test('getActiveStyle: a block missing `style` reads as the schema default', () => {

@@ -1,8 +1,8 @@
+import {type TraversalSnapshot} from '@portabletext/traversal'
 import type {
   AbstractBehaviorEventType,
   SyntheticBehaviorEvent,
 } from '../behaviors/behavior.types.event'
-import type {TraversalSnapshot} from '../traversal/traversal-snapshot'
 import type {OmitFromUnion, PickFromUnion} from '../type-utils'
 import type {PortableTextEditorEngine} from '../types/editor-engine'
 
@@ -10,7 +10,7 @@ export type OperationSnapshot = {
   context: TraversalSnapshot['context'] & {
     keyGenerator: () => string
   }
-  indexMap: TraversalSnapshot['indexMap']
+  indexMap: ReadonlyMap<string, number>
 }
 
 export type OperationImplementation<

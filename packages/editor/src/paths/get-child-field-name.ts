@@ -1,8 +1,9 @@
+import {walkPath} from '@portabletext/traversal'
 import type {EditorSchema} from '../editor/editor-schema'
 import type {Node} from '../engine/interfaces/node'
 import type {Path} from '../engine/interfaces/path'
 import type {Containers} from '../schema/resolve-containers'
-import {walkedNode, walkPath} from '../traversal/walk-path'
+import {walkedNode} from './walked-node'
 
 /**
  * Walk the tree to the node at the given path and return the field

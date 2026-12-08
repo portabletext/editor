@@ -49,11 +49,7 @@ export function fitBlocksToDestination(
     return [...blocks]
   }
 
-  const resolvedAt = resolveContainerAt(
-    snapshot.context.containers,
-    snapshot.context.value,
-    startBlock.path,
-  )
+  const resolvedAt = resolveContainerAt(snapshot, startBlock.path)
   const subSchema =
     resolvedAt && 'field' in resolvedAt && resolvedAt.of
       ? getSubSchema(snapshot.context.schema, resolvedAt.of)

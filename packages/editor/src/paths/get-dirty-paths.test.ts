@@ -1,4 +1,5 @@
 import {compileSchema, defineSchema} from '@portabletext/schema'
+import {createTestKeyGenerator} from '@portabletext/test'
 import {describe, expect, test} from 'vitest'
 import type {Node} from '../engine/interfaces/node'
 import {defineContainer} from '../renderers/renderer.types'
@@ -660,6 +661,50 @@ describe(getDirtyPaths.name, () => {
         ],
       ])
     })
+
+    test('keying a numeric block dirties its descendants before the block', () => {
+      const keyGenerator = createTestKeyGenerator()
+      const blockKey = keyGenerator()
+      expect(
+        getDirtyPaths(
+          {
+            schema,
+            containers: emptyContainers,
+            value: [
+              {
+                _type: 'block',
+                _key: blockKey,
+                children: [{_type: 'span', text: 'foo'}],
+              },
+            ],
+          },
+          {type: 'set', path: [0, '_key'], value: blockKey},
+        ),
+      ).toEqual([[], [{_key: 'k0'}, 'children', 0], [{_key: 'k0'}]])
+    })
+
+    test('keying numeric data does not dirty the owning block subtree', () => {
+      const keyGenerator = createTestKeyGenerator()
+      const blockKey = keyGenerator()
+      const annotationKey = keyGenerator()
+      expect(
+        getDirtyPaths(
+          {
+            schema,
+            containers: emptyContainers,
+            value: [
+              {
+                _type: 'block',
+                _key: blockKey,
+                children: [{_type: 'span', text: 'foo'}],
+                markDefs: [{_type: 'link', _key: annotationKey}],
+              },
+            ],
+          },
+          {type: 'set', path: [0, 'markDefs', 0, '_key'], value: annotationKey},
+        ),
+      ).toEqual([[], [0], [0, 'markDefs', {_key: 'k1'}]])
+    })
   })
 
   describe('unset', () => {
@@ -813,6 +858,48 @@ describe(getDirtyPaths.name, () => {
           },
         ),
       ).toEqual([[], [{_key: 'c1'}], [{_key: 'c1'}, 'content', 1]])
+    })
+
+    test('_key unset under a null node dirties the path levels', () => {
+      expect(
+        getDirtyPaths(
+          {
+            schema,
+            containers: containerContainers,
+            value: [null as unknown as Node],
+          },
+          {
+            type: 'unset',
+            path: [0, 'content', {_key: 'c1'}, '_key'],
+          },
+        ),
+      ).toEqual([[], [0], [0, 'content', {_key: 'c1'}]])
+    })
+
+    test('unset annotation key retains the numeric dirty path to its owner', () => {
+      const keyGenerator = createTestKeyGenerator()
+      const blockKey = keyGenerator()
+      const annotationKey = keyGenerator()
+      expect(
+        getDirtyPaths(
+          {
+            schema,
+            containers: emptyContainers,
+            value: [
+              {
+                _type: 'block',
+                _key: blockKey,
+                children: [],
+                markDefs: [{_type: 'link'}],
+              },
+            ],
+          },
+          {
+            type: 'unset',
+            path: [{_key: blockKey}, 'markDefs', {_key: annotationKey}, '_key'],
+          },
+        ),
+      ).toEqual([[], [{_key: 'k0'}], [{_key: 'k0'}, 'markDefs', 0]])
     })
   })
 

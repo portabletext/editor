@@ -1,7 +1,6 @@
 import type {FieldDefinition, OfDefinition, Schema} from '@portabletext/schema'
-import {getAncestors} from '@portabletext/traversal'
+import {getAncestors, type TraversalSnapshot} from '@portabletext/traversal'
 import type {Path, PathSegment} from '../engine/interfaces/path'
-import type {TraversalSnapshot} from '../traversal/traversal-snapshot'
 
 /**
  * Type declarations visible at a position in the value, keyed by type name:

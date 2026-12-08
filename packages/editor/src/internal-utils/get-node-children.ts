@@ -20,10 +20,8 @@ import {isNonArrayObject} from '../utils/is-non-array-object'
  * The returned `parent` is the resolved container entry for `node`
  * itself (used by the caller to thread further descent).
  *
- * Internal descent kernel shared by the positional traversal utilities
- * (`getChildren`, `getNode`, `getNodes`, `getAncestors`); it folds the
- * text-block, container, and root-document cases. Public consumers that
- * only need to descend containers use {@link getContainerChildren}.
+ * Folds the text-block, container, and root-document cases for the index
+ * map builders and the selection selectors, which descend raw values.
  */
 export function getNodeChildren(
   context: {

@@ -1,6 +1,5 @@
+import {walkPath, type TraversalSnapshot} from '@portabletext/traversal'
 import type {Path} from '../engine/interfaces/path'
-import type {TraversalSnapshot} from '../traversal/traversal-snapshot'
-import {walkPath} from '../traversal/walk-path'
 import {isCustomBehaviorEvent, type BehaviorEvent} from './behavior.types.event'
 
 /**

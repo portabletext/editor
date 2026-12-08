@@ -2,6 +2,7 @@ import {compileSchema, type PortableTextBlock} from '@portabletext/schema'
 import {createTestKeyGenerator} from '@portabletext/test'
 import {describe, expect, test} from 'vitest'
 import {createTestSnapshot} from '../../../test-utils/create-test-snapshot'
+import {resolveTestbedContainers} from '../../../test-utils/node-traversal-testbed'
 import {
   textBlockDepthsContainers,
   textBlockDepthsSchemaDefinition,
@@ -9,7 +10,6 @@ import {
 import {buildIndexMaps} from '../../internal-utils/build-index-maps'
 import {IndexMap} from '../../internal-utils/index-map'
 import {resolveContainersRich} from '../../schema/resolve-containers-batch'
-import {resolveTestbedContainers} from '../../traversal/node-traversal-testbed'
 import type {PortableTextEditorEngine} from '../../types/editor-engine'
 import {createEditor} from '../create-editor'
 import {apply} from './apply'

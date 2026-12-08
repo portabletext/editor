@@ -1,4 +1,5 @@
 import type {FieldDefinition} from '@portabletext/schema'
+import {walkPath, type TraversalSnapshot} from '@portabletext/traversal'
 import type {EditorSchema} from '../editor/editor-schema'
 import type {Node} from '../engine/interfaces/node'
 import type {Path} from '../engine/interfaces/path'
@@ -9,7 +10,6 @@ import type {
   SpanConfig,
   TextBlockConfig,
 } from '../renderers/renderer.types'
-import {walkNodes} from '../traversal/walk-path'
 import {isNonArrayObject} from '../utils/is-non-array-object'
 import {isKeyedSegment} from '../utils/util.is-keyed-segment'
 import type {ChildArrayField, ResolvedContainers} from './container-types'
@@ -21,14 +21,13 @@ import {
 import {entryType} from './entry-type'
 
 /**
- * Input shape required for rich positional resolution. Provided by
- * the editor engine (via .containers / .schema / .children) and by
- * test fixtures constructing a minimal editor-shaped object.
+ * Input shape required for rich positional resolution: the engine's rich
+ * container map, plus the snapshot whose value the descent walks and
+ * whose schema decides what each position declares.
  */
 export type RichResolutionInput = {
   containers: ResolvedContainers
-  schema: EditorSchema
-  value: ReadonlyArray<Node>
+  snapshot: TraversalSnapshot
 }
 
 /**
@@ -71,24 +70,18 @@ function richDescentToParent(
     }
   | 'invalid'
   | undefined {
-  const walk = walkNodes<ContainerConfig>(
-    input.value as Array<Node>,
-    path,
-    (node, parent) => {
-      const resolved = resolveRichEntry(input.containers, parent, node)
-      if (!resolved || !('container' in resolved)) {
-        return undefined
-      }
-      const fieldValue = (node as Record<string, unknown>)[resolved.field.name]
-      return Array.isArray(fieldValue)
-        ? {
-            children: fieldValue as Array<Node>,
-            fieldName: resolved.field.name,
-            parent: resolved,
-          }
+  const walk = walkPath<ContainerConfig>(input.snapshot, path, {
+    childField: (node) => {
+      const resolved = resolveRichEntry(
+        input.containers,
+        node.container,
+        node.node,
+      )
+      return resolved && 'container' in resolved
+        ? {name: resolved.field.name, parent: resolved}
         : undefined
     },
-  )
+  })
 
   if (walk.status === 'invalid') {
     return 'invalid'
@@ -207,10 +200,11 @@ export function resolveContainerByPath(
   if (!global) {
     return undefined
   }
+  const schema = input.snapshot.context.schema
   const positionFields = schemaDeclarationFieldsAt(
-    input.schema,
+    schema,
     parent?.field,
-    collectDeclarations(input.schema, descent?.ancestors ?? []),
+    collectDeclarations(schema, descent?.ancestors ?? []),
     node._type,
   )
   if (!positionFields) {

@@ -12,6 +12,7 @@ import {
   getChildren,
   getPathSubSchema,
   getTextBlock,
+  type NodeKind,
 } from '@portabletext/traversal'
 import {
   getAdjacentSpansCorrection,
@@ -31,7 +32,6 @@ import {hasUsableKey, nodeSegment} from '../../paths/node-segment'
 import {serializePath} from '../../paths/serialize-path'
 import {resolveContainerAt} from '../../schema/resolve-container-at'
 import {resolveContainerByPath} from '../../schema/resolve-container-by-path'
-import {childKind, walkParent, type NodeKind} from '../../traversal/walk-path'
 import {isNonArrayObject} from '../../utils/is-non-array-object'
 import {isEditor} from '../editor/is-editor'
 import type {Editor} from '../interfaces/editor'
@@ -41,6 +41,8 @@ import type {WithEditorFirstArg} from '../utils/types'
 import {hasRemoteFrame} from './apply-context'
 import {getSetInverse} from './get-set-inverse'
 import {updateDirtyPaths} from './update-dirty-paths'
+import {walkParent} from './walk-parent'
+import {childKind} from './walk-parent'
 
 export const normalizeNode: WithEditorFirstArg<Editor['normalizeNode']> = (
   editor,
@@ -164,11 +166,7 @@ export const normalizeNode: WithEditorFirstArg<Editor['normalizeNode']> = (
           return undefined
         }
         const resolved = resolveContainerByPath(
-          {
-            containers: editor.containers,
-            schema: editor.snapshot.context.schema,
-            value: editor.snapshot.context.value,
-          },
+          {containers: editor.containers, snapshot: editor.snapshot},
           path,
           node,
         )
@@ -268,11 +266,7 @@ function* getStructuralEntries(
       })
     }
   } else if (isObjectNode(editor.snapshot.context, node)) {
-    const container = resolveContainerAt(
-      editor.snapshot.context.containers,
-      editor.snapshot.context.value,
-      path,
-    )
+    const container = resolveContainerAt(editor.snapshot, path)
     if (container && 'field' in container) {
       const value = node[container.field.name]
       if (Array.isArray(value)) {

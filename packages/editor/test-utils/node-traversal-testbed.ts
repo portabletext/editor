@@ -1,11 +1,11 @@
 import {compileSchema, defineSchema} from '@portabletext/schema'
 import {createTestKeyGenerator} from '@portabletext/test'
-import type {EditorSchema} from '../editor/editor-schema'
-import {buildIndexMaps} from '../internal-utils/build-index-maps'
-import {IndexMap} from '../internal-utils/index-map'
-import {defineContainer, type Container} from '../renderers/renderer.types'
-import type {RegisteredContainer} from '../schema/container-types'
-import {resolveContainerField} from '../schema/resolve-container-field'
+import type {EditorSchema} from '../src/editor/editor-schema'
+import {buildIndexMaps} from '../src/internal-utils/build-index-maps'
+import {IndexMap} from '../src/internal-utils/index-map'
+import {defineContainer, type Container} from '../src/renderers/renderer.types'
+import type {RegisteredContainer} from '../src/schema/container-types'
+import {resolveContainerField} from '../src/schema/resolve-container-field'
 
 /**
  * Container definitions for the testbed's table structure

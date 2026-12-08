@@ -13,6 +13,7 @@ import {
   getBlock,
   isBlock,
   rangeIntersects,
+  getNodes,
 } from '@portabletext/traversal'
 import {getDomNode} from '../dom-traversal/get-dom-node'
 import type {Path as InternalPath} from '../engine/interfaces/path'
@@ -29,7 +30,6 @@ import {getFocusSpan} from '../selectors/selector.get-focus-span'
 import {getFragment} from '../selectors/selector.get-fragment'
 import {getSelectedValue} from '../selectors/selector.get-selected-value'
 import {isActiveAnnotation} from '../selectors/selector.is-active-annotation'
-import {getNodes} from '../traversal/get-nodes'
 import type {
   EditableAPI,
   EditableAPIDeleteOptions,
