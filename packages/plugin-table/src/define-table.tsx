@@ -67,12 +67,15 @@ export type TableDefinition = {
    * fields, ready for `insert.block`: `rows` by `columns` cells (default
    * 3×3), each holding one empty text block. No `_key`s; the editor
    * generates them on insert. `headerRows` is included only when passed,
-   * since the field is optional schema surface.
+   * since the field is optional schema surface. `blockName` is the cells'
+   * text block type (default `'block'`): pass it when the schema renames the
+   * text block.
    */
   createBlock: (options?: {
     rows?: number
     columns?: number
     headerRows?: number
+    blockName?: string
   }) => {[key: string]: unknown; _type: string}
   /**
    * The rectangle spanned by the current selection's corner cells, or
@@ -155,7 +158,12 @@ export function defineTable(
   return {
     Plugin,
     behaviors,
-    createBlock: ({rows = 3, columns = 3, headerRows} = {}) => ({
+    createBlock: ({
+      rows = 3,
+      columns = 3,
+      headerRows,
+      blockName = 'block',
+    } = {}) => ({
       _type: config.tableType,
       ...(headerRows === undefined ? {} : {headerRows}),
       [config.rowsField]: Array.from({length: rows}, () => ({
@@ -164,7 +172,7 @@ export function defineTable(
           _type: config.cellType,
           [config.valueField]: [
             {
-              _type: 'block',
+              _type: blockName,
               style: 'normal',
               markDefs: [],
               children: [{_type: 'span', text: '', marks: []}],

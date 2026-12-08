@@ -133,11 +133,12 @@ function InsertTableButton() {
 }
 ```
 
-`table.createBlock({rows, columns, headerRows})` builds the nested value
-using the definition's type names and array fields. The default is a 3×3
-grid with one empty text block per cell. It emits no `_key`s; the editor
-generates them on insert. Only pass `headerRows` if your schema declares
-it.
+`table.createBlock({rows, columns, headerRows, blockName})` builds the
+nested value using the definition's type names and array fields. The
+default is a 3×3 grid with one empty text block per cell. It emits no
+`_key`s; the editor generates them on insert. Only pass `headerRows` if
+your schema declares it. Pass `blockName` when your schema renames the
+text block (`createBlock({blockName: 'text'})`).
 
 ## Features
 
