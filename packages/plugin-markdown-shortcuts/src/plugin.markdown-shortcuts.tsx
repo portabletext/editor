@@ -8,6 +8,7 @@ import {
   type MarkdownBehaviorsConfig,
   type ObjectWithOptionalKey,
 } from './behavior.markdown-shortcuts'
+import {createNotInCodeGuard} from './guard.not-in-code'
 import {createBlockquoteRule} from './rule.blockquote'
 import {createHeadingRule} from './rule.heading'
 import {createHorizontalRuleRule} from './rule.horizontal-rule'
@@ -159,6 +160,11 @@ export function MarkdownShortcutsPlugin({
     }
   }, [defaultStyle, editor])
 
+  const notInCodeGuard = useMemo(
+    () => (codeDecorator ? createNotInCodeGuard(codeDecorator) : undefined),
+    [codeDecorator],
+  )
+
   const inputRules = useMemo(() => {
     const rules = []
     if (blockquoteStyle) {
@@ -196,10 +202,12 @@ export function MarkdownShortcutsPlugin({
           <CharacterPairDecoratorPlugin
             decorator={boldDecorator}
             pair={{char: '*', amount: 2}}
+            guard={notInCodeGuard}
           />
           <CharacterPairDecoratorPlugin
             decorator={boldDecorator}
             pair={{char: '_', amount: 2}}
+            guard={notInCodeGuard}
           />
         </>
       ) : null}
@@ -207,6 +215,7 @@ export function MarkdownShortcutsPlugin({
         <CharacterPairDecoratorPlugin
           decorator={codeDecorator}
           pair={{char: '`', amount: 1}}
+          guard={notInCodeGuard}
         />
       ) : null}
       {italicDecorator ? (
@@ -214,10 +223,12 @@ export function MarkdownShortcutsPlugin({
           <CharacterPairDecoratorPlugin
             decorator={italicDecorator}
             pair={{char: '*', amount: 1}}
+            guard={notInCodeGuard}
           />
           <CharacterPairDecoratorPlugin
             decorator={italicDecorator}
             pair={{char: '_', amount: 1}}
+            guard={notInCodeGuard}
           />
         </>
       ) : null}
@@ -225,6 +236,7 @@ export function MarkdownShortcutsPlugin({
         <CharacterPairDecoratorPlugin
           decorator={strikeThroughDecorator}
           pair={{char: '~', amount: 2}}
+          guard={notInCodeGuard}
         />
       ) : null}
       {inputRules ? <InputRulePlugin rules={inputRules} /> : null}
