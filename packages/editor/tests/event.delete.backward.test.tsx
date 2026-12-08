@@ -15,7 +15,9 @@ import {defineBehavior} from '../src/behaviors/behavior.types.behavior'
 import type {BehaviorEvent} from '../src/behaviors/behavior.types.event'
 import {EventListenerPlugin} from '../src/plugins'
 import {BehaviorPlugin} from '../src/plugins/plugin.behavior'
-import {createTestEditor} from '../src/test/vitest'
+import {NodePlugin} from '../src/plugins/plugin.node'
+import {defineContainer} from '../src/renderers/renderer.types'
+import {createTestEditor, syncDOMCaret} from '../src/test/vitest'
 import {
   getSelectionAfterText,
   getSelectionBeforeText,
@@ -236,9 +238,7 @@ describe('event.delete.backward', () => {
         ),
       ).toBe(true)
       expect(
-        behaviorEvents.some(
-          (behaviorEvent) => behaviorEvent.type === 'insert.block',
-        ),
+        behaviorEvents.some((behaviorEvent) => behaviorEvent.type === 'insert'),
       ).toBe(true)
     })
   })
@@ -611,6 +611,444 @@ describe('event.delete.backward', () => {
       await vi.waitFor(() => {
         expect(toTextspec(editor.getSnapshot().context)).toEqual('B: |bar baz')
       })
+    })
+  })
+
+  test('Scenario: Backspace-merging keeps undeclared span, inline object and referenced markDef fields the schema does not declare', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const destBlockKey = keyGenerator()
+    const destSpanKey = keyGenerator()
+    const sourceBlockKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const barSpanKey = keyGenerator()
+    const mentionKey = keyGenerator()
+    const bazSpanKey = keyGenerator()
+    const linkKey = keyGenerator()
+
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: defineSchema({
+        inlineObjects: [{name: 'mention'}],
+        annotations: [{name: 'link'}],
+      }),
+      initialValue: [
+        {
+          _key: destBlockKey,
+          _type: 'block',
+          style: 'normal',
+          markDefs: [],
+          children: [
+            {_key: destSpanKey, _type: 'span', text: 'dest', marks: []},
+          ],
+        },
+        {
+          _key: sourceBlockKey,
+          _type: 'block',
+          style: 'normal',
+          markDefs: [
+            {
+              _key: linkKey,
+              _type: 'link',
+              extra: 'x',
+            },
+          ],
+          children: [
+            {
+              _key: fooSpanKey,
+              _type: 'span',
+              text: 'foo',
+              marks: [],
+              extra: 'x',
+            },
+            {
+              _key: barSpanKey,
+              _type: 'span',
+              text: 'bar',
+              marks: [linkKey],
+              extra: 'x',
+            },
+            {
+              _key: mentionKey,
+              _type: 'mention',
+              extra: 'x',
+            },
+            {
+              _key: bazSpanKey,
+              _type: 'span',
+              text: 'baz',
+              marks: [],
+              extra: 'x',
+            },
+          ],
+        },
+      ],
+    })
+
+    await userEvent.click(locator)
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {
+          path: [{_key: sourceBlockKey}, 'children', {_key: fooSpanKey}],
+          offset: 0,
+        },
+        focus: {
+          path: [{_key: sourceBlockKey}, 'children', {_key: fooSpanKey}],
+          offset: 0,
+        },
+      },
+    })
+    await syncDOMCaret(editor)
+    await userEvent.keyboard('{Backspace}')
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _key: destBlockKey,
+          _type: 'block',
+          style: 'normal',
+          markDefs: [
+            {
+              _key: linkKey,
+              _type: 'link',
+              extra: 'x',
+            },
+          ],
+          children: [
+            {
+              _key: destSpanKey,
+              _type: 'span',
+              text: 'dest',
+              marks: [],
+            },
+            {
+              _key: fooSpanKey,
+              _type: 'span',
+              text: 'foo',
+              marks: [],
+              extra: 'x',
+            },
+            {
+              _key: barSpanKey,
+              _type: 'span',
+              text: 'bar',
+              marks: [linkKey],
+              extra: 'x',
+            },
+            {
+              _key: mentionKey,
+              _type: 'mention',
+              extra: 'x',
+            },
+            {
+              _key: bazSpanKey,
+              _type: 'span',
+              text: 'baz',
+              marks: [],
+              extra: 'x',
+            },
+          ],
+        },
+      ])
+    })
+  })
+
+  test('Scenario: Backspace-merging keeps an undeclared decorator, an undeclared annotation type and an undeclared inline object type', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const destBlockKey = keyGenerator()
+    const destSpanKey = keyGenerator()
+    const sourceBlockKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const markedSpanKey = keyGenerator()
+    const alienInlineKey = keyGenerator()
+    const trailingSpanKey = keyGenerator()
+    const alienAnnotationKey = keyGenerator()
+
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: defineSchema({}),
+      initialValue: [
+        {
+          _key: destBlockKey,
+          _type: 'block',
+          style: 'normal',
+          markDefs: [],
+          children: [
+            {_key: destSpanKey, _type: 'span', text: 'dest', marks: []},
+          ],
+        },
+        {
+          _key: sourceBlockKey,
+          _type: 'block',
+          style: 'normal',
+          markDefs: [
+            {
+              _key: alienAnnotationKey,
+              _type: 'alien',
+              extra: 'x',
+            },
+          ],
+          children: [
+            {
+              _key: fooSpanKey,
+              _type: 'span',
+              text: 'foo',
+              marks: [],
+            },
+            {
+              _key: markedSpanKey,
+              _type: 'span',
+              text: 'bar',
+              marks: ['alien', alienAnnotationKey],
+            },
+            {
+              _key: alienInlineKey,
+              _type: 'alien',
+              extra: 'x',
+            },
+            {
+              _key: trailingSpanKey,
+              _type: 'span',
+              text: 'end',
+              marks: [],
+            },
+          ],
+        },
+      ],
+    })
+
+    await userEvent.click(locator)
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {
+          path: [{_key: sourceBlockKey}, 'children', {_key: fooSpanKey}],
+          offset: 0,
+        },
+        focus: {
+          path: [{_key: sourceBlockKey}, 'children', {_key: fooSpanKey}],
+          offset: 0,
+        },
+      },
+    })
+    await syncDOMCaret(editor)
+    await userEvent.keyboard('{Backspace}')
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _key: destBlockKey,
+          _type: 'block',
+          style: 'normal',
+          markDefs: [
+            {
+              _key: alienAnnotationKey,
+              _type: 'alien',
+              extra: 'x',
+            },
+          ],
+          children: [
+            {
+              _key: destSpanKey,
+              _type: 'span',
+              text: 'destfoo',
+              marks: [],
+            },
+            {
+              _key: markedSpanKey,
+              _type: 'span',
+              text: 'bar',
+              marks: ['alien', alienAnnotationKey],
+            },
+            {
+              _key: alienInlineKey,
+              _type: 'alien',
+              extra: 'x',
+            },
+            {
+              _key: trailingSpanKey,
+              _type: 'span',
+              text: 'end',
+              marks: [],
+            },
+          ],
+        },
+      ])
+    })
+  })
+
+  test('Scenario: Backspace-merging inside a container keeps undeclared span, inline object and referenced markDef fields', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const containerKey = keyGenerator()
+    const destBlockKey = keyGenerator()
+    const destSpanKey = keyGenerator()
+    const sourceBlockKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const barSpanKey = keyGenerator()
+    const mentionKey = keyGenerator()
+    const bazSpanKey = keyGenerator()
+    const linkKey = keyGenerator()
+
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: defineSchema({
+        inlineObjects: [{name: 'mention'}],
+        annotations: [{name: 'link'}],
+        blockObjects: [
+          {
+            name: 'callout',
+            fields: [{name: 'content', type: 'array', of: [{type: 'block'}]}],
+          },
+        ],
+      }),
+      initialValue: [
+        {
+          _key: containerKey,
+          _type: 'callout',
+          content: [
+            {
+              _key: destBlockKey,
+              _type: 'block',
+              style: 'normal',
+              markDefs: [],
+              children: [
+                {_key: destSpanKey, _type: 'span', text: 'dest', marks: []},
+              ],
+            },
+            {
+              _key: sourceBlockKey,
+              _type: 'block',
+              style: 'normal',
+              markDefs: [
+                {
+                  _key: linkKey,
+                  _type: 'link',
+                  extra: 'x',
+                },
+              ],
+              children: [
+                {
+                  _key: fooSpanKey,
+                  _type: 'span',
+                  text: 'foo',
+                  marks: [],
+                  extra: 'x',
+                },
+                {
+                  _key: barSpanKey,
+                  _type: 'span',
+                  text: 'bar',
+                  marks: [linkKey],
+                  extra: 'x',
+                },
+                {
+                  _key: mentionKey,
+                  _type: 'mention',
+                  extra: 'x',
+                },
+                {
+                  _key: bazSpanKey,
+                  _type: 'span',
+                  text: 'baz',
+                  marks: [],
+                  extra: 'x',
+                },
+              ],
+            },
+          ],
+        },
+      ],
+      children: (
+        <NodePlugin
+          nodes={[defineContainer({type: 'callout', arrayField: 'content'})]}
+        />
+      ),
+    })
+
+    await userEvent.click(locator)
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {
+          path: [
+            {_key: containerKey},
+            'content',
+            {_key: sourceBlockKey},
+            'children',
+            {_key: fooSpanKey},
+          ],
+          offset: 0,
+        },
+        focus: {
+          path: [
+            {_key: containerKey},
+            'content',
+            {_key: sourceBlockKey},
+            'children',
+            {_key: fooSpanKey},
+          ],
+          offset: 0,
+        },
+      },
+    })
+    await syncDOMCaret(editor)
+    await userEvent.keyboard('{Backspace}')
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _key: containerKey,
+          _type: 'callout',
+          content: [
+            {
+              _key: destBlockKey,
+              _type: 'block',
+              style: 'normal',
+              markDefs: [
+                {
+                  _key: linkKey,
+                  _type: 'link',
+                  extra: 'x',
+                },
+              ],
+              children: [
+                {
+                  _key: destSpanKey,
+                  _type: 'span',
+                  text: 'dest',
+                  marks: [],
+                },
+                {
+                  _key: fooSpanKey,
+                  _type: 'span',
+                  text: 'foo',
+                  marks: [],
+                  extra: 'x',
+                },
+                {
+                  _key: barSpanKey,
+                  _type: 'span',
+                  text: 'bar',
+                  marks: [linkKey],
+                  extra: 'x',
+                },
+                {
+                  _key: mentionKey,
+                  _type: 'mention',
+                  extra: 'x',
+                },
+                {
+                  _key: bazSpanKey,
+                  _type: 'span',
+                  text: 'baz',
+                  marks: [],
+                  extra: 'x',
+                },
+              ],
+            },
+          ],
+        },
+      ])
     })
   })
 })

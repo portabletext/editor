@@ -177,91 +177,6 @@
       "origin": "local"
     },
     {
-      "type": "unset",
-      "path": [
-        {
-          "_key": "a0"
-        },
-        "content",
-        {
-          "_key": "c0"
-        },
-        "content",
-        {
-          "_key": "kB"
-        }
-      ],
-      "origin": "local"
-    },
-    {
-      "type": "set",
-      "path": [
-        {
-          "_key": "a0"
-        },
-        "content",
-        {
-          "_key": "c0"
-        },
-        "content",
-        {
-          "_key": "kA"
-        },
-        "markDefs"
-      ],
-      "value": [],
-      "origin": "local"
-    },
-    {
-      "type": "setIfMissing",
-      "path": [
-        {
-          "_key": "a0"
-        },
-        "content",
-        {
-          "_key": "c0"
-        },
-        "content",
-        {
-          "_key": "kA"
-        },
-        "children"
-      ],
-      "value": [],
-      "origin": "local"
-    },
-    {
-      "type": "insert",
-      "path": [
-        {
-          "_key": "a0"
-        },
-        "content",
-        {
-          "_key": "c0"
-        },
-        "content",
-        {
-          "_key": "kA"
-        },
-        "children",
-        {
-          "_key": "s3"
-        }
-      ],
-      "position": "after",
-      "items": [
-        {
-          "_type": "span",
-          "_key": "k5",
-          "marks": [],
-          "text": ""
-        }
-      ],
-      "origin": "local"
-    },
-    {
       "type": "setIfMissing",
       "path": [
         {
@@ -409,6 +324,23 @@
       "origin": "local"
     },
     {
+      "type": "unset",
+      "path": [
+        {
+          "_key": "a0"
+        },
+        "content",
+        {
+          "_key": "c0"
+        },
+        "content",
+        {
+          "_key": "kB"
+        }
+      ],
+      "origin": "local"
+    },
+    {
       "type": "diffMatchPatch",
       "path": [
         {
@@ -451,30 +383,8 @@
         }
       ],
       "origin": "local"
-    },
-    {
-      "type": "unset",
-      "path": [
-        {
-          "_key": "a0"
-        },
-        "content",
-        {
-          "_key": "c0"
-        },
-        "content",
-        {
-          "_key": "kA"
-        },
-        "children",
-        {
-          "_key": "k5"
-        }
-      ],
-      "origin": "local"
     }
   ],
-  "mutationSizes": [16],
   "result": "ASIDE:\n  CALLOUT:\n    B: foo [strong:bar] baz|foo [strong:bar] baz",
   "resultValue": [
     {
@@ -1111,7 +1021,7 @@
           },
           "children",
           {
-            "_key": "k4"
+            "_key": "s3"
           }
         ],
         "offset": 4
@@ -1439,5 +1349,6 @@
       },
       "editor": null
     }
-  ]
+  ],
+  "mutationSizes": [16]
 }

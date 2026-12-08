@@ -36,12 +36,9 @@ export type MergeMarkDefRename = {
  * renamed like a child would.
  *
  * `renamedBlock` keeps every deduped def in its own `markDefs`, even
- * though the destination already carries it: `renamedBlock` feeds
- * `insert.block` on some callers' paths, and that path parses the block
- * standalone, stripping any mark that doesn't resolve in the block's own
- * `markDefs`. A caller that appends `renamedBlock.markDefs` onto the
- * destination's must skip the keys listed in `dedupedMarkDefKeys`, or the
- * def duplicates.
+ * though the destination already carries it. A caller that appends
+ * `renamedBlock.markDefs` onto the destination's must skip the keys listed
+ * in `dedupedMarkDefKeys`, or the def duplicates.
  *
  * Pure: computes the renames and the block they produce without touching
  * an editor. Callers raise or apply the renames themselves, ahead of the

@@ -89,26 +89,23 @@ export const abstractDeleteBehaviors = [
         block: previousBlock,
       })
 
-      const {renamedBlock, renameActions} = planMergeKeyRenameActions({
+      const mergeActions = planMergeActions({
         context: snapshot.context,
         mergingBlockPath: focusTextBlock.path,
         mergingBlock: focusTextBlock.node,
+        destinationBlockPath: previousBlock.path,
         destinationBlock: previousBlock.node,
       })
 
       return {
         previousBlockEndPoint,
         focusTextBlock,
-        renamedBlock,
-        renameActions,
+        mergeActions,
       }
     },
     actions: [
-      (
-        _,
-        {previousBlockEndPoint, focusTextBlock, renamedBlock, renameActions},
-      ) => [
-        ...renameActions,
+      (_, {previousBlockEndPoint, focusTextBlock, mergeActions}) => [
+        ...mergeActions,
         raise({
           type: 'delete.block',
           at: focusTextBlock.path,
@@ -119,12 +116,6 @@ export const abstractDeleteBehaviors = [
             anchor: previousBlockEndPoint,
             focus: previousBlockEndPoint,
           },
-        }),
-        raise({
-          type: 'insert.block',
-          block: renamedBlock,
-          placement: 'auto',
-          select: 'start',
         }),
       ],
     ],
@@ -257,31 +248,25 @@ export const abstractDeleteBehaviors = [
         return false
       }
 
-      const {renamedBlock, renameActions} = planMergeKeyRenameActions({
+      const mergeActions = planMergeActions({
         context: snapshot.context,
         mergingBlockPath: nextSibling.path,
         mergingBlock: nextSibling.node,
+        destinationBlockPath: focusTextBlock.path,
         destinationBlock: focusTextBlock.node,
       })
 
       return {
         nextBlockPath: nextSibling.path,
-        renamedBlock,
-        renameActions,
+        mergeActions,
       }
     },
     actions: [
-      (_, {nextBlockPath, renamedBlock, renameActions}) => [
-        ...renameActions,
+      (_, {nextBlockPath, mergeActions}) => [
+        ...mergeActions,
         raise({
           type: 'delete.block',
           at: nextBlockPath,
-        }),
-        raise({
-          type: 'insert.block',
-          block: renamedBlock,
-          placement: 'auto',
-          select: 'none',
         }),
       ],
     ],
@@ -368,31 +353,43 @@ export const abstractDeleteBehaviors = [
 ]
 
 /**
- * Raise the child/markDef renames `planMergeKeyRenames` computed as
- * `set`/`child.set` events against the still-living `mergingBlock`, so
- * they land on the wire before the merge's `unset`.
+ * Plan the events that carry `mergingBlock`'s children and markDefs into
+ * `destinationBlock` before the merging block is deleted. The caller raises
+ * these ahead of the `delete.block`, so the move reads on the wire as
+ * key-preserving renames, a markDefs merge, per-child inserts into the
+ * destination, and finally the merging block's removal.
+ *
+ * Primitive `insert` events carry each child verbatim: the content already
+ * lives in the document under the destination's schema scope, so routing
+ * it through a parse here would strip fields and marks the schema does not
+ * declare from values the document already accepted.
  */
-function planMergeKeyRenameActions(args: {
+function planMergeActions(args: {
   context: {schema: Schema; keyGenerator: () => string}
   mergingBlockPath: Path
   mergingBlock: PortableTextTextBlock
+  destinationBlockPath: Path
   destinationBlock: PortableTextTextBlock
-}): {
-  renamedBlock: PortableTextTextBlock
-  renameActions: Array<BehaviorAction>
-} {
-  const {context, mergingBlockPath, mergingBlock, destinationBlock} = args
-
-  const {renamedBlock, childRenames, markDefRenames} = planMergeKeyRenames({
+}): Array<BehaviorAction> {
+  const {
     context,
+    mergingBlockPath,
     mergingBlock,
+    destinationBlockPath,
     destinationBlock,
-  })
+  } = args
 
-  const renameActions: Array<BehaviorAction> = []
+  const {renamedBlock, childRenames, markDefRenames, dedupedMarkDefKeys} =
+    planMergeKeyRenames({
+      context,
+      mergingBlock,
+      destinationBlock,
+    })
+
+  const actions: Array<BehaviorAction> = []
 
   for (const {markDefKey, newKey} of markDefRenames) {
-    renameActions.push(
+    actions.push(
       raise({
         type: 'set',
         at: [...mergingBlockPath, 'markDefs', {_key: markDefKey}, '_key'],
@@ -402,7 +399,7 @@ function planMergeKeyRenameActions(args: {
   }
 
   for (const {childKey, props} of childRenames) {
-    renameActions.push(
+    actions.push(
       raise({
         type: 'child.set',
         at: [...mergingBlockPath, 'children', {_key: childKey}],
@@ -411,5 +408,40 @@ function planMergeKeyRenameActions(args: {
     )
   }
 
-  return {renamedBlock, renameActions}
+  const destinationMarkDefs = destinationBlock.markDefs ?? []
+  const dedupedMarkDefKeySet = new Set(dedupedMarkDefKeys)
+  const markDefsToMerge = (renamedBlock.markDefs ?? []).filter(
+    (markDef) => !dedupedMarkDefKeySet.has(markDef._key),
+  )
+
+  if (markDefsToMerge.length > 0) {
+    actions.push(
+      raise({
+        type: 'set',
+        at: [...destinationBlockPath, 'markDefs'],
+        value: [...destinationMarkDefs, ...markDefsToMerge],
+      }),
+    )
+  }
+
+  const lastDestinationChild =
+    destinationBlock.children[destinationBlock.children.length - 1]
+
+  let anchorChildKey: string | undefined = lastDestinationChild?._key
+  for (const child of renamedBlock.children) {
+    actions.push(
+      raise({
+        type: 'insert',
+        at:
+          anchorChildKey !== undefined
+            ? [...destinationBlockPath, 'children', {_key: anchorChildKey}]
+            : [...destinationBlockPath, 'children', 0],
+        value: child,
+        position: anchorChildKey !== undefined ? 'after' : 'before',
+      }),
+    )
+    anchorChildKey = child._key
+  }
+
+  return actions
 }

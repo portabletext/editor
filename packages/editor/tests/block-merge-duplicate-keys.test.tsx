@@ -201,7 +201,7 @@ describe('Feature: block merge renames colliding keys', () => {
           )
         : [],
     )
-    expect(insertedKeys).toEqual(['k5', 'k2', 'k3', 'k4'])
+    expect(insertedKeys).toEqual(['k2', 'k3', 'k4'])
   })
 
   test('Scenario: forward-deleting at block end renames colliding keys the same way', async () => {
@@ -534,26 +534,6 @@ describe('Feature: block merge renames colliding keys', () => {
         value: 'k4',
         origin: 'local',
       },
-      {type: 'unset', path: [{_key: 'kB'}], origin: 'local'},
-      {
-        type: 'set',
-        path: [{_key: 'kA'}, 'markDefs'],
-        value: [{_type: 'link', _key: 'link1', href: 'https://a.example'}],
-        origin: 'local',
-      },
-      {
-        type: 'setIfMissing',
-        path: [{_key: 'kA'}, 'children'],
-        value: [],
-        origin: 'local',
-      },
-      {
-        type: 'insert',
-        path: [{_key: 'kA'}, 'children', {_key: 's3'}],
-        position: 'after',
-        items: [{_type: 'span', _key: 'k5', marks: [], text: ''}],
-        origin: 'local',
-      },
       {
         type: 'setIfMissing',
         path: [{_key: 'kA'}, 'children'],
@@ -595,6 +575,7 @@ describe('Feature: block merge renames colliding keys', () => {
         items: [{_type: 'span', _key: 'k4', text: ' baz', marks: []}],
         origin: 'local',
       },
+      {type: 'unset', path: [{_key: 'kB'}], origin: 'local'},
       {
         type: 'diffMatchPatch',
         path: [{_key: 'kA'}, 'children', {_key: 's3'}, 'text'],
@@ -604,11 +585,6 @@ describe('Feature: block merge renames colliding keys', () => {
       {
         type: 'unset',
         path: [{_key: 'kA'}, 'children', {_key: 'k2'}],
-        origin: 'local',
-      },
-      {
-        type: 'unset',
-        path: [{_key: 'kA'}, 'children', {_key: 'k5'}],
         origin: 'local',
       },
     ])
@@ -702,26 +678,6 @@ describe('Feature: block merge renames colliding keys', () => {
         value: 'k4',
         origin: 'local',
       },
-      {type: 'unset', path: [{_key: 'kB'}], origin: 'local'},
-      {
-        type: 'set',
-        path: [{_key: 'kA'}, 'markDefs'],
-        value: [{_type: 'link', _key: 'link1', href: 'https://a.example'}],
-        origin: 'local',
-      },
-      {
-        type: 'setIfMissing',
-        path: [{_key: 'kA'}, 'children'],
-        value: [],
-        origin: 'local',
-      },
-      {
-        type: 'insert',
-        path: [{_key: 'kA'}, 'children', {_key: 's3'}],
-        position: 'after',
-        items: [{_type: 'span', _key: 'k5', marks: [], text: ''}],
-        origin: 'local',
-      },
       {
         type: 'setIfMissing',
         path: [{_key: 'kA'}, 'children'],
@@ -763,6 +719,7 @@ describe('Feature: block merge renames colliding keys', () => {
         items: [{_type: 'span', _key: 'k4', text: ' baz', marks: []}],
         origin: 'local',
       },
+      {type: 'unset', path: [{_key: 'kB'}], origin: 'local'},
       {
         type: 'diffMatchPatch',
         path: [{_key: 'kA'}, 'children', {_key: 's3'}, 'text'],
@@ -772,11 +729,6 @@ describe('Feature: block merge renames colliding keys', () => {
       {
         type: 'unset',
         path: [{_key: 'kA'}, 'children', {_key: 'k2'}],
-        origin: 'local',
-      },
-      {
-        type: 'unset',
-        path: [{_key: 'kA'}, 'children', {_key: 'k5'}],
         origin: 'local',
       },
     ])

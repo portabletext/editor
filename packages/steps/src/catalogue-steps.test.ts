@@ -559,7 +559,7 @@ describe(interpretChange.name, () => {
       {
         type: 'remove.node',
         path: [{_key: 'k2'}],
-        nearest: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 3},
+        nearest: {path: [{_key: 'k0'}, 'children', {_key: 'k3'}], offset: 3},
       },
       {
         type: 'move.text',
@@ -592,15 +592,6 @@ describe(interpretChange.name, () => {
         type: 'remove.node',
         path: [{_key: 'k0'}, 'children', {_key: 'k3'}],
         nearest: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 6},
-      },
-      {
-        type: 'move.text',
-        from: {
-          path: [{_key: 'k0'}, 'children', {_key: 'k6'}],
-          offset: 0,
-          length: 0,
-        },
-        to: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 6},
       },
     ])
   })
@@ -645,7 +636,7 @@ describe(interpretChange.name, () => {
       {
         type: 'remove.node',
         path: [{_key: 'kB'}],
-        nearest: {path: [{_key: 'kA'}, 'children', {_key: 's3'}], offset: 4},
+        nearest: {path: [{_key: 'kA'}, 'children', {_key: 'k4'}], offset: 4},
       },
       {
         type: 'move.text',
@@ -678,15 +669,6 @@ describe(interpretChange.name, () => {
         type: 'remove.node',
         path: [{_key: 'kA'}, 'children', {_key: 'k2'}],
         nearest: {path: [{_key: 'kA'}, 'children', {_key: 's3'}], offset: 8},
-      },
-      {
-        type: 'move.text',
-        from: {
-          path: [{_key: 'kA'}, 'children', {_key: 'k5'}],
-          offset: 0,
-          length: 0,
-        },
-        to: {path: [{_key: 'kA'}, 'children', {_key: 'k4'}], offset: 4},
       },
     ])
 

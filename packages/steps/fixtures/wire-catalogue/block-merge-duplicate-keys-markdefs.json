@@ -166,15 +166,6 @@
       "origin": "local"
     },
     {
-      "type": "unset",
-      "path": [
-        {
-          "_key": "kB"
-        }
-      ],
-      "origin": "local"
-    },
-    {
       "type": "set",
       "path": [
         {
@@ -192,39 +183,6 @@
           "_type": "link",
           "_key": "k2",
           "href": "https://b.example"
-        }
-      ],
-      "origin": "local"
-    },
-    {
-      "type": "setIfMissing",
-      "path": [
-        {
-          "_key": "kA"
-        },
-        "children"
-      ],
-      "value": [],
-      "origin": "local"
-    },
-    {
-      "type": "insert",
-      "path": [
-        {
-          "_key": "kA"
-        },
-        "children",
-        {
-          "_key": "s3"
-        }
-      ],
-      "position": "after",
-      "items": [
-        {
-          "_type": "span",
-          "_key": "k6",
-          "marks": [],
-          "text": ""
         }
       ],
       "origin": "local"
@@ -329,6 +287,15 @@
       "origin": "local"
     },
     {
+      "type": "unset",
+      "path": [
+        {
+          "_key": "kB"
+        }
+      ],
+      "origin": "local"
+    },
+    {
       "type": "diffMatchPatch",
       "path": [
         {
@@ -352,19 +319,6 @@
         "children",
         {
           "_key": "k3"
-        }
-      ],
-      "origin": "local"
-    },
-    {
-      "type": "unset",
-      "path": [
-        {
-          "_key": "kA"
-        },
-        "children",
-        {
-          "_key": "k6"
         }
       ],
       "origin": "local"

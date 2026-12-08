@@ -478,6 +478,17 @@ describe('beforeinput delete with a collapsed selection', () => {
       expect(behaviorEvents).toEqual([
         {type: 'delete.backward', unit: 'character'},
         {type: 'delete', direction: 'backward', unit: 'character'},
+        {
+          type: 'insert',
+          at: [{_key: 'k0'}, 'children', {_key: 'k1'}],
+          value: {
+            _key: 'k3',
+            _type: 'span',
+            marks: [],
+            text: 'foo bar baz qux',
+          },
+          position: 'after',
+        },
         {type: 'delete.block', at: [{_key: 'k2'}]},
         {
           type: 'delete',
@@ -493,25 +504,6 @@ describe('beforeinput delete with a collapsed selection', () => {
             anchor: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 3},
             focus: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 3},
           },
-        },
-        {
-          type: 'insert.block',
-          block: {
-            _key: 'k2',
-            _type: 'block',
-            children: [
-              {
-                _key: 'k3',
-                _type: 'span',
-                marks: [],
-                text: 'foo bar baz qux',
-              },
-            ],
-            markDefs: [],
-            style: 'normal',
-          },
-          placement: 'auto',
-          select: 'start',
         },
       ])
     })
@@ -556,6 +548,12 @@ describe('beforeinput delete with a collapsed selection', () => {
       expect(behaviorEvents).toEqual([
         {type: 'delete.forward', unit: 'character'},
         {type: 'delete', direction: 'forward', unit: 'character'},
+        {
+          type: 'insert',
+          at: [{_key: 'k2'}, 'children', {_key: 'k3'}],
+          value: {_key: 'k5', _type: 'span', marks: [], text: 'baz'},
+          position: 'after',
+        },
         {type: 'delete.block', at: [{_key: 'k4'}]},
         {
           type: 'delete',
@@ -564,18 +562,6 @@ describe('beforeinput delete with a collapsed selection', () => {
             anchor: {path: [{_key: 'k4'}], offset: 0},
             focus: {path: [{_key: 'k4'}], offset: 0},
           },
-        },
-        {
-          type: 'insert.block',
-          block: {
-            _key: 'k4',
-            _type: 'block',
-            children: [{_key: 'k5', _type: 'span', marks: [], text: 'baz'}],
-            markDefs: [],
-            style: 'normal',
-          },
-          placement: 'auto',
-          select: 'none',
         },
       ])
     })
