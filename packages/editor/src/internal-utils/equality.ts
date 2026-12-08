@@ -100,7 +100,7 @@ function isEqualTextBlocks(
   ])
 }
 
-function isEqualProps(
+export function isEqualProps(
   a: PortableTextBlock | Node,
   b: PortableTextBlock | Node,
   excludeKeys: Array<string>,

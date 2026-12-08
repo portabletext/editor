@@ -1,5 +1,6 @@
 import {isSpan, isTextBlock} from '@portabletext/schema'
 import type {CorrectionEntry} from '../caret-correction/correction-entry'
+import {isEqualProps} from '../internal-utils/equality'
 import type {CanonicalContext, CanonicalCorrection} from './types'
 
 export function getMergeSpansSameMarksCorrection(
@@ -18,7 +19,8 @@ export function getMergeSpansSameMarksCorrection(
       isSpan({schema: context.schema}, child) &&
       isSpan({schema: context.schema}, nextChild) &&
       child.marks?.every((mark) => nextChild.marks?.includes(mark)) &&
-      nextChild.marks?.every((mark) => child.marks?.includes(mark))
+      nextChild.marks?.every((mark) => child.marks?.includes(mark)) &&
+      isEqualProps(child, nextChild, ['_key', 'text', 'marks'])
     ) {
       return {
         rule: 'merge-spans-same-marks',
