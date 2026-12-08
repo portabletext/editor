@@ -28,8 +28,8 @@ catalogs:
       specifier: ^6.9.1
       version: 6.15.0
     '@sanity/types':
-      specifier: ^6.9.1
-      version: 6.15.0
+      specifier: ^6.9.1 || ^7.0.0
+      version: 6.21.0
     '@xstate/react':
       specifier: ^6.1.0
       version: 6.1.0
@@ -301,7 +301,7 @@ importers:
         version: 2.2.1
       '@sanity/types':
         specifier: 'catalog:'
-        version: 6.15.0(@types/react@19.3.0)(vitest@5.0.5)
+        version: 6.21.0(@types/react@19.3.0)(vitest@5.0.5)
       '@types/node':
         specifier: catalog:tooling
         version: 24.12.2
@@ -708,7 +708,7 @@ importers:
         version: link:../schema
       '@sanity/types':
         specifier: 'catalog:'
-        version: 6.15.0(@types/react@19.3.0)(vitest@5.0.5)
+        version: 6.21.0(@types/react@19.3.0)(vitest@5.0.5)
     devDependencies:
       '@sanity/pkg-utils':
         specifier: catalog:tooling
@@ -1597,7 +1597,7 @@ importers:
         version: link:../schema
       '@sanity/types':
         specifier: 'catalog:'
-        version: 6.15.0(@types/react@19.3.0)(vitest@5.0.5)
+        version: 6.21.0(@types/react@19.3.0)(vitest@5.0.5)
     devDependencies:
       '@sanity/pkg-utils':
         specifier: catalog:tooling
@@ -16051,7 +16051,7 @@ snapshots:
       '@sanity/schema': 6.15.0(@types/react@19.3.0)(vitest@5.0.5)
       '@sanity/telemetry': 1.1.0(react@19.3.1)
       '@sanity/template-validator': 3.1.1
-      '@sanity/types': 6.15.0(@types/react@19.3.0)(vitest@5.0.5)
+      '@sanity/types': 6.21.0(@types/react@19.3.0)(vitest@5.0.5)
       '@sanity/workbench-cli': 2.5.2(@rolldown/plugin-babel@0.2.3(@babel/core@8.0.7)(@babel/runtime@7.29.7)(rolldown@1.2.18)(vite@8.3.8(@types/node@24.12.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.44.1)(tsx@4.23.12)(yaml@2.9.1)))(@types/node@24.12.2)(@types/react@19.3.0)(babel-plugin-react-compiler@1.0.0)(esbuild@0.28.2)(jiti@2.7.0)(oxc-transform-react@0.145.0)(terser@5.44.1)(tsx@4.23.12)(typescript@7.0.2)(vitest@5.0.5)(yaml@2.9.1)
       '@sanity/worker-channels': 2.0.0
       '@sanity/workflow-cli': 0.31.0(@sanity/workflow-engine@0.31.0(@types/react@19.3.0)(typescript@7.0.2))(@types/node@24.12.2)(babel-plugin-react-compiler@1.0.0)(esbuild@0.28.2)(react@19.3.1)(terser@5.44.1)(yaml@2.9.1)
@@ -16296,6 +16296,14 @@ snapshots:
     dependencies:
       '@sanity/types': 5.31.2(@types/react@19.3.0)
 
+  '@sanity/media-library-types@1.8.0(@sanity/types@6.12.0(@types/react@19.3.0)(vitest@5.0.5))':
+    dependencies:
+      '@sanity/types': 6.12.0(@types/react@19.3.0)(vitest@5.0.5)
+
+  '@sanity/media-library-types@1.8.0(@sanity/types@6.15.0(@types/react@19.3.0)(vitest@5.0.5))':
+    dependencies:
+      '@sanity/types': 6.15.0(@types/react@19.3.0)(vitest@5.0.5)
+
   '@sanity/media-library-types@1.8.0(@sanity/types@6.21.0(@types/react@19.3.0)(vitest@5.0.5))':
     dependencies:
       '@sanity/types': 6.21.0(@types/react@19.3.0)(vitest@5.0.5)
@@ -16312,7 +16320,7 @@ snapshots:
     dependencies:
       '@sanity/client': 8.14.1(vitest@5.0.5)
       '@sanity/mutate': 0.18.2(vitest@5.0.5)(xstate@5.33.2)
-      '@sanity/types': 6.15.0(@types/react@19.3.0)(vitest@5.0.5)
+      '@sanity/types': 6.21.0(@types/react@19.3.0)(vitest@5.0.5)
       '@sanity/util': 6.15.0(@types/react@19.3.0)(vitest@5.0.5)
       arrify: 3.0.0
       get-it: 9.6.2(vitest@5.0.5)
@@ -16527,7 +16535,7 @@ snapshots:
       '@sanity/client': 7.26.2
       '@sanity/message-protocol': 0.24.0
       '@sanity/sdk': 3.0.0(@types/react@19.3.0)(immer@11.0.1)(react@19.3.1)(use-sync-external-store@1.6.0(react@19.3.1))(vitest@5.0.5)(xstate@5.33.2)
-      '@sanity/types': 6.15.0(@types/react@19.3.0)(vitest@5.0.5)
+      '@sanity/types': 6.21.0(@types/react@19.3.0)(vitest@5.0.5)
       '@sanity/workbench': 0.1.0-alpha.24(@sanity/sdk@3.0.0(@types/react@19.3.0)(immer@11.0.1)(react@19.3.1)(use-sync-external-store@1.6.0(react@19.3.1))(vitest@5.0.5)(xstate@5.33.2))(react@19.3.1)(xstate@5.33.2)
       groq: 3.88.1-typegen-experimental.0
       react: 19.3.1
@@ -16653,7 +16661,7 @@ snapshots:
   '@sanity/types@6.12.0(@types/react@19.3.0)(vitest@5.0.5)':
     dependencies:
       '@sanity/client': 8.14.1(vitest@5.0.5)
-      '@sanity/media-library-types': 1.6.0
+      '@sanity/media-library-types': 1.8.0(@sanity/types@6.12.0(@types/react@19.3.0)(vitest@5.0.5))
       '@types/react': 19.3.0
     transitivePeerDependencies:
       - vitest
@@ -16661,7 +16669,7 @@ snapshots:
   '@sanity/types@6.15.0(@types/react@19.3.0)(vitest@5.0.5)':
     dependencies:
       '@sanity/client': 8.14.1(vitest@5.0.5)
-      '@sanity/media-library-types': 1.6.0
+      '@sanity/media-library-types': 1.8.0(@sanity/types@6.15.0(@types/react@19.3.0)(vitest@5.0.5))
       '@types/react': 19.3.0
     transitivePeerDependencies:
       - vitest
