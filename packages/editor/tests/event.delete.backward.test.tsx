@@ -877,6 +877,432 @@ describe('event.delete.backward', () => {
     })
   })
 
+  test('Scenario: Backspace below an empty list item keeps undeclared span, inline object and referenced markDef fields from the merged text block', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const listBlockKey = keyGenerator()
+    const listSpanKey = keyGenerator()
+    const sourceBlockKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const barSpanKey = keyGenerator()
+    const mentionKey = keyGenerator()
+    const bazSpanKey = keyGenerator()
+    const linkKey = keyGenerator()
+
+    const initialValue = [
+      {
+        _key: listBlockKey,
+        _type: 'block',
+        style: 'normal',
+        listItem: 'bullet',
+        level: 1,
+        markDefs: [],
+        children: [{_key: listSpanKey, _type: 'span', text: '', marks: []}],
+      },
+      {
+        _key: sourceBlockKey,
+        _type: 'block',
+        style: 'normal',
+        markDefs: [
+          {
+            _key: linkKey,
+            _type: 'link',
+            extra: 'x',
+          },
+        ],
+        children: [
+          {
+            _key: fooSpanKey,
+            _type: 'span',
+            text: 'foo',
+            marks: ['strong'],
+            extra: 'x',
+          },
+          {
+            _key: barSpanKey,
+            _type: 'span',
+            text: 'bar',
+            marks: [linkKey],
+            extra: 'x',
+          },
+          {
+            _key: mentionKey,
+            _type: 'mention',
+            extra: 'x',
+          },
+          {
+            _key: bazSpanKey,
+            _type: 'span',
+            text: 'baz',
+            marks: [],
+            extra: 'x',
+          },
+        ],
+      },
+    ]
+
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: defineSchema({
+        decorators: [{name: 'strong'}],
+        inlineObjects: [{name: 'mention'}],
+        annotations: [{name: 'link'}],
+        lists: [{name: 'bullet'}],
+      }),
+      initialValue,
+    })
+
+    await userEvent.click(locator)
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {
+          path: [{_key: sourceBlockKey}, 'children', {_key: fooSpanKey}],
+          offset: 0,
+        },
+        focus: {
+          path: [{_key: sourceBlockKey}, 'children', {_key: fooSpanKey}],
+          offset: 0,
+        },
+      },
+    })
+    await syncDOMCaret(editor)
+    await userEvent.keyboard('{Backspace}')
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _key: sourceBlockKey,
+          _type: 'block',
+          style: 'normal',
+          listItem: 'bullet',
+          level: 1,
+          markDefs: [
+            {
+              _key: linkKey,
+              _type: 'link',
+              extra: 'x',
+            },
+          ],
+          children: [
+            {
+              _key: fooSpanKey,
+              _type: 'span',
+              text: 'foo',
+              marks: ['strong'],
+              extra: 'x',
+            },
+            {
+              _key: barSpanKey,
+              _type: 'span',
+              text: 'bar',
+              marks: [linkKey],
+              extra: 'x',
+            },
+            {
+              _key: mentionKey,
+              _type: 'mention',
+              extra: 'x',
+            },
+            {
+              _key: bazSpanKey,
+              _type: 'span',
+              text: 'baz',
+              marks: [],
+              extra: 'x',
+            },
+          ],
+        },
+      ])
+      expect(editor.getSnapshot().context.selection).toEqual({
+        anchor: {
+          path: [{_key: sourceBlockKey}, 'children', {_key: fooSpanKey}],
+          offset: 0,
+        },
+        focus: {
+          path: [{_key: sourceBlockKey}, 'children', {_key: fooSpanKey}],
+          offset: 0,
+        },
+        backward: false,
+      })
+    })
+
+    editor.send({type: 'history.undo'})
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual(initialValue)
+    })
+  })
+
+  test('Scenario: Backspace below an empty list item inside a container keeps undeclared fields from the merged text block', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const containerKey = keyGenerator()
+    const listBlockKey = keyGenerator()
+    const listSpanKey = keyGenerator()
+    const sourceBlockKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const barSpanKey = keyGenerator()
+    const mentionKey = keyGenerator()
+    const bazSpanKey = keyGenerator()
+    const linkKey = keyGenerator()
+
+    const initialValue = [
+      {
+        _key: containerKey,
+        _type: 'callout',
+        content: [
+          {
+            _key: listBlockKey,
+            _type: 'block',
+            style: 'normal',
+            listItem: 'bullet',
+            level: 1,
+            markDefs: [],
+            children: [{_key: listSpanKey, _type: 'span', text: '', marks: []}],
+          },
+          {
+            _key: sourceBlockKey,
+            _type: 'block',
+            style: 'normal',
+            markDefs: [
+              {
+                _key: linkKey,
+                _type: 'link',
+                extra: 'x',
+              },
+            ],
+            children: [
+              {
+                _key: fooSpanKey,
+                _type: 'span',
+                text: 'foo',
+                marks: ['strong'],
+                extra: 'x',
+              },
+              {
+                _key: barSpanKey,
+                _type: 'span',
+                text: 'bar',
+                marks: [linkKey],
+                extra: 'x',
+              },
+              {
+                _key: mentionKey,
+                _type: 'mention',
+                extra: 'x',
+              },
+              {
+                _key: bazSpanKey,
+                _type: 'span',
+                text: 'baz',
+                marks: [],
+                extra: 'x',
+              },
+            ],
+          },
+        ],
+      },
+    ]
+
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: defineSchema({
+        decorators: [{name: 'strong'}],
+        inlineObjects: [{name: 'mention'}],
+        annotations: [{name: 'link'}],
+        lists: [{name: 'bullet'}],
+        blockObjects: [
+          {
+            name: 'callout',
+            fields: [{name: 'content', type: 'array', of: [{type: 'block'}]}],
+          },
+        ],
+      }),
+      initialValue,
+      children: (
+        <NodePlugin
+          nodes={[defineContainer({type: 'callout', arrayField: 'content'})]}
+        />
+      ),
+    })
+
+    await userEvent.click(locator)
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {
+          path: [
+            {_key: containerKey},
+            'content',
+            {_key: sourceBlockKey},
+            'children',
+            {_key: fooSpanKey},
+          ],
+          offset: 0,
+        },
+        focus: {
+          path: [
+            {_key: containerKey},
+            'content',
+            {_key: sourceBlockKey},
+            'children',
+            {_key: fooSpanKey},
+          ],
+          offset: 0,
+        },
+      },
+    })
+    await syncDOMCaret(editor)
+    await userEvent.keyboard('{Backspace}')
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _key: containerKey,
+          _type: 'callout',
+          content: [
+            {
+              _key: sourceBlockKey,
+              _type: 'block',
+              style: 'normal',
+              listItem: 'bullet',
+              level: 1,
+              markDefs: [
+                {
+                  _key: linkKey,
+                  _type: 'link',
+                  extra: 'x',
+                },
+              ],
+              children: [
+                {
+                  _key: fooSpanKey,
+                  _type: 'span',
+                  text: 'foo',
+                  marks: ['strong'],
+                  extra: 'x',
+                },
+                {
+                  _key: barSpanKey,
+                  _type: 'span',
+                  text: 'bar',
+                  marks: [linkKey],
+                  extra: 'x',
+                },
+                {
+                  _key: mentionKey,
+                  _type: 'mention',
+                  extra: 'x',
+                },
+                {
+                  _key: bazSpanKey,
+                  _type: 'span',
+                  text: 'baz',
+                  marks: [],
+                  extra: 'x',
+                },
+              ],
+            },
+          ],
+        },
+      ])
+      expect(editor.getSnapshot().context.selection).toEqual({
+        anchor: {
+          path: [
+            {_key: containerKey},
+            'content',
+            {_key: sourceBlockKey},
+            'children',
+            {_key: fooSpanKey},
+          ],
+          offset: 0,
+        },
+        focus: {
+          path: [
+            {_key: containerKey},
+            'content',
+            {_key: sourceBlockKey},
+            'children',
+            {_key: fooSpanKey},
+          ],
+          offset: 0,
+        },
+        backward: false,
+      })
+    })
+
+    editor.send({type: 'history.undo'})
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual(initialValue)
+    })
+  })
+
+  test('Scenario: Backspace below an empty list item styled h1 next to a text block with no style produces the default style', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const listBlockKey = keyGenerator()
+    const listSpanKey = keyGenerator()
+    const sourceBlockKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+
+    const initialValue = [
+      {
+        _key: listBlockKey,
+        _type: 'block',
+        style: 'h1',
+        listItem: 'bullet',
+        level: 1,
+        markDefs: [],
+        children: [{_key: listSpanKey, _type: 'span', text: '', marks: []}],
+      },
+      {
+        _key: sourceBlockKey,
+        _type: 'block',
+        markDefs: [],
+        children: [{_key: fooSpanKey, _type: 'span', text: 'foo', marks: []}],
+      },
+    ]
+
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: defineSchema({
+        styles: [{name: 'normal'}, {name: 'h1'}],
+        lists: [{name: 'bullet'}],
+      }),
+      initialValue,
+    })
+
+    await userEvent.click(locator)
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {
+          path: [{_key: sourceBlockKey}, 'children', {_key: fooSpanKey}],
+          offset: 0,
+        },
+        focus: {
+          path: [{_key: sourceBlockKey}, 'children', {_key: fooSpanKey}],
+          offset: 0,
+        },
+      },
+    })
+    await syncDOMCaret(editor)
+    await userEvent.keyboard('{Backspace}')
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _key: sourceBlockKey,
+          _type: 'block',
+          style: 'normal',
+          listItem: 'bullet',
+          level: 1,
+          markDefs: [],
+          children: [{_key: fooSpanKey, _type: 'span', text: 'foo', marks: []}],
+        },
+      ])
+    })
+  })
+
   test('Scenario: Backspace-merging inside a container keeps undeclared span, inline object and referenced markDef fields', async () => {
     const keyGenerator = createTestKeyGenerator()
     const containerKey = keyGenerator()

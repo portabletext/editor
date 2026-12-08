@@ -94,8 +94,8 @@ const unindentListOnBackspace = defineBehavior({
 
 /**
  * Hitting Delete in an empty list item would delete it by default. Instead,
- * then text block below should be merged into it, preserving the list
- * properties.
+ * the empty list item is removed and the text block below surfaces its list
+ * properties, keeping every field the text block carried.
  */
 const mergeTextIntoListOnDelete = defineBehavior({
   on: 'delete.forward',
@@ -115,19 +115,36 @@ const mergeTextIntoListOnDelete = defineBehavior({
       return false
     }
 
-    return {focusListBlock, nextBlock}
+    const nextBlockStartPoint = getBlockStartPoint({
+      context: snapshot.context,
+      block: nextBlock,
+    })
+
+    return {focusListBlock, nextBlock, nextBlockStartPoint}
   },
   actions: [
-    (_, {nextBlock}) => [
-      raise({
-        type: 'insert.block',
-        block: nextBlock.node,
-        placement: 'auto',
-        select: 'start',
-      }),
+    (_, {focusListBlock, nextBlock, nextBlockStartPoint}) => [
+      ...(nextBlock.node.listItem === undefined
+        ? [
+            raise({
+              type: 'block.set' as const,
+              props: {
+                listItem: focusListBlock.node.listItem,
+                ...(focusListBlock.node.level !== undefined
+                  ? {level: focusListBlock.node.level}
+                  : {}),
+              },
+              at: nextBlock.path,
+            }),
+          ]
+        : []),
       raise({
         type: 'delete.block',
-        at: nextBlock.path,
+        at: focusListBlock.path,
+      }),
+      raise({
+        type: 'select',
+        at: {anchor: nextBlockStartPoint, focus: nextBlockStartPoint},
       }),
     ],
   ],
@@ -135,8 +152,8 @@ const mergeTextIntoListOnDelete = defineBehavior({
 
 /**
  * Hitting Backspace before an empty list item would delete it by default.
- * Instead, the text block below should be merged into it, preserving the list
- * properties.
+ * Instead, the empty list item is removed and the text block below surfaces
+ * its list properties, keeping every field the text block carried.
  */
 const mergeTextIntoListOnBackspace = defineBehavior({
   on: 'delete.backward',
@@ -165,31 +182,36 @@ const mergeTextIntoListOnBackspace = defineBehavior({
       return false
     }
 
-    const previousBlockEndPoint = getBlockEndPoint({
+    const focusBlockStartPoint = getBlockStartPoint({
       context: snapshot.context,
-      block: previousBlock,
+      block: focusTextBlock,
     })
 
-    return {focusTextBlock, previousBlockEndPoint}
+    return {focusTextBlock, previousBlock, focusBlockStartPoint}
   },
   actions: [
-    (_, {focusTextBlock, previousBlockEndPoint}) => [
-      raise({
-        type: 'select',
-        at: {
-          anchor: previousBlockEndPoint,
-          focus: previousBlockEndPoint,
-        },
-      }),
-      raise({
-        type: 'insert.block',
-        block: focusTextBlock.node,
-        placement: 'auto',
-        select: 'start',
-      }),
+    (_, {focusTextBlock, previousBlock, focusBlockStartPoint}) => [
+      ...(focusTextBlock.node.listItem === undefined
+        ? [
+            raise({
+              type: 'block.set' as const,
+              props: {
+                listItem: previousBlock.node.listItem,
+                ...(previousBlock.node.level !== undefined
+                  ? {level: previousBlock.node.level}
+                  : {}),
+              },
+              at: focusTextBlock.path,
+            }),
+          ]
+        : []),
       raise({
         type: 'delete.block',
-        at: focusTextBlock.path,
+        at: previousBlock.path,
+      }),
+      raise({
+        type: 'select',
+        at: {anchor: focusBlockStartPoint, focus: focusBlockStartPoint},
       }),
     ],
   ],
