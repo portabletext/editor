@@ -1,6 +1,6 @@
+import {walkPath, type TraversalSnapshot} from '@portabletext/traversal'
 import type {Node} from '../engine/interfaces/node'
 import type {Path} from '../engine/interfaces/path'
-import {walkNodes} from '../traversal/walk-path'
 import {isNonArrayObject} from '../utils/is-non-array-object'
 import {isKeyedSegment} from '../utils/util.is-keyed-segment'
 import type {
@@ -37,28 +37,18 @@ import type {
  * @alpha
  */
 export function resolveContainerAt(
-  containers: Containers,
-  value: ReadonlyArray<Node>,
+  snapshot: TraversalSnapshot,
   path: Path,
 ): RegisteredContainer | RegisteredPositional | undefined {
-  const walk = walkNodes<RegisteredContainer>(
-    value as Array<Node>,
-    path,
-    (node, parent) => {
-      const resolved = resolveNodeEntry(containers, parent, node)
-      if (!resolved || !('field' in resolved)) {
-        return undefined
-      }
-      const fieldValue = (node as Record<string, unknown>)[resolved.field.name]
-      return Array.isArray(fieldValue)
-        ? {
-            children: fieldValue as Array<Node>,
-            fieldName: resolved.field.name,
-            parent: resolved,
-          }
+  const {containers} = snapshot.context
+  const walk = walkPath<RegisteredContainer>(snapshot, path, {
+    childField: (node) => {
+      const resolved = resolveNodeEntry(containers, node.container, node.node)
+      return resolved && 'field' in resolved
+        ? {name: resolved.field.name, parent: resolved}
         : undefined
     },
-  )
+  })
 
   if (walk.status === 'invalid') {
     return undefined

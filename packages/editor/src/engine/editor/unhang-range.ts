@@ -1,8 +1,12 @@
 import {isSpan, isTextBlock} from '@portabletext/schema'
-import {getParent, getSibling, isLeafObject} from '@portabletext/traversal'
+import {
+  getParent,
+  getSibling,
+  isLeafObject,
+  getNodes,
+  type TraversalSnapshot,
+} from '@portabletext/traversal'
 import {isEditableContainer} from '../../schema/is-editable-container'
-import {getNodes} from '../../traversal/get-nodes'
-import type {TraversalSnapshot} from '../../traversal/traversal-snapshot'
 import type {Range} from '../interfaces/range'
 import {isAncestorPath} from '../path/is-ancestor-path'
 import {isCollapsedRange} from '../range/is-collapsed-range'

@@ -513,11 +513,7 @@ function clearContainerContents(
   }
 
   const container = resolveContainerByPath(
-    {
-      containers: editor.containers,
-      schema: editor.snapshot.context.schema,
-      value: editor.snapshot.context.value,
-    },
+    {containers: editor.containers, snapshot: editor.snapshot},
     containerPath,
     node,
   )

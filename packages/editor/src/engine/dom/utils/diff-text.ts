@@ -1,6 +1,11 @@
 import {isSpan, isTextBlock} from '@portabletext/schema'
-import {getParent, getSibling, getSpan, hasNode} from '@portabletext/traversal'
-import {getNodes} from '../../../traversal/get-nodes'
+import {
+  getParent,
+  getSibling,
+  getSpan,
+  hasNode,
+  getNodes,
+} from '@portabletext/traversal'
 import {after} from '../../editor/after'
 import type {Editor} from '../../interfaces/editor'
 import type {EngineOperation} from '../../interfaces/operation'

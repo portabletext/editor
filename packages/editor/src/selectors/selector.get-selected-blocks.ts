@@ -1,7 +1,6 @@
 import type {PortableTextBlock} from '@portabletext/schema'
-import {getBlock} from '@portabletext/traversal'
+import {getBlock, getNodes} from '@portabletext/traversal'
 import type {EditorSelector} from '../editor/editor-selector'
-import {getNodes} from '../traversal/get-nodes'
 import type {BlockPath} from '../types/paths'
 import {getSelectionEndPoint} from '../utils/util.get-selection-end-point'
 import {getSelectionStartPoint} from '../utils/util.get-selection-start-point'

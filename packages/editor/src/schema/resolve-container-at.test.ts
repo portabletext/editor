@@ -4,15 +4,15 @@ import {getContainer} from '@portabletext/traversal'
 import {describe, expect, test} from 'vitest'
 import {createTestSnapshot} from '../../test-utils/create-test-snapshot'
 import {
+  createNodeTraversalTestbed,
+  resolveTestbedContainers,
+  tableContainers,
+} from '../../test-utils/node-traversal-testbed'
+import {
   textBlockDepthsContainers,
   textBlockDepthsSchemaDefinition,
 } from '../../test-utils/text-block-depths'
 import {defineContainer} from '../renderers/renderer.types'
-import {
-  createNodeTraversalTestbed,
-  resolveTestbedContainers,
-  tableContainers,
-} from '../traversal/node-traversal-testbed'
 import {isEditableContainer} from './is-editable-container'
 import {resolveContainerAt} from './resolve-container-at'
 
@@ -40,9 +40,12 @@ describe(`${resolveContainerAt.name} with a compact path to a text block`, () =>
       },
     ]
 
-    expect(resolveContainerAt(containers, value, [{_key: 'c0'}, 0])).toEqual(
-      undefined,
-    )
+    expect(
+      resolveContainerAt(
+        createTestSnapshot({context: {schema, containers, value}}),
+        [{_key: 'c0'}, 0],
+      ),
+    ).toEqual(undefined)
   })
 
   test('inside a callout inside a callout, a compact container path (keyed) resolves nothing', () => {
@@ -72,7 +75,10 @@ describe(`${resolveContainerAt.name} with a compact path to a text block`, () =>
     ]
 
     expect(
-      resolveContainerAt(containers, value, [{_key: 'c0'}, {_key: 'c1'}]),
+      resolveContainerAt(
+        createTestSnapshot({context: {schema, containers, value}}),
+        [{_key: 'c0'}, {_key: 'c1'}],
+      ),
     ).toEqual(undefined)
   })
 
@@ -96,9 +102,12 @@ describe(`${resolveContainerAt.name} with a compact path to a text block`, () =>
       },
     ]
 
-    expect(resolveContainerAt(containers, value, [{_key: 'n0'}, 0])).toEqual(
-      undefined,
-    )
+    expect(
+      resolveContainerAt(
+        createTestSnapshot({context: {schema, containers, value}}),
+        [{_key: 'n0'}, 0],
+      ),
+    ).toEqual(undefined)
   })
 })
 

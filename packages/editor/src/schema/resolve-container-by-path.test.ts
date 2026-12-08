@@ -1,9 +1,12 @@
-import {compileSchema} from '@portabletext/schema'
+import {compileSchema, defineSchema} from '@portabletext/schema'
+import {createTestKeyGenerator} from '@portabletext/test'
 import {describe, expect, test} from 'vitest'
+import {createTestSnapshot} from '../../test-utils/create-test-snapshot'
 import {
   textBlockDepthsContainers,
   textBlockDepthsSchemaDefinition,
 } from '../../test-utils/text-block-depths'
+import {defineContainer} from '../renderers/renderer.types'
 import {resolveContainerByPath} from './resolve-container-by-path'
 import {resolveContainersRich} from './resolve-containers'
 
@@ -49,7 +52,7 @@ describe(`${resolveContainerByPath.name} with a compact path to a text block`, (
 
     expect(
       resolveContainerByPath(
-        {schema, value, containers},
+        {containers, snapshot: createTestSnapshot({context: {schema, value}})},
         [{_key: 'c0'}, 0],
         innermostContainer,
       ),
@@ -100,7 +103,7 @@ describe(`${resolveContainerByPath.name} with a compact path to a text block`, (
 
     expect(
       resolveContainerByPath(
-        {schema, value, containers},
+        {containers, snapshot: createTestSnapshot({context: {schema, value}})},
         [0, 0],
         innermostContainer,
       ),
@@ -145,10 +148,69 @@ describe(`${resolveContainerByPath.name} with a compact path to a text block`, (
 
     expect(
       resolveContainerByPath(
-        {schema, value, containers},
+        {containers, snapshot: createTestSnapshot({context: {schema, value}})},
         [{_key: 'n0'}, 0],
         innermostContainer,
       ),
     ).toEqual(undefined)
   })
+})
+
+test('a data path through a renamed text block does not resolve a root container', () => {
+  const schema = compileSchema(
+    defineSchema({
+      blockObjects: [
+        {
+          name: 'callout',
+          fields: [
+            {
+              name: 'content',
+              type: 'array',
+              of: [{type: 'block', name: 'paragraph'}],
+            },
+          ],
+        },
+        {
+          name: 'paragraph',
+          fields: [{name: 'body', type: 'array', of: [{type: 'block'}]}],
+        },
+      ],
+    }),
+  )
+  const containers = resolveContainersRich(schema, [
+    defineContainer({type: 'callout', arrayField: 'content'}),
+    defineContainer({type: 'paragraph', arrayField: 'body'}),
+  ])
+  const keyGenerator = createTestKeyGenerator()
+  const outerKey = keyGenerator()
+  const paragraphKey = keyGenerator()
+  const node = {_type: 'callout', _key: keyGenerator(), content: []}
+  const value = [
+    {
+      _type: 'callout',
+      _key: outerKey,
+      content: [
+        {
+          _type: 'paragraph',
+          _key: paragraphKey,
+          children: [],
+          markDefs: [],
+          body: [node],
+        },
+      ],
+    },
+  ]
+  expect(
+    resolveContainerByPath(
+      {containers, snapshot: createTestSnapshot({context: {schema, value}})},
+      [
+        {_key: outerKey},
+        'content',
+        {_key: paragraphKey},
+        'body',
+        {_key: node._key},
+      ],
+      node,
+    ),
+  ).toEqual(undefined)
 })

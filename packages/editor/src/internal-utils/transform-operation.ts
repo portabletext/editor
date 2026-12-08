@@ -1,5 +1,9 @@
 import type {InsertPatch, Patch} from '@portabletext/patches'
-import {getEnclosingBlock, pathContains} from '@portabletext/traversal'
+import {
+  getEnclosingBlock,
+  pathContains,
+  type TraversalSnapshot,
+} from '@portabletext/traversal'
 import {
   DIFF_DELETE,
   DIFF_EQUAL,
@@ -9,7 +13,6 @@ import {
 import type {HistoryOperation} from '../editor/undo-step'
 import type {Node} from '../engine/interfaces/node'
 import type {EngineOperation} from '../engine/interfaces/operation'
-import type {TraversalSnapshot} from '../traversal/traversal-snapshot'
 import type {PortableTextEditorEngine} from '../types/editor-engine'
 import type {Path} from '../types/paths'
 import {debug} from './debug'

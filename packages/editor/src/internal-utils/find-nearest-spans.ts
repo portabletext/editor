@@ -1,11 +1,13 @@
 import type {PortableTextSpan} from '@portabletext/schema'
 import {isSpan} from '@portabletext/schema'
-import {getChildren} from '@portabletext/traversal'
+import {
+  getChildren,
+  getNodes,
+  type TraversalSnapshot,
+} from '@portabletext/traversal'
 import type {Path} from '../engine/interfaces/path'
 import {splitNodePath} from '../engine/path/split-node-path'
-import {getNodes} from '../traversal/get-nodes'
-import {resolveChildEntryIndex} from '../traversal/resolve-child-entry-index'
-import type {TraversalSnapshot} from '../traversal/traversal-snapshot'
+import {resolveChildEntryIndex} from './resolve-child-entry-index'
 
 export type SpanEntry = {
   node: PortableTextSpan

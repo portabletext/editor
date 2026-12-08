@@ -1,5 +1,4 @@
-import {getNode} from '@portabletext/traversal'
-import type {TraversalSnapshot} from '../traversal/traversal-snapshot'
+import {getNode, type TraversalSnapshot} from '@portabletext/traversal'
 import type {BlockOffset} from '../types/block-offset'
 import type {EditorSelectionPoint} from '../types/editor'
 

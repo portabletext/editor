@@ -3,9 +3,12 @@ import {
   type PortableTextObject,
   type PortableTextSpan,
 } from '@portabletext/schema'
-import {getNode, isInline} from '@portabletext/traversal'
+import {
+  getNode,
+  isInline,
+  type TraversalSnapshot,
+} from '@portabletext/traversal'
 import type {Path} from '../engine/interfaces/path'
-import type {TraversalSnapshot} from './traversal-snapshot'
 
 /**
  * Get the node at the given path if it is inline (a span or inline object).

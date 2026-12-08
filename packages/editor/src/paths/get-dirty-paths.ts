@@ -1,4 +1,5 @@
 import {isSpan, isTextBlock} from '@portabletext/schema'
+import {walkPath} from '@portabletext/traversal'
 import type {EditorSchema} from '../editor/editor-schema'
 import type {Node} from '../engine/interfaces/node'
 import type {EngineOperation} from '../engine/interfaces/operation'
@@ -10,16 +11,12 @@ import type {
   Containers,
   RegisteredContainer,
 } from '../schema/resolve-containers'
-import {
-  namedArrayField,
-  walkedNode,
-  walkNodes,
-  walkPath,
-} from '../traversal/walk-path'
 import {isNonArrayObject} from '../utils/is-non-array-object'
 import {isKeyedSegment} from '../utils/util.is-keyed-segment'
 import {getChildFieldName} from './get-child-field-name'
+import {namedArrayField} from './named-array-field'
 import {hasUsableKey, nodeSegment} from './node-segment'
+import {walkedNode} from './walked-node'
 
 /**
  * Recursively collect descendant paths using numeric indices.
@@ -151,11 +148,7 @@ export function getDirtyPaths(
           // The replacement node's own registration scopes descent. Resolve
           // positionally via its path so nested-only registrations are
           // recognized.
-          const valueRegistration = resolveContainerAt(
-            context.containers,
-            context.value,
-            op.path,
-          )
+          const valueRegistration = resolveContainerAt({context}, op.path)
           collectDescendantPaths(
             context,
             valueNode,
@@ -192,8 +185,7 @@ export function getDirtyPaths(
         // subtree, and keys its keyless children in document order.
         const levels = pathLevels(parentPath(dirtyPath))
         const parentRegistration = resolveContainerAt(
-          context.containers,
-          context.value,
+          {context},
           parentPath(dirtyPath),
         )
         collectDescendantPaths(
@@ -218,11 +210,7 @@ export function getDirtyPaths(
         if (arrayFieldName === propertyName) {
           // Each child's parent is the node at nodePath. Resolve
           // positionally so nested-only registrations are recognized.
-          const parentRegistration = resolveContainerAt(
-            context.containers,
-            context.value,
-            nodePath,
-          )
+          const parentRegistration = resolveContainerAt({context}, nodePath)
           const seed =
             parentRegistration && 'field' in parentRegistration
               ? parentRegistration
@@ -269,7 +257,9 @@ export function getDirtyPaths(
         if (isKeyedSegment(lastNodeSegment)) {
           // The node lost its key, so the walk stops at the array that
           // held it.
-          const walk = walkNodes(context.value, nodePath, namedArrayField)
+          const walk = walkPath({context}, nodePath, {
+            childField: namedArrayField,
+          })
           const currentChildren =
             walk.status === 'missing' &&
             walk.segmentIndex === nodePath.length - 1
@@ -358,8 +348,7 @@ export function getDirtyPaths(
       // parent registration resolved positionally - flat type-keyed
       // lookup misses nested-only registrations.
       const parentRegistration = resolveContainerAt(
-        context.containers,
-        context.value,
+        {context},
         parentPath(nodePath),
       )
       collectDescendantPaths(

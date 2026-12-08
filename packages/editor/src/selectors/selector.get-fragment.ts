@@ -55,7 +55,7 @@ export const getFragment: EditorSelector<
     }))
   }
 
-  const {schema, containers, value} = snapshot.context
+  const {schema} = snapshot.context
   const rootAcceptedTypes = getRootAcceptedTypes(schema)
   const textBlockName = schema.block.name
 
@@ -69,7 +69,7 @@ export const getFragment: EditorSelector<
   while (current.length === 1) {
     const single = current[0]!
     const singlePath: Path = [...pathPrefix, {_key: single._key}]
-    const container = resolveContainerAt(containers, value, singlePath)
+    const container = resolveContainerAt(snapshot, singlePath)
 
     if (!container || !('field' in container)) {
       break

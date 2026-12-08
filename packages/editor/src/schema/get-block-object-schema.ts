@@ -1,7 +1,7 @@
 import type {BaseDefinition, FieldDefinition} from '@portabletext/schema'
+import {type TraversalSnapshot} from '@portabletext/traversal'
 import type {Node} from '../engine/interfaces/node'
 import type {Path} from '../engine/interfaces/path'
-import type {TraversalSnapshot} from '../traversal/traversal-snapshot'
 import {getDeclarationsInScope, resolveOfMember} from './declarations-in-scope'
 import {getEnclosingContainer} from './get-enclosing-container'
 

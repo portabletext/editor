@@ -1,6 +1,5 @@
-import {getNode} from '@portabletext/traversal'
+import {getNode, type TraversalSnapshot} from '@portabletext/traversal'
 import type {Path} from '../engine/interfaces/path'
-import type {TraversalSnapshot} from '../traversal/traversal-snapshot'
 import {resolveContainerAt} from './resolve-container-at'
 
 /**
@@ -32,10 +31,6 @@ export function isEditableContainer(
   // ancestor (chain validity falls out of the single descent), so the
   // single call below answers both "is the node here a container?" and
   // "is the ancestor chain valid?" in one walk.
-  const resolved = resolveContainerAt(
-    snapshot.context.containers,
-    snapshot.context.value,
-    entry.path,
-  )
+  const resolved = resolveContainerAt(snapshot, entry.path)
   return !!(resolved && 'field' in resolved)
 }

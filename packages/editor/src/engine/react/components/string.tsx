@@ -5,8 +5,8 @@ import {
   type PortableTextSpan,
   type PortableTextTextBlock,
 } from '@portabletext/schema'
+import {getNodes} from '@portabletext/traversal'
 import {forwardRef, memo, useRef, useState} from 'react'
-import {getNodes} from '../../../traversal/get-nodes'
 import {IS_ANDROID, IS_IOS} from '../../dom/utils/environment'
 import {end as editorEnd} from '../../editor/end'
 import {start as editorStart} from '../../editor/start'

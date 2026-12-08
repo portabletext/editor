@@ -1,6 +1,7 @@
 import {compileSchema, defineSchema} from '@portabletext/schema'
 import {describe, expect, test, vi} from 'vitest'
 import {buildIndexMap} from '../../test-utils/build-index-map'
+import {createTestSnapshot} from '../../test-utils/create-test-snapshot'
 import {
   defineBlockObject,
   defineContainer,
@@ -63,9 +64,10 @@ function makeRichInput(args: {
   value: ReadonlyArray<{_type: string; _key: string; [other: string]: unknown}>
 }) {
   return {
-    schema: args.schema,
     containers: args.containers,
-    value: Array.from(args.value),
+    snapshot: createTestSnapshot({
+      context: {schema: args.schema, value: Array.from(args.value)},
+    }),
   }
 }
 

@@ -1,10 +1,10 @@
 import {compileSchema} from '@portabletext/schema'
 import {describe, expect, test} from 'vitest'
+import {resolveTestbedContainers} from '../../test-utils/node-traversal-testbed'
 import {
   textBlockDepthsContainers,
   textBlockDepthsSchemaDefinition,
 } from '../../test-utils/text-block-depths'
-import {resolveTestbedContainers} from '../traversal/node-traversal-testbed'
 import {getChildFieldName} from './get-child-field-name'
 
 describe(`${getChildFieldName.name} with a compact path to a text block`, () => {

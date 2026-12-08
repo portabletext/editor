@@ -3,8 +3,8 @@ import type {Node} from '../engine/interfaces/node'
 import type {Path} from '../engine/interfaces/path'
 import {serializePath} from '../paths/serialize-path'
 import type {RegisteredContainer} from '../schema/container-types'
-import {getNodeChildren} from '../traversal/get-children'
 import type {KeyedSegment} from '../types/paths'
+import {getNodeChildren} from './get-node-children'
 import type {IndexMap} from './index-map'
 
 /**

@@ -1,9 +1,9 @@
+// Keep in sync with `packages/traversal/src/traversal/resolve-child-entry-index.ts`.
+import {walkPath, type TraversalSnapshot} from '@portabletext/traversal'
 import type {Node} from '../engine/interfaces/node'
 import type {Path} from '../engine/interfaces/path'
 import {serializePath} from '../paths/serialize-path'
 import {isKeyedSegment} from '../utils/util.is-keyed-segment'
-import type {TraversalSnapshot} from './traversal-snapshot'
-import {walkPath} from './walk-path'
 
 /**
  * The index of the child at `childPath` within `children`, or `-1` if
@@ -57,7 +57,7 @@ export function resolveChildEntryIndex(
   }
 
   if (fullyKeyed) {
-    const mappedIndex = snapshot.indexMap.get(serializePath(childPath))
+    const mappedIndex = snapshot.indexMap?.get(serializePath(childPath))
     if (
       mappedIndex !== undefined &&
       children[mappedIndex]?.node._key === lastSegment._key

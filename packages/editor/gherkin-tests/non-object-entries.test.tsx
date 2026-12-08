@@ -9,7 +9,7 @@ import {
   type Schema,
 } from '@portabletext/schema'
 import {createTestKeyGenerator, fromTextspec} from '@portabletext/test'
-import {getAncestors} from '@portabletext/traversal'
+import {getAncestors, getNodes, walkPath} from '@portabletext/traversal'
 import {Before, Given, Then, When, createParameterType} from 'racejar'
 import {Feature} from 'racejar/vitest'
 import {afterEach, beforeEach, expect, vi} from 'vitest'
@@ -21,8 +21,6 @@ import {defineContainer} from '../src/renderers/renderer.types'
 import {parameterTypes} from '../src/test'
 import {createTestEditor, stepDefinitions} from '../src/test/vitest'
 import type {Context} from '../src/test/vitest/step-context'
-import {getNodes} from '../src/traversal/get-nodes'
-import {walkPath} from '../src/traversal/walk-path'
 
 beforeEach(() => {
   vi.spyOn(console, 'error').mockImplementation(() => {})

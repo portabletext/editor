@@ -3,8 +3,7 @@ import {
   type PortableTextBlock,
   type PortableTextSpan,
 } from '@portabletext/schema'
-import {isInline} from '@portabletext/traversal'
-import type {WalkedNode} from '../../traversal/walk-path'
+import {isInline, type WalkedNode} from '@portabletext/traversal'
 import type {Editor} from '../interfaces/editor'
 import type {Node} from '../interfaces/node'
 

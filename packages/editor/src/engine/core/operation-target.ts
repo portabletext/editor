@@ -1,9 +1,6 @@
+import {walkPath, type WalkedNode} from '@portabletext/traversal'
 import {getValue} from '../../internal-utils/get-value'
-import {
-  hasNodeSegmentFrom,
-  walkPath,
-  type WalkedNode,
-} from '../../traversal/walk-path'
+import {hasNodeSegmentFrom} from '../../paths/walked-node'
 import type {Editor} from '../interfaces/editor'
 import type {EngineOperation} from '../interfaces/operation'
 import type {Path} from '../interfaces/path'

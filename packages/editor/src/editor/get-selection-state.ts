@@ -1,10 +1,13 @@
 import {isTextBlockNode} from '@portabletext/schema'
-import {getAncestors, isBlock} from '@portabletext/traversal'
+import {
+  getAncestors,
+  isBlock,
+  getNodes,
+  type TraversalSnapshot,
+} from '@portabletext/traversal'
 import type {Path} from '../engine/interfaces/path'
 import {serializePath} from '../paths/serialize-path'
 import {isEditableContainer} from '../schema/is-editable-container'
-import {getNodes} from '../traversal/get-nodes'
-import type {TraversalSnapshot} from '../traversal/traversal-snapshot'
 
 export type SelectionState = {
   /**

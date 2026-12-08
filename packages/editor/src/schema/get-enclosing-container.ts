@@ -1,6 +1,6 @@
 import type {OfDefinition} from '@portabletext/schema'
+import {type TraversalSnapshot} from '@portabletext/traversal'
 import type {Path} from '../engine/interfaces/path'
-import type {TraversalSnapshot} from '../traversal/traversal-snapshot'
 import {descendToParent} from './descend-to-parent'
 
 /**
