@@ -213,7 +213,7 @@ function planDistribution(
     _key: keyGenerator(),
     [config.valueField]: fragmentCell
       ? rekeyBlocks(keyGenerator, cellValue(config, fragmentCell))
-      : [emptyBlock(keyGenerator)],
+      : [emptyBlock(keyGenerator, cellSchema.block.name)],
   })
 
   let previousRowKey = anchorRows[anchorRows.length - 1]?._key
@@ -343,9 +343,12 @@ function cellPathFor(
   ]
 }
 
-function emptyBlock(keyGenerator: () => string): PortableTextBlock {
+function emptyBlock(
+  keyGenerator: () => string,
+  blockType: string,
+): PortableTextBlock {
   return {
-    _type: 'block',
+    _type: blockType,
     _key: keyGenerator(),
     style: 'normal',
     markDefs: [],
