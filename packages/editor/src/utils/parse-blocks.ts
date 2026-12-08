@@ -682,7 +682,9 @@ function parseObject({
  *   references like `{type: 'list'}`. This lets nested containers resolve
  *   to their inline shapes at any depth.
  *
- * Items that don't resolve are passed through unchanged.
+ * Items whose type the field doesn't declare are dropped, as `parseBlocks`
+ * drops a root block whose type the schema doesn't declare. A declared bare
+ * reference that resolves to no fields is passed through unchanged.
  */
 function parseContainerFieldValue({
   schema,
@@ -700,19 +702,17 @@ function parseContainerFieldValue({
   options: {validateFields: boolean}
 }): Array<unknown> {
   const hasBlockMember = of.some((member) => member.type === 'block')
-  const childBlockSubSchema = hasBlockMember
-    ? getSubSchema(schema, of)
-    : undefined
+  const subSchema = getSubSchema(schema, of)
 
   return value.flatMap((item) => {
     if (!isTypedObject(item)) {
       return [item]
     }
 
-    if (childBlockSubSchema && item._type === childBlockSubSchema.block.name) {
+    if (hasBlockMember && item._type === subSchema.block.name) {
       const parsed = parseTextBlock({
         block: item,
-        schema: childBlockSubSchema,
+        schema: subSchema,
         keyGenerator,
         options: {
           normalize: false,
@@ -725,7 +725,9 @@ function parseContainerFieldValue({
 
     const schemaType = resolveOfMember(of, item._type, schema, scope)
     if (!schemaType) {
-      return [item]
+      return subSchema.blockObjects.some(({name}) => name === item._type)
+        ? [item]
+        : []
     }
     return [
       parseObject({

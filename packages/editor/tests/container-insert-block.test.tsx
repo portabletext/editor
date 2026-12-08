@@ -831,6 +831,236 @@ describe('insert.block inside a container', () => {
       expect(locator.element().textContent).toEqual('foobarnew')
     })
   })
+
+  test('Scenario: Inserting a callout drops a `block` item when the root text block is renamed to `text`', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const fooKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const calloutKey = keyGenerator()
+    const barKey = keyGenerator()
+    const barSpanKey = keyGenerator()
+
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: defineSchema({
+        block: {name: 'text'},
+        blockObjects: [
+          {
+            name: 'callout',
+            fields: [{name: 'content', type: 'array', of: [{type: 'block'}]}],
+          },
+        ],
+      }),
+      initialValue: [
+        {
+          _type: 'text',
+          _key: fooKey,
+          children: [{_type: 'span', _key: fooSpanKey, text: 'foo', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+      ],
+      children: <NodePlugin nodes={calloutContainer} />,
+    })
+
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {
+          path: [{_key: fooKey}, 'children', {_key: fooSpanKey}],
+          offset: 3,
+        },
+        focus: {
+          path: [{_key: fooKey}, 'children', {_key: fooSpanKey}],
+          offset: 3,
+        },
+      },
+    })
+    editor.send({
+      type: 'insert.block',
+      block: {
+        _type: 'callout',
+        _key: calloutKey,
+        content: [
+          {
+            _type: 'block',
+            _key: barKey,
+            children: [
+              {_type: 'span', _key: barSpanKey, text: 'bar', marks: []},
+            ],
+            markDefs: [],
+            style: 'normal',
+          },
+        ],
+      },
+      placement: 'after',
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'text',
+          _key: fooKey,
+          children: [{_type: 'span', _key: fooSpanKey, text: 'foo', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+        {
+          _type: 'callout',
+          _key: calloutKey,
+          content: [
+            {
+              _type: 'text',
+              _key: 'k7',
+              children: [{_type: 'span', _key: 'k8', text: '', marks: []}],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ])
+    })
+  })
+
+  test('Scenario: Inserting a callout drops an item whose type the callout field does not declare', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const fooKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const calloutKey = keyGenerator()
+    const barKey = keyGenerator()
+    const barSpanKey = keyGenerator()
+    const unknownKey = keyGenerator()
+
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition,
+      initialValue: [textBlock(fooKey, fooSpanKey, 'foo')],
+      children: <NodePlugin nodes={calloutContainer} />,
+    })
+
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {
+          path: [{_key: fooKey}, 'children', {_key: fooSpanKey}],
+          offset: 3,
+        },
+        focus: {
+          path: [{_key: fooKey}, 'children', {_key: fooSpanKey}],
+          offset: 3,
+        },
+      },
+    })
+    editor.send({
+      type: 'insert.block',
+      block: {
+        _type: 'callout',
+        _key: calloutKey,
+        content: [
+          textBlock(barKey, barSpanKey, 'bar'),
+          {_type: 'unknown', _key: unknownKey},
+        ],
+      },
+      placement: 'after',
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        textBlock(fooKey, fooSpanKey, 'foo'),
+        {
+          _type: 'callout',
+          _key: calloutKey,
+          content: [textBlock(barKey, barSpanKey, 'bar')],
+        },
+      ])
+    })
+  })
+
+  test('Scenario: Inserting a callout keeps every item whose type the callout field declares', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const fooKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const calloutKey = keyGenerator()
+    const barKey = keyGenerator()
+    const barSpanKey = keyGenerator()
+    const imageKey = keyGenerator()
+    const embedKey = keyGenerator()
+
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: defineSchema({
+        blockObjects: [
+          {name: 'image', fields: [{name: 'src', type: 'string'}]},
+          {
+            name: 'callout',
+            fields: [
+              {
+                name: 'content',
+                type: 'array',
+                of: [
+                  {type: 'block'},
+                  {type: 'image'},
+                  {
+                    type: 'object',
+                    name: 'embed',
+                    fields: [{name: 'href', type: 'string'}],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+      initialValue: [textBlock(fooKey, fooSpanKey, 'foo')],
+      children: <NodePlugin nodes={calloutContainer} />,
+    })
+
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {
+          path: [{_key: fooKey}, 'children', {_key: fooSpanKey}],
+          offset: 3,
+        },
+        focus: {
+          path: [{_key: fooKey}, 'children', {_key: fooSpanKey}],
+          offset: 3,
+        },
+      },
+    })
+    editor.send({
+      type: 'insert.block',
+      block: {
+        _type: 'callout',
+        _key: calloutKey,
+        content: [
+          textBlock(barKey, barSpanKey, 'bar'),
+          {_type: 'image', _key: imageKey, src: 'https://example.com/foo.png'},
+          {_type: 'embed', _key: embedKey, href: 'https://example.com'},
+        ],
+      },
+      placement: 'after',
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        textBlock(fooKey, fooSpanKey, 'foo'),
+        {
+          _type: 'callout',
+          _key: calloutKey,
+          content: [
+            textBlock(barKey, barSpanKey, 'bar'),
+            {
+              _type: 'image',
+              _key: imageKey,
+              src: 'https://example.com/foo.png',
+            },
+            {_type: 'embed', _key: embedKey, href: 'https://example.com'},
+          ],
+        },
+      ])
+    })
+  })
 })
 
 function textBlock(blockKey: string, spanKey: string, text: string) {
