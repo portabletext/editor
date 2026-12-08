@@ -1,8 +1,7 @@
-import type {PortableTextObject} from '@portabletext/schema'
+import {isObjectNode, type PortableTextObject} from '@portabletext/schema'
 import {getChildren} from '@portabletext/traversal'
 import type {EditorSelector} from '../editor/editor-selector'
 import {parentPath} from '../engine/path/parent-path'
-import {isObject} from '../traversal/is-object'
 import type {ChildPath} from '../types/paths'
 import {isKeyedSegment} from '../utils/util.is-keyed-segment'
 import {getSelectionStartPoint} from './selector.get-selection-start-point'
@@ -40,7 +39,7 @@ export const getPreviousInlineObjects: EditorSelector<
       break
     }
 
-    if (isObject(snapshot, child.node)) {
+    if (isObjectNode(snapshot.context, child.node)) {
       inlineObjects.push({
         node: child.node,
         path: child.path,

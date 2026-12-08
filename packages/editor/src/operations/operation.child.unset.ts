@@ -1,8 +1,7 @@
-import {isSpan} from '@portabletext/schema'
+import {isObjectNode, isSpan} from '@portabletext/schema'
 import {getNode} from '@portabletext/traversal'
 import {applyNodeProperties} from '../internal-utils/apply-node-properties'
 import {safeStringify} from '../internal-utils/safe-json'
-import {isObject} from '../traversal/is-object'
 import type {OperationImplementation} from './operation.types'
 
 export const childUnsetOperationImplementation: OperationImplementation<
@@ -40,7 +39,7 @@ export const childUnsetOperationImplementation: OperationImplementation<
     return
   }
 
-  if (isObject(operation.editor.snapshot, child)) {
+  if (isObjectNode(operation.editor.snapshot.context, child)) {
     const unsetProps: Record<string, unknown> = {}
     for (const prop of operation.props) {
       if (prop === '_type') {

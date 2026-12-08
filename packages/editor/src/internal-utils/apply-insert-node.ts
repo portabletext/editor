@@ -1,4 +1,4 @@
-import {isSpan} from '@portabletext/schema'
+import {isObjectNode, isSpan} from '@portabletext/schema'
 import {getNode} from '@portabletext/traversal'
 import {end} from '../engine/editor/end'
 import {isEdge} from '../engine/editor/is-edge'
@@ -8,7 +8,6 @@ import {pathRef} from '../engine/editor/path-ref'
 import type {Node} from '../engine/interfaces/node'
 import type {Path} from '../engine/interfaces/path'
 import type {Point} from '../engine/interfaces/point'
-import {isObject} from '../traversal/is-object'
 import type {PortableTextEditorEngine} from '../types/editor-engine'
 import {applySelect} from './apply-selection'
 import {applySplitNode} from './apply-split-node'
@@ -45,7 +44,7 @@ export function applyInsertNodeAtPoint(
       ? (n: Node) => isSpan({schema: editor.snapshot.context.schema}, n)
       : (n: Node) =>
           isSpan({schema: editor.snapshot.context.schema}, n) ||
-          isObject(editor.snapshot, n)
+          isObjectNode(editor.snapshot.context, n)
 
     const nodeEntry = getNode(editor.snapshot, at.path)
     const entry = nodeEntry && match(nodeEntry.node) ? nodeEntry : undefined

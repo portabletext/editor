@@ -1,4 +1,4 @@
-import {isTextBlock, isTextBlockNode} from '@portabletext/schema'
+import {isObjectNode, isTextBlock, isTextBlockNode} from '@portabletext/schema'
 import {
   getAncestor,
   getChildren,
@@ -20,7 +20,6 @@ import {findCurrentLineRange} from '../internal-utils/find-current-line-range'
 import {unsetMatchedNodesInRange} from '../internal-utils/unset-matched-in-range'
 import {unwrapContainer} from '../internal-utils/unwrap-container'
 import {isEditableContainer} from '../schema/is-editable-container'
-import {isObject} from '../traversal/is-object'
 import {isEmptyTextBlock} from '../utils/util.is-empty-text-block'
 import {isEqualSelectionPoints} from '../utils/util.is-equal-selection-points'
 import type {OperationImplementation} from './operation.types'
@@ -138,7 +137,7 @@ export const deleteOperationImplementation: OperationImplementation<
       at.anchor.path,
       {
         match: (node, path) =>
-          isObject(operation.editor.snapshot, node) &&
+          isObjectNode(operation.editor.snapshot.context, node) &&
           isEditableContainer(operation.editor.snapshot, path),
       },
     )

@@ -1,10 +1,9 @@
-import {isSpan} from '@portabletext/schema'
+import {isObjectNode, isSpan} from '@portabletext/schema'
 import {getNode, getPathSubSchema} from '@portabletext/traversal'
 import {parentPath} from '../engine/path/parent-path'
 import {siblingPath} from '../engine/path/sibling-path'
 import {applyNodeProperties} from '../internal-utils/apply-node-properties'
 import {safeStringify} from '../internal-utils/safe-json'
-import {isObject} from '../traversal/is-object'
 import type {OperationImplementation} from './operation.types'
 
 export const childSetOperationImplementation: OperationImplementation<
@@ -61,7 +60,7 @@ export const childSetOperationImplementation: OperationImplementation<
     return
   }
 
-  if (isObject(operation.editor.snapshot, child)) {
+  if (isObjectNode(operation.editor.snapshot.context, child)) {
     const blockPath = parentPath(childPath)
     const blockSubSchema = getPathSubSchema(snapshot, blockPath)
 

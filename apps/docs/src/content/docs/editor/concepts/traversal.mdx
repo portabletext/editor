@@ -64,7 +64,7 @@ Family walkers move relative to a path:
 
 ## Narrowing
 
-`isBlock` and `isInline` classify a path by its parent: a node is a block unless its parent is a text block, and inline is the inverse. Children of a container are blocks within that container, the same way top-level nodes are blocks within the document. `isObject` classifies a node value directly and is true for anything that isn't a text block or span. `isLeafObject` takes only a path, like `isBlock`, and narrows further to an object with no editable children, an object that isn't a container. A path that ends in data, such as an annotation in `markDefs`, is judged as the node that owns the data, and a path that names no node is not a leaf object.
+`isBlock` and `isInline` classify a path by its parent: a node is a block unless its parent is a text block, and inline is the inverse. Children of a container are blocks within that container, the same way top-level nodes are blocks within the document. `isObjectNode` from `@portabletext/schema` classifies a node value directly and is true for anything that isn't a text block or span. `isLeafObject` takes only a path, like `isBlock`, and narrows further to an object with no editable children, an object that isn't a container. A path that ends in data, such as an annotation in `markDefs`, is judged as the node that owns the data, and a path that names no node is not a leaf object.
 
 Reach for a typed lookup like `getSpan` or `getTextBlock` when the node also has to exist: it does the existence check and the narrowing in one call. Reach for a predicate like `isBlock` when you already have the node and only need the classification.
 
