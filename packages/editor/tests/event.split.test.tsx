@@ -1,8 +1,10 @@
 import {defineSchema} from '@portabletext/schema'
 import {createTestKeyGenerator, toTextspec} from '@portabletext/test'
-import {describe, expect, test} from 'vitest'
+import {describe, expect, test, vi} from 'vitest'
 import {userEvent} from 'vitest/browser'
-import {createTestEditor} from '../src/test/vitest'
+import {NodePlugin} from '../src/plugins/plugin.node'
+import {defineContainer} from '../src/renderers/renderer.types'
+import {createTestEditor, syncDOMCaret} from '../src/test/vitest'
 import {getSelectionText} from '../test-utils/selection-text'
 import {getSelectionAfterText} from '../test-utils/text-selection'
 
@@ -53,7 +55,7 @@ describe('event.split', () => {
     })
 
     expect(toTextspec(editor.getSnapshot().context)).toEqual(
-      ['B: foo', 'B: |{stock-ticker}'].join('\n'),
+      ['B: foo', 'B: |{stock-ticker value="AAPL"}'].join('\n'),
     )
   })
 
@@ -100,6 +102,8 @@ describe('event.split', () => {
         children: [{_key: 'k1', _type: 'span', text: ' bar baz', marks: []}],
         markDefs: [],
         style: 'normal',
+        _foo: 'bar',
+        baz: 42,
       },
     ])
   })
@@ -377,5 +381,471 @@ describe('event.split', () => {
     expect(toTextspec(editor.getSnapshot().context)).toEqual(
       ['B: fbaz|', 'B: bar'].join('\n'),
     )
+  })
+
+  test('Scenario: Splitting mid-span keeps undeclared style, listItem, block and span fields in the right-hand block', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: defineSchema({}),
+      initialValue: [
+        {
+          _key: blockKey,
+          _type: 'block',
+          style: 'alien',
+          listItem: 'alien',
+          extra: 'x',
+          markDefs: [],
+          children: [
+            {
+              _key: spanKey,
+              _type: 'span',
+              text: 'foobar',
+              marks: [],
+              extra: 'x',
+            },
+          ],
+        },
+      ],
+    })
+
+    await userEvent.click(locator)
+
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {
+          path: [{_key: blockKey}, 'children', {_key: spanKey}],
+          offset: 3,
+        },
+        focus: {
+          path: [{_key: blockKey}, 'children', {_key: spanKey}],
+          offset: 3,
+        },
+      },
+    })
+    await syncDOMCaret(editor)
+    await userEvent.keyboard('{Enter}')
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _key: blockKey,
+          _type: 'block',
+          style: 'alien',
+          listItem: 'alien',
+          extra: 'x',
+          markDefs: [],
+          children: [
+            {
+              _key: spanKey,
+              _type: 'span',
+              text: 'foo',
+              marks: [],
+              extra: 'x',
+            },
+          ],
+        },
+        {
+          _key: 'k4',
+          _type: 'block',
+          style: 'alien',
+          listItem: 'alien',
+          extra: 'x',
+          markDefs: [],
+          children: [
+            {
+              _key: spanKey,
+              _type: 'span',
+              text: 'bar',
+              marks: [],
+              extra: 'x',
+            },
+          ],
+        },
+      ])
+    })
+  })
+
+  test('Scenario: Splitting mid-span keeps undeclared inline object and referenced markDef fields in the right-hand block', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const linkedSpanKey = keyGenerator()
+    const mentionKey = keyGenerator()
+    const trailingSpanKey = keyGenerator()
+    const linkKey = keyGenerator()
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: defineSchema({
+        inlineObjects: [{name: 'mention'}],
+        annotations: [{name: 'link'}],
+      }),
+      initialValue: [
+        {
+          _key: blockKey,
+          _type: 'block',
+          style: 'normal',
+          markDefs: [
+            {
+              _key: linkKey,
+              _type: 'link',
+              extra: 'x',
+            },
+          ],
+          children: [
+            {
+              _key: spanKey,
+              _type: 'span',
+              text: 'foobar',
+              marks: [],
+            },
+            {
+              _key: linkedSpanKey,
+              _type: 'span',
+              text: 'link',
+              marks: [linkKey],
+            },
+            {
+              _key: mentionKey,
+              _type: 'mention',
+              extra: 'x',
+            },
+            {
+              _key: trailingSpanKey,
+              _type: 'span',
+              text: 'end',
+              marks: [],
+            },
+          ],
+        },
+      ],
+    })
+
+    await userEvent.click(locator)
+
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {
+          path: [{_key: blockKey}, 'children', {_key: spanKey}],
+          offset: 3,
+        },
+        focus: {
+          path: [{_key: blockKey}, 'children', {_key: spanKey}],
+          offset: 3,
+        },
+      },
+    })
+    await syncDOMCaret(editor)
+    await userEvent.keyboard('{Enter}')
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _key: blockKey,
+          _type: 'block',
+          style: 'normal',
+          markDefs: [],
+          children: [
+            {
+              _key: spanKey,
+              _type: 'span',
+              text: 'foo',
+              marks: [],
+            },
+          ],
+        },
+        {
+          _key: 'k8',
+          _type: 'block',
+          style: 'normal',
+          markDefs: [
+            {
+              _key: linkKey,
+              _type: 'link',
+              extra: 'x',
+            },
+          ],
+          children: [
+            {
+              _key: spanKey,
+              _type: 'span',
+              text: 'bar',
+              marks: [],
+            },
+            {
+              _key: linkedSpanKey,
+              _type: 'span',
+              text: 'link',
+              marks: [linkKey],
+            },
+            {
+              _key: mentionKey,
+              _type: 'mention',
+              extra: 'x',
+            },
+            {
+              _key: trailingSpanKey,
+              _type: 'span',
+              text: 'end',
+              marks: [],
+            },
+          ],
+        },
+      ])
+    })
+  })
+
+  test('Scenario: Splitting mid-span keeps an undeclared decorator, an undeclared annotation type and an undeclared inline object type in the right-hand block', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const markedSpanKey = keyGenerator()
+    const alienInlineKey = keyGenerator()
+    const trailingSpanKey = keyGenerator()
+    const alienAnnotationKey = keyGenerator()
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: defineSchema({}),
+      initialValue: [
+        {
+          _key: blockKey,
+          _type: 'block',
+          style: 'normal',
+          markDefs: [
+            {
+              _key: alienAnnotationKey,
+              _type: 'alien',
+              extra: 'x',
+            },
+          ],
+          children: [
+            {
+              _key: spanKey,
+              _type: 'span',
+              text: 'foobar',
+              marks: [],
+            },
+            {
+              _key: markedSpanKey,
+              _type: 'span',
+              text: 'bar',
+              marks: ['alien', alienAnnotationKey],
+            },
+            {
+              _key: alienInlineKey,
+              _type: 'alien',
+              extra: 'x',
+            },
+            {
+              _key: trailingSpanKey,
+              _type: 'span',
+              text: 'end',
+              marks: [],
+            },
+          ],
+        },
+      ],
+    })
+
+    await userEvent.click(locator)
+
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {
+          path: [{_key: blockKey}, 'children', {_key: spanKey}],
+          offset: 3,
+        },
+        focus: {
+          path: [{_key: blockKey}, 'children', {_key: spanKey}],
+          offset: 3,
+        },
+      },
+    })
+    await syncDOMCaret(editor)
+    await userEvent.keyboard('{Enter}')
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _key: blockKey,
+          _type: 'block',
+          style: 'normal',
+          markDefs: [],
+          children: [
+            {
+              _key: spanKey,
+              _type: 'span',
+              text: 'foo',
+              marks: [],
+            },
+          ],
+        },
+        {
+          _key: 'k8',
+          _type: 'block',
+          style: 'normal',
+          markDefs: [
+            {
+              _key: alienAnnotationKey,
+              _type: 'alien',
+              extra: 'x',
+            },
+          ],
+          children: [
+            {
+              _key: spanKey,
+              _type: 'span',
+              text: 'bar',
+              marks: [],
+            },
+            {
+              _key: markedSpanKey,
+              _type: 'span',
+              text: 'bar',
+              marks: ['alien', alienAnnotationKey],
+            },
+            {
+              _key: alienInlineKey,
+              _type: 'alien',
+              extra: 'x',
+            },
+            {
+              _key: trailingSpanKey,
+              _type: 'span',
+              text: 'end',
+              marks: [],
+            },
+          ],
+        },
+      ])
+    })
+  })
+
+  test('Scenario: Splitting mid-span inside a container keeps undeclared style, listItem, block and span fields in the right-hand block', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const containerKey = keyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: defineSchema({
+        blockObjects: [
+          {
+            name: 'callout',
+            fields: [{name: 'content', type: 'array', of: [{type: 'block'}]}],
+          },
+        ],
+      }),
+      initialValue: [
+        {
+          _key: containerKey,
+          _type: 'callout',
+          content: [
+            {
+              _key: blockKey,
+              _type: 'block',
+              style: 'alien',
+              listItem: 'alien',
+              extra: 'x',
+              markDefs: [],
+              children: [
+                {
+                  _key: spanKey,
+                  _type: 'span',
+                  text: 'foobar',
+                  marks: [],
+                  extra: 'x',
+                },
+              ],
+            },
+          ],
+        },
+      ],
+      children: (
+        <NodePlugin
+          nodes={[defineContainer({type: 'callout', arrayField: 'content'})]}
+        />
+      ),
+    })
+
+    await userEvent.click(locator)
+
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {
+          path: [
+            {_key: containerKey},
+            'content',
+            {_key: blockKey},
+            'children',
+            {_key: spanKey},
+          ],
+          offset: 3,
+        },
+        focus: {
+          path: [
+            {_key: containerKey},
+            'content',
+            {_key: blockKey},
+            'children',
+            {_key: spanKey},
+          ],
+          offset: 3,
+        },
+      },
+    })
+    await syncDOMCaret(editor)
+    await userEvent.keyboard('{Enter}')
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _key: containerKey,
+          _type: 'callout',
+          content: [
+            {
+              _key: blockKey,
+              _type: 'block',
+              style: 'alien',
+              listItem: 'alien',
+              extra: 'x',
+              markDefs: [],
+              children: [
+                {
+                  _key: spanKey,
+                  _type: 'span',
+                  text: 'foo',
+                  marks: [],
+                  extra: 'x',
+                },
+              ],
+            },
+            {
+              _key: 'k5',
+              _type: 'block',
+              style: 'alien',
+              listItem: 'alien',
+              extra: 'x',
+              markDefs: [],
+              children: [
+                {
+                  _key: spanKey,
+                  _type: 'span',
+                  text: 'bar',
+                  marks: [],
+                  extra: 'x',
+                },
+              ],
+            },
+          ],
+        },
+      ])
+    })
   })
 })

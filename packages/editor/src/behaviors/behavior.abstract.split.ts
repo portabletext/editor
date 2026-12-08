@@ -1,11 +1,11 @@
 import {isTextBlock, isTextBlockNode} from '@portabletext/schema'
-import {getParent, getPathSubSchema} from '@portabletext/traversal'
+import {getParent} from '@portabletext/traversal'
+import {siblingPath} from '../engine/path/sibling-path'
 import {isSelectionExpanded} from '../selectors'
 import {getFocusBlockObject} from '../selectors/selector.get-focus-block-object'
 import {getFocusInlineObject} from '../selectors/selector.get-focus-inline-object'
 import {getFocusTextBlock} from '../selectors/selector.get-focus-text-block'
 import {isEqualSelectionPoints} from '../utils'
-import {parseBlock} from '../utils/parse-blocks'
 import {getBlockEndPoint} from '../utils/util.get-block-end-point'
 import {getBlockStartPoint} from '../utils/util.get-block-start-point'
 import {getSelectionEndPoint} from '../utils/util.get-selection-end-point'
@@ -118,58 +118,49 @@ export const abstractSplitBehaviors = [
         block: focusTextBlock,
       })
 
-      const focusSubSchema = getPathSubSchema(snapshot, focusTextBlock.path)
-
-      if (!focusSubSchema) {
-        return false
-      }
-
       const newTextBlockSelection = {
         anchor: selectionStartPoint,
         focus: blockEndPoint,
       }
 
-      const newTextBlock = parseBlock({
-        block: sliceTextBlock({
-          context: snapshot.context,
-          block: focusTextBlock.node,
-          startPoint: selectionStartPoint,
-          endPoint: blockEndPoint,
-        }),
-        keyGenerator: snapshot.context.keyGenerator,
-        profile: 'lenient',
-        schema: focusSubSchema,
+      const slicedBlock = sliceTextBlock({
+        context: snapshot.context,
+        block: focusTextBlock.node,
+        startPoint: selectionStartPoint,
+        endPoint: blockEndPoint,
       })
 
-      if (!newTextBlock) {
-        return false
-      }
-
       return {
-        newTextBlock,
+        slicedBlock,
         newTextBlockSelection,
+        focusTextBlockPath: focusTextBlock.path,
       }
     },
     actions: [
-      (_, {newTextBlock, newTextBlockSelection}) =>
-        isSelectionCollapsed(newTextBlockSelection)
-          ? [
-              raise({
-                type: 'insert.block',
-                block: newTextBlock,
-                placement: 'after',
-                select: 'start',
-              }),
-            ]
-          : [
-              raise({type: 'delete', at: newTextBlockSelection}),
-              raise({
-                type: 'insert.block',
-                block: newTextBlock,
-                placement: 'after',
-                select: 'start',
-              }),
-            ],
+      (
+        {snapshot},
+        {slicedBlock, newTextBlockSelection, focusTextBlockPath},
+      ) => {
+        const newBlockKey = snapshot.context.keyGenerator()
+        const newTextBlock = {...slicedBlock, _key: newBlockKey}
+        const newTextBlockPath = siblingPath(focusTextBlockPath, newBlockKey)
+        return [
+          ...(isSelectionCollapsed(newTextBlockSelection)
+            ? []
+            : [raise({type: 'delete', at: newTextBlockSelection})]),
+          raise({
+            type: 'insert',
+            at: focusTextBlockPath,
+            value: newTextBlock,
+            position: 'after',
+          }),
+          raise({
+            type: 'select.block',
+            at: newTextBlockPath,
+            select: 'start',
+          }),
+        ]
+      },
     ],
   }),
 ]
