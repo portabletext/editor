@@ -5,16 +5,17 @@ import type {Path} from '../engine/interfaces/path'
 import {parseRangeSegment} from '../internal-utils/range-segment'
 import {hasUsableKey, nodeSegmentAt, nodeSegments} from '../paths/node-segment'
 import {serializePath, serializePathSegment} from '../paths/serialize-path'
-import {isTextBlockType} from '../schema/is-text-block-type'
+import {isTextBlockIn, isTextBlockType} from '../schema/is-text-block-type'
 import type {RegisteredContainer} from '../schema/resolve-containers'
 import {isNonArrayObject} from '../utils/is-non-array-object'
 import {isKeyedSegment} from '../utils/util.is-keyed-segment'
 import {getContainerChildren} from './get-container-children'
-import {getNodeChildren} from './get-node-children'
 import type {TraversalSnapshot} from './traversal-snapshot'
 
 /**
  * One node the walk walked.
+ *
+ * @public
  */
 export type WalkedNode<TParent = RegisteredContainer> = {
   node: Node
@@ -41,6 +42,12 @@ export type WalkedNode<TParent = RegisteredContainer> = {
   children: NodeChildren<TParent> | undefined
 }
 
+/**
+ * A node's structural child array: the children, the field that holds
+ * them, and the container registration they resolve against.
+ *
+ * @public
+ */
 export type NodeChildren<TParent> = {
   children: Array<Node>
   fieldName: string
@@ -64,6 +71,8 @@ export type NodeChildren<TParent> = {
  * directly inside arrays of nodes), because it starts with a field name, or
  * because a segment is outside the `Path` type (such as `{_key: 1}`),
  * anywhere in the path.
+ *
+ * @public
  */
 export type PathWalk<TParent = RegisteredContainer> =
   | {status: 'found'; nodes: Array<WalkedNode<TParent>>; rest: Path}
@@ -85,38 +94,107 @@ export type PathWalk<TParent = RegisteredContainer> =
  * directly inside arrays. Two node segments side by side are `invalid` up
  * to the last node, after a missing node, and inside the structural child
  * field, no matter which nodes exist.
+ *
+ * Which field holds a node's children is the schema's call: a text block
+ * holds them in `children`, any other node in the field of the container
+ * registration that applies at its position. `childField` replaces that
+ * rule with one of your own, which is what reaches nodes the editor's
+ * structure does not own, such as the annotations in a `markDefs` array.
+ * It is asked at every node the walk reaches, and `pathField` is the field
+ * name `path` has after that node, if any. Return `{name}` to descend into
+ * `node.node[name]`, where a value that is not an array counts as no
+ * children, and `parent` to report a registration of your own as the
+ * `container` of the nodes inside. Return `undefined` to end the
+ * structural walk: the rest of the path is data inside the node. `kind` is
+ * `undefined` on every node of such a walk, since the schema decides kinds
+ * and `childField` has taken its place:
+ *
+ * ```ts
+ * // Follow the path's own field names, whichever array they land on.
+ * const walk = walkPath(snapshot, path, {
+ *   childField: (node, pathField) =>
+ *     pathField !== undefined && Array.isArray(node.node[pathField])
+ *       ? {name: pathField}
+ *       : undefined,
+ * })
+ * ```
+ *
+ * @public
  */
-export function walkPath(snapshot: TraversalSnapshot, path: Path): PathWalk {
-  return walkNodesImpl(
-    snapshot.context.value,
+export function walkPath<TParent = RegisteredContainer>(
+  snapshot: TraversalSnapshot,
+  path: Path,
+  options?: {
+    childField?: (
+      node: WalkedNode<TParent>,
+      pathField: string | undefined,
+    ) => {name: string; parent?: TParent} | undefined
+  },
+): PathWalk<TParent> {
+  const {context} = snapshot
+
+  if (options?.childField) {
+    return walkPathImpl(
+      context.value,
+      path,
+      options.childField,
+      snapshot.indexMap,
+    )
+  }
+
+  return walkPathImpl<RegisteredContainer>(
+    context.value,
     path,
-    (entry) => {
-      const {node, container: parent, kind} = entry
-      if (kind === 'span' || kind === undefined) {
-        return undefined
-      }
-      if (kind === 'object') {
-        const children = getContainerChildren(
-          snapshot.context.containers,
-          node,
-          parent,
-        )
-        return children
-          ? {
-              children: children.children,
-              fieldName: children.container.field.name,
-              parent: children.container,
-            }
-          : undefined
-      }
-      return getNodeChildren(snapshot.context, node, parent)
-    },
+    (node) => schemaChildField(context, node),
     snapshot.indexMap,
     (node, parentKind, container) =>
-      childKind(snapshot.context, parentKind, node, container),
-  )
+      childKind(context, parentKind, node, container),
+  ) as PathWalk<TParent>
 }
 
+type ChildField<TParent> = (
+  node: WalkedNode<TParent>,
+  pathField: string | undefined,
+) => {name: string; parent?: TParent} | undefined
+
+/**
+ * The field that holds a node's children in the editor's own structure: a
+ * text block holds them in `children`, and any other node in the field of
+ * the container registration that applies at its position.
+ */
+function schemaChildField(
+  context: TraversalSnapshot['context'],
+  node: WalkedNode<RegisteredContainer>,
+): {name: string; parent?: RegisteredContainer} | undefined {
+  if (node.kind === 'span' || node.kind === undefined) {
+    return undefined
+  }
+
+  if (
+    node.kind === 'text block' &&
+    isTextBlockIn(context.schema, node.container?.field.of, node.node)
+  ) {
+    // `kind` is decided by `_type` alone, so a text block whose `children`
+    // is not an array reaches here and falls through to the container
+    // registration its type may also have.
+    return {name: 'children'}
+  }
+
+  const container = getContainerChildren(
+    context.containers,
+    node.node,
+    node.container,
+  )?.container
+
+  return container ? {name: container.field.name, parent: container} : undefined
+}
+
+/**
+ * What a walked node is where it sits: a text block, a span in a text
+ * block, or any other object.
+ *
+ * @public
+ */
 export type NodeKind = 'text block' | 'span' | 'object'
 
 /**
@@ -148,40 +226,10 @@ type KindOf<TParent> = (
   container: TParent | undefined,
 ) => NodeKind | undefined
 
-/**
- * {@link walkPath} over any value with any notion of a node's structural
- * children. The container resolvers walk registrations rather than the
- * schema, and the raw-value walkers follow whichever array field the path
- * names, so each brings its own `childrenOf`. `fieldName` is the field the
- * path names after the node, if any.
- */
-export function walkNodes<TParent>(
+function walkPathImpl<TParent>(
   value: Array<Node>,
   path: Path,
-  childrenOf: (
-    node: Node,
-    parent: TParent | undefined,
-    fieldName: string | undefined,
-    path: Path,
-  ) => NodeChildren<TParent> | undefined,
-  indexMap: ReadonlyMap<string, number> = new Map(),
-): PathWalk<TParent> {
-  return walkNodesImpl(
-    value,
-    path,
-    (entry, fieldName) =>
-      childrenOf(entry.node, entry.container, fieldName, entry.path),
-    indexMap,
-  )
-}
-
-function walkNodesImpl<TParent>(
-  value: Array<Node>,
-  path: Path,
-  childrenOf: (
-    entry: WalkedNode<TParent>,
-    fieldName: string | undefined,
-  ) => NodeChildren<TParent> | undefined,
+  childField: ChildField<TParent>,
   indexMap: ReadonlyMap<string, number> = new Map(),
   kindOf?: KindOf<TParent>,
 ): PathWalk<TParent> {
@@ -219,7 +267,7 @@ function walkNodesImpl<TParent>(
       siblings,
       container,
       kindOf,
-      childrenOf,
+      childField,
       typeof nextSegment === 'string' ? nextSegment : undefined,
     )
     nodes.push(visited)
@@ -270,11 +318,8 @@ class WalkedNodeImpl<TParent> implements WalkedNode<TParent> {
   declare readonly siblings: Array<Node>
   declare readonly container: TParent | undefined
   declare private readonly previous: WalkedNodeImpl<TParent> | undefined
-  declare private readonly childrenOf: (
-    entry: WalkedNode<TParent>,
-    fieldName: string | undefined,
-  ) => NodeChildren<TParent> | undefined
-  declare private readonly fieldName: string | undefined
+  declare private readonly childField: ChildField<TParent>
+  declare private readonly pathField: string | undefined
   declare private cachedSegment: number | {_key: string} | undefined
   declare private cachedPath: Path | undefined
   declare private cachedKey: string | undefined
@@ -297,11 +342,8 @@ class WalkedNodeImpl<TParent> implements WalkedNode<TParent> {
     siblings: Array<Node>,
     container: TParent | undefined,
     kindOf: KindOf<TParent> | undefined,
-    childrenOf: (
-      entry: WalkedNode<TParent>,
-      fieldName: string | undefined,
-    ) => NodeChildren<TParent> | undefined,
-    fieldName: string | undefined,
+    childField: ChildField<TParent>,
+    pathField: string | undefined,
   ) {
     this.node = node
     this.segmentIndex = segmentIndex
@@ -309,8 +351,8 @@ class WalkedNodeImpl<TParent> implements WalkedNode<TParent> {
     this.siblings = siblings
     this.container = container
     this.previous = previous
-    this.childrenOf = childrenOf
-    this.fieldName = fieldName
+    this.childField = childField
+    this.pathField = pathField
     this.cachedSegment = keyedSegment
     this.cachedPath = undefined
     this.cachedKey = undefined
@@ -367,7 +409,17 @@ class WalkedNodeImpl<TParent> implements WalkedNode<TParent> {
 
   get children(): NodeChildren<TParent> | undefined {
     if (!this.childrenResolved) {
-      this.cachedChildren = this.childrenOf(this, this.fieldName)
+      const field = this.childField(this, this.pathField)
+      if (field) {
+        const fieldValue = (this.node as Record<string, unknown>)[field.name]
+        this.cachedChildren = {
+          children: Array.isArray(fieldValue)
+            ? (fieldValue as Array<Node>)
+            : [],
+          fieldName: field.name,
+          parent: field.parent,
+        }
+      }
       this.childrenResolved = true
     }
     return this.cachedChildren

@@ -31,6 +31,7 @@ export {getFirstChild} from './traversal/get-first-child'
 export {getLastChild} from './traversal/get-last-child'
 export {getLeaf} from './traversal/get-leaf'
 export {getNode} from './traversal/get-node'
+export {getNodes} from './traversal/get-nodes'
 export {getParent} from './traversal/get-parent'
 export {getPathSubSchema} from './traversal/get-path-sub-schema'
 export {getSibling} from './traversal/get-sibling'
@@ -43,4 +44,11 @@ export {isInline} from './traversal/is-inline'
 export {isLeafObject} from './traversal/is-leaf-object'
 export {rangeIntersects} from './traversal/range-intersects'
 export type {TraversalSnapshot} from './traversal/traversal-snapshot'
+export {walkPath} from './traversal/walk-path'
+export type {
+  NodeChildren,
+  NodeKind,
+  PathWalk,
+  WalkedNode,
+} from './traversal/walk-path'
 export type {EditorSelection, EditorSelectionPoint} from './types/editor'

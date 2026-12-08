@@ -30,11 +30,7 @@ export function descendToParent(
     if (!isObject(snapshot, ancestor.node, ancestor.container?.field.of)) {
       continue
     }
-    const resolved = resolveContainerAt(
-      snapshot.context.containers,
-      snapshot.context.value,
-      ancestor.path,
-    )
+    const resolved = resolveContainerAt(snapshot, ancestor.path)
     if (!resolved || !('field' in resolved)) {
       return undefined
     }

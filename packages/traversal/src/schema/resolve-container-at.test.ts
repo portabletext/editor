@@ -41,9 +41,14 @@ describe(`${resolveContainerAt.name} with a compact path to a text block`, () =>
       },
     ]
 
-    expect(resolveContainerAt(containers, value, [{_key: 'c0'}, 0])).toEqual(
-      undefined,
-    )
+    expect(
+      resolveContainerAt(
+        createTestSnapshot({
+          context: {schema, containers, value: value as never},
+        }),
+        [{_key: 'c0'}, 0],
+      ),
+    ).toEqual(undefined)
   })
 
   test('inside a callout inside a callout, a compact container path (keyed) resolves nothing', () => {
@@ -73,7 +78,12 @@ describe(`${resolveContainerAt.name} with a compact path to a text block`, () =>
     ]
 
     expect(
-      resolveContainerAt(containers, value, [{_key: 'c0'}, {_key: 'c1'}]),
+      resolveContainerAt(
+        createTestSnapshot({
+          context: {schema, containers, value: value as never},
+        }),
+        [{_key: 'c0'}, {_key: 'c1'}],
+      ),
     ).toEqual(undefined)
   })
 
@@ -97,9 +107,14 @@ describe(`${resolveContainerAt.name} with a compact path to a text block`, () =>
       },
     ]
 
-    expect(resolveContainerAt(containers, value, [{_key: 'n0'}, 0])).toEqual(
-      undefined,
-    )
+    expect(
+      resolveContainerAt(
+        createTestSnapshot({
+          context: {schema, containers, value: value as never},
+        }),
+        [{_key: 'n0'}, 0],
+      ),
+    ).toEqual(undefined)
   })
 })
 
@@ -269,14 +284,14 @@ describe(`${getContainer.name} with a type that is a text block in one field and
   test('a text block in the field that renames it is not a container', () => {
     const path = [{_key: callout._key}, 'content', {_key: nestedParagraph._key}]
 
-    expect(resolveContainerAt(containers, value, path)).toEqual(undefined)
+    expect(resolveContainerAt(snapshot, path)).toEqual(undefined)
     expect(getContainer(snapshot, path)).toEqual(undefined)
   })
 
   test('the same type at the root is a container', () => {
     const path = [{_key: rootParagraph._key}]
 
-    expect(resolveContainerAt(containers, value, path)).toEqual(
+    expect(resolveContainerAt(snapshot, path)).toEqual(
       containers.get('paragraph'),
     )
     expect(getContainer(snapshot, path)).toEqual({node: rootParagraph, path})
