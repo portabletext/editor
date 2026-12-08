@@ -1,5 +1,15 @@
 # Changelog
 
+## 6.0.10
+
+### Patch Changes
+
+- [#3883](https://github.com/portabletext/editor/pull/3883) [`a1ec7fb`](https://github.com/portabletext/editor/commit/a1ec7fb5ae4dbe20cc535c6f31c7270e26ce2df3) Thanks [@stipsan](https://github.com/stipsan)! - fix: widen the `@sanity/types` range to `^6.9.1 || ^7.0.0`
+  
+  `@portabletext/sanity-bridge` and `@portabletext/block-tools` now accept `@sanity/types` v7 as well as v6. An app on `sanity` v7 no longer installs a second, v6 copy of `@sanity/types` for them, and an app on `sanity` v6 keeps sharing the copy it already has.
+- Updated dependencies [[`a1ec7fb`](https://github.com/portabletext/editor/commit/a1ec7fb5ae4dbe20cc535c6f31c7270e26ce2df3)]:
+  - @portabletext/sanity-bridge@5.0.3
+
 ## 6.0.9
 
 ### Patch Changes
