@@ -1,4 +1,3 @@
-// Keep in sync with `packages/editor/src/traversal/is-object.ts`.
 import type {OfDefinition, PortableTextObject} from '@portabletext/schema'
 import {isTypedObject} from '@portabletext/schema'
 import {isTextBlockType} from '../schema/is-text-block-type'

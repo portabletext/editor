@@ -3,7 +3,11 @@ import {
   type StructuralContext,
   type StructuralCorrection,
 } from '@portabletext/repair'
-import {isTextBlock, type PortableTextBlock} from '@portabletext/schema'
+import {
+  isObjectNode,
+  isTextBlock,
+  type PortableTextBlock,
+} from '@portabletext/schema'
 import {
   getChildren,
   getPathSubSchema,
@@ -27,7 +31,6 @@ import {hasUsableKey, nodeSegment} from '../../paths/node-segment'
 import {serializePath} from '../../paths/serialize-path'
 import {resolveContainerAt} from '../../schema/resolve-container-at'
 import {resolveContainerByPath} from '../../schema/resolve-container-by-path'
-import {isObject} from '../../traversal/is-object'
 import {childKind, walkParent, type NodeKind} from '../../traversal/walk-path'
 import {isNonArrayObject} from '../../utils/is-non-array-object'
 import {isEditor} from '../editor/is-editor'
@@ -151,7 +154,7 @@ export const normalizeNode: WithEditorFirstArg<Editor['normalizeNode']> = (
       kind,
       childKind: (child) => childKind(editor.snapshot.context, kind, child),
       container: () => {
-        if (!isObject(editor.snapshot, node)) {
+        if (!isObjectNode(editor.snapshot.context, node)) {
           return undefined
         }
         const resolved = resolveContainerByPath(
@@ -258,7 +261,7 @@ function* getStructuralEntries(
         keysChildren: false,
       })
     }
-  } else if (isObject(editor.snapshot, node)) {
+  } else if (isObjectNode(editor.snapshot.context, node)) {
     const container = resolveContainerAt(
       editor.snapshot.context.containers,
       editor.snapshot.context.value,

@@ -1,7 +1,6 @@
-import type {PortableTextObject} from '@portabletext/schema'
+import {isObjectNode, type PortableTextObject} from '@portabletext/schema'
 import {getSibling} from '@portabletext/traversal'
 import type {EditorSelector} from '../editor/editor-selector'
-import {isObject} from '../traversal/is-object'
 import type {ChildPath} from '../types/paths'
 import {getSelectionStartPoint} from './selector.get-selection-start-point'
 
@@ -22,7 +21,8 @@ export const getPreviousInlineObject: EditorSelector<
 
   const sibling = getSibling(snapshot, point.path, {
     direction: 'backward',
-    match: (node): node is PortableTextObject => isObject(snapshot, node),
+    match: (node): node is PortableTextObject =>
+      isObjectNode(snapshot.context, node),
   })
 
   return sibling

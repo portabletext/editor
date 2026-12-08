@@ -1,6 +1,6 @@
+import {isObjectNode} from '@portabletext/schema'
 import {getAncestors} from '@portabletext/traversal'
 import type {Path} from '../engine/interfaces/path'
-import {isObject} from '../traversal/is-object'
 import type {TraversalSnapshot} from '../traversal/traversal-snapshot'
 import type {RegisteredContainer} from './container-types'
 import {resolveContainerAt} from './resolve-container-at'
@@ -23,7 +23,7 @@ export function descendToParent(
 ): {parent: RegisteredContainer; parentPath: Path} | undefined {
   const ancestors = getAncestors(snapshot, path)
   for (const ancestor of ancestors) {
-    if (!isObject(snapshot, ancestor.node)) {
+    if (!isObjectNode(snapshot.context, ancestor.node)) {
       continue
     }
     const resolved = resolveContainerAt(

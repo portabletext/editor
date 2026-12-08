@@ -25,4 +25,3 @@ export {
   pathContains,
   rangeIntersects,
 } from '@portabletext/traversal'
-export {isObject} from './is-object'
