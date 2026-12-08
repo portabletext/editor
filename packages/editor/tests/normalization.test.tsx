@@ -135,6 +135,221 @@ describe('normalization', () => {
     })
   })
 
+  test('Scenario: same-mark spans stay separate when only one carries a custom field', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanFooKey = keyGenerator()
+    const spanBarKey = keyGenerator()
+    const spanBazKey = keyGenerator()
+    const block = {
+      _type: 'block',
+      _key: blockKey,
+      children: [
+        {_type: 'span', _key: spanFooKey, text: 'foo', marks: ['strong']},
+        {
+          _type: 'span',
+          _key: spanBarKey,
+          text: 'bar',
+          marks: ['strong'],
+          comment: 'c1',
+        },
+        {_type: 'span', _key: spanBazKey, text: 'baz', marks: []},
+      ],
+      markDefs: [],
+      style: 'normal',
+    }
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      initialValue: [block],
+      schemaDefinition: defineSchema({
+        decorators: [{name: 'strong'}],
+      }),
+    })
+
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {
+          path: [{_key: blockKey}, 'children', {_key: spanBazKey}],
+          offset: 3,
+        },
+        focus: {
+          path: [{_key: blockKey}, 'children', {_key: spanBazKey}],
+          offset: 3,
+        },
+      },
+    })
+    editor.send({type: 'insert.text', text: '!'})
+
+    await vi.waitFor(() => {
+      return expect(editor.getSnapshot().context.value).toEqual([
+        {
+          ...block,
+          children: [
+            {_type: 'span', _key: spanFooKey, text: 'foo', marks: ['strong']},
+            {
+              _type: 'span',
+              _key: spanBarKey,
+              text: 'bar',
+              marks: ['strong'],
+              comment: 'c1',
+            },
+            {_type: 'span', _key: spanBazKey, text: 'baz!', marks: []},
+          ],
+        },
+      ])
+    })
+  })
+
+  test('Scenario: same-mark spans stay separate when a custom field has different values', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanFooKey = keyGenerator()
+    const spanBarKey = keyGenerator()
+    const spanBazKey = keyGenerator()
+    const block = {
+      _type: 'block',
+      _key: blockKey,
+      children: [
+        {
+          _type: 'span',
+          _key: spanFooKey,
+          text: 'foo',
+          marks: ['strong'],
+          comment: {author: 'ada', tags: ['x']},
+        },
+        {
+          _type: 'span',
+          _key: spanBarKey,
+          text: 'bar',
+          marks: ['strong'],
+          comment: {author: 'ada', tags: ['y']},
+        },
+        {_type: 'span', _key: spanBazKey, text: 'baz', marks: []},
+      ],
+      markDefs: [],
+      style: 'normal',
+    }
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      initialValue: [block],
+      schemaDefinition: defineSchema({
+        decorators: [{name: 'strong'}],
+      }),
+    })
+
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {
+          path: [{_key: blockKey}, 'children', {_key: spanBazKey}],
+          offset: 3,
+        },
+        focus: {
+          path: [{_key: blockKey}, 'children', {_key: spanBazKey}],
+          offset: 3,
+        },
+      },
+    })
+    editor.send({type: 'insert.text', text: '!'})
+
+    await vi.waitFor(() => {
+      return expect(editor.getSnapshot().context.value).toEqual([
+        {
+          ...block,
+          children: [
+            {
+              _type: 'span',
+              _key: spanFooKey,
+              text: 'foo',
+              marks: ['strong'],
+              comment: {author: 'ada', tags: ['x']},
+            },
+            {
+              _type: 'span',
+              _key: spanBarKey,
+              text: 'bar',
+              marks: ['strong'],
+              comment: {author: 'ada', tags: ['y']},
+            },
+            {_type: 'span', _key: spanBazKey, text: 'baz!', marks: []},
+          ],
+        },
+      ])
+    })
+  })
+
+  test('Scenario: same-mark spans with matching custom fields join', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanFooKey = keyGenerator()
+    const spanBarKey = keyGenerator()
+    const spanBazKey = keyGenerator()
+    const block = {
+      _type: 'block',
+      _key: blockKey,
+      children: [
+        {
+          _type: 'span',
+          _key: spanFooKey,
+          text: 'foo',
+          marks: ['strong'],
+          comment: {author: 'ada', tags: ['x']},
+        },
+        {
+          _type: 'span',
+          _key: spanBarKey,
+          text: 'bar',
+          marks: ['strong'],
+          comment: {author: 'ada', tags: ['x']},
+        },
+        {_type: 'span', _key: spanBazKey, text: 'baz', marks: []},
+      ],
+      markDefs: [],
+      style: 'normal',
+    }
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      initialValue: [block],
+      schemaDefinition: defineSchema({
+        decorators: [{name: 'strong'}],
+      }),
+    })
+
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {
+          path: [{_key: blockKey}, 'children', {_key: spanBazKey}],
+          offset: 3,
+        },
+        focus: {
+          path: [{_key: blockKey}, 'children', {_key: spanBazKey}],
+          offset: 3,
+        },
+      },
+    })
+    editor.send({type: 'insert.text', text: '!'})
+
+    await vi.waitFor(() => {
+      return expect(editor.getSnapshot().context.value).toEqual([
+        {
+          ...block,
+          children: [
+            {
+              _type: 'span',
+              _key: spanFooKey,
+              text: 'foobar',
+              marks: ['strong'],
+              comment: {author: 'ada', tags: ['x']},
+            },
+            {_type: 'span', _key: spanBazKey, text: 'baz!', marks: []},
+          ],
+        },
+      ])
+    })
+  })
+
   test('Scenario: text blocks with no `children` get placeholder children', async () => {
     const patches: Array<Patch> = []
     const keyGenerator = createTestKeyGenerator()
