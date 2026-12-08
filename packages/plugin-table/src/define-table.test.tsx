@@ -369,6 +369,83 @@ describe('Feature: `defineTable` with renamed containers', () => {
     })
   })
 
+  test('Scenario: `createBlock` mints cells holding the renamed text block', async () => {
+    const {editor} = await createTestEditor({
+      keyGenerator: createTestKeyGenerator(),
+      schemaDefinition: defineSchema({
+        ...schemaDefinition,
+        block: {name: 'text'},
+      }),
+      children: <richTable.Plugin />,
+    })
+
+    editor.send({
+      type: 'insert.block',
+      block: richTable.createBlock({rows: 1, columns: 1, blockName: 'text'}),
+      placement: 'auto',
+    })
+    const spanPath = [
+      {_key: 'k6'},
+      'tableRows',
+      {_key: 'k5'},
+      'rowCells',
+      {_key: 'k4'},
+      'content',
+      {_key: 'k2'},
+      'children',
+      {_key: 'k3'},
+    ]
+    await vi.waitFor(() => {
+      expect(editor.dom.getEditorElement()?.querySelector('td')).not.toBeNull()
+    })
+    editor.send({type: 'focus'})
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {path: spanPath, offset: 0},
+        focus: {path: spanPath, offset: 0},
+      },
+    })
+    await vi.waitFor(() => {
+      expect(document.activeElement).toBe(editor.dom.getEditorElement())
+      expect(window.getSelection()?.focusNode).not.toBeNull()
+    })
+
+    await userEvent.keyboard('foo')
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'richTable',
+          _key: 'k6',
+          tableRows: [
+            {
+              _type: 'tableRow',
+              _key: 'k5',
+              rowCells: [
+                {
+                  _type: 'tableCell',
+                  _key: 'k4',
+                  content: [
+                    {
+                      _type: 'text',
+                      _key: 'k2',
+                      style: 'normal',
+                      markDefs: [],
+                      children: [
+                        {_type: 'span', _key: 'k3', text: 'foo', marks: []},
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ])
+    })
+  })
+
   test('Scenario: two definitions coexist and behaviors act only on their own tables', async () => {
     const canonicalTable = defineTable()
     const coexistenceSchema = defineSchema({
