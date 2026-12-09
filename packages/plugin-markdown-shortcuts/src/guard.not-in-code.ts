@@ -25,7 +25,6 @@ export function createNotInCodeGuard(
 
     const code = codeDecorator({
       context: {schema: subSchema},
-      schema: subSchema,
     })
 
     if (code === undefined) {
