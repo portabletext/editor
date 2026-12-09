@@ -18,7 +18,12 @@ export function createMarkdownLinkRule(config: {
   guard?: InputRuleGuard
 }) {
   return defineInputRule({
-    on: /\[(?<text>[^[\]]+)]\((?<href>.+)\)/,
+    // A CommonMark link destination: either `<…>` with no line ending or
+    // unescaped angle bracket inside, or a run that doesn't start with `<`
+    // and has no space or ASCII control character. A backslash escapes the
+    // character after it.
+    // oxlint-disable-next-line no-control-regex -- CommonMark excludes ASCII control characters from a link destination
+    on: /\[(?<text>[^[\]]+)]\((?:<(?<angleHref>(?:\\.|[^<>\\\n\r])*)>|(?<href>(?!<)[^\x00-\x20\x7F]+))\)/,
     // The rule annotates the text and deletes only the markers and the href
     // region, so an inline object inside the link TEXT is harmless and the
     // link must fire. The unlisted `href` group stays protected: deleting
@@ -34,7 +39,7 @@ export function createMarkdownLinkRule(config: {
 
         for (const match of event.matches.reverse()) {
           const textMatch = match.groups['text']
-          const hrefMatch = match.groups['href']
+          const hrefMatch = match.groups['href'] ?? match.groups['angleHref']
 
           if (textMatch === undefined || hrefMatch === undefined) {
             continue
