@@ -1,5 +1,46 @@
 # Changelog
 
+## 9.0.33
+
+### Patch Changes
+
+- [#3885](https://github.com/portabletext/editor/pull/3885) [`62f4e9c`](https://github.com/portabletext/editor/commit/62f4e9c588be1b8bcdbdb9c0b198b15009df24f6) Thanks [@christianhg](https://github.com/christianhg)! - fix: decorate a character pair only where CommonMark flanking rules allow emphasis
+  
+  Typing `dataset_assets_upload_from_url` no longer italicises `assets` and `from`, and typing `my_var and other_var` no longer italicises `var and other`. Both now stay as typed. A pair now decorates only where CommonMark would read it as emphasis:
+  
+  - An `_` pair only opens after whitespace, punctuation or the start of the block, so `_` and `__` never decorate inside a word: `foo_bar_` and `foo__bar__` stay as typed, while `foo _bar_` still decorates.
+  - A pair of any other character still decorates inside a word (`2*3*4`, `foo*bar*`), except when the text between the markers starts with punctuation: `foo*(bar)*` stays as typed, while `foo *(bar)*` still decorates.
+  - A `` ` `` pair is exempt, since CommonMark reads it as a code span. ``foo`(bar)` `` still gives a code span.
+  
+  This changes what typing produces, not documents you already have, and it applies to every `CharacterPairDecoratorPlugin`, whatever character you configured, including the bold, italic and strikethrough shortcuts of `MarkdownShortcutsPlugin`. Tests that type intra-word `_` or a punctuation-leading pair and assert the decorated result need their expectations updated. There is no option to restore the old matching.
+
+- [#3885](https://github.com/portabletext/editor/pull/3885) [`84fe21a`](https://github.com/portabletext/editor/commit/84fe21a2facdfc9c8a6b8fab328245dfca666e38) Thanks [@christianhg](https://github.com/christianhg)! - fix: keep `MarkdownShortcutsPlugin` pair shortcuts from firing in code
+  
+  When the `codeDecorator` prop is set, the bold, italic, code and strikethrough shortcuts no longer fire when the caret, or either of the pair's two markers, is in code. Typing this line:
+  
+  ```md
+  `_id == '<example>'` and `_type`
+  ```
+  
+  now gives two code spans with plain text between them. Before, the two `_` paired up and italicised everything from the first code span to the second. Typing `_bar_` inside text already marked as code also stays as typed.
+  
+  Code between the two markers still gets decorated: typing the final `*` of ``*foo `code` bar*`` italicises `foo`, the `code` span and `bar`.
+  
+  This needs no change if you already pass `codeDecorator`, the prop that tells the plugin which decorator is code:
+  
+  ```tsx
+  <MarkdownShortcutsPlugin
+    codeDecorator={({context}) =>
+      context.schema.decorators.find((decorator) => decorator.name === 'code')
+        ?.name
+    }
+  />
+  ```
+  
+  Without it the plugin has no way to tell code from anything else, and the shortcuts behave as before.
+- Updated dependencies [[`62f4e9c`](https://github.com/portabletext/editor/commit/62f4e9c588be1b8bcdbdb9c0b198b15009df24f6), [`a11f0be`](https://github.com/portabletext/editor/commit/a11f0bede64b50a5c26f7557b5e0dc8b3165159f)]:
+  - @portabletext/plugin-character-pair-decorator@9.1.0
+
 ## 9.0.32
 
 ### Patch Changes
