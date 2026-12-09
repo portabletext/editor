@@ -18,6 +18,11 @@ export function createNotInCodeGuard(
 ): InputRuleGuard {
   return ({snapshot, event}) => {
     const subSchema = getPathSubSchema(snapshot, event.focusBlock.path)
+
+    if (!subSchema) {
+      return false
+    }
+
     const code = codeDecorator({
       context: {schema: subSchema},
       schema: subSchema,
