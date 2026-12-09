@@ -9,12 +9,15 @@ import type {InputRuleGuard} from '@portabletext/plugin-input-rule'
 import type {MarkdownShortcutsPluginProps} from './plugin.markdown-shortcuts'
 
 /**
- * Blocks a character pair whose opening marker, closing marker or caret is
- * in code. Code between the markers is left alone, so typing the closing
- * `*` of ``*foo `code` bar*`` still italicises across the code span.
+ * Blocks a shortcut whose opening marker, closing marker or caret is in
+ * code. The markers are the parts of the match before and after the
+ * `content` group. Code inside the content is left alone, so typing the
+ * closing `*` of ``*foo `code` bar*`` still italicises across the code
+ * span.
  */
 export function createNotInCodeGuard(
   codeDecorator: NonNullable<MarkdownShortcutsPluginProps['codeDecorator']>,
+  contentGroup: string,
 ): InputRuleGuard {
   return ({snapshot, event}) => {
     const subSchema = getPathSubSchema(snapshot, event.focusBlock.path)
@@ -36,7 +39,7 @@ export function createNotInCodeGuard(
     }
 
     const markerSpans = event.matches.flatMap((match) => {
-      const content = match.groups['content']
+      const content = match.groups[contentGroup]
 
       if (!content) {
         return []
