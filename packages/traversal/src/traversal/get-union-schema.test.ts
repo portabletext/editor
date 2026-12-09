@@ -203,6 +203,42 @@ describe(getUnionSchema.name, () => {
     })
   })
 
+  test('excludes a structural field that holds the root block name as an object', () => {
+    const schema = compileSchema(
+      defineSchema({
+        block: {name: 'text'},
+        blockObjects: [
+          {
+            name: 'callout',
+            fields: [
+              {
+                name: 'content',
+                type: 'array',
+                of: [
+                  {type: 'text'},
+                  {type: 'object', name: 'image', fields: []},
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+    )
+    const containers = resolveContainers(schema, [
+      defineContainer({
+        type: 'callout',
+        arrayField: 'content',
+        render: testRender,
+      }),
+    ])
+
+    const union = getUnionSchema(
+      createTestSnapshot({context: {schema, containers}}),
+    )
+
+    expect(union).toEqual(schema)
+  })
+
   test('merges members declared by containers nested in another container', () => {
     const schema = compileSchema(
       defineSchema({
