@@ -216,3 +216,29 @@ Feature: Markdown Behaviors
     When the editor is focused
     And "*" is typed
     Then the editor state is "B: [em:foo ][code:[em:code]][em: bar|]"
+
+  Scenario: Link shortcut doesn't fire inside code
+    Given the editor state is "B: foo"
+    And "code" around "foo"
+    When the editor is focused
+    And the caret is put after "foo"
+    And " [[bar](baz)" is typed
+    Then the editor state is "B: [code:foo \[bar\](baz)|]"
+
+  Scenario: Link shortcut links text around code
+    Given the editor state is "B: \[foo [code:code] bar\](baz|"
+    When the editor is focused
+    And ")" is typed
+    Then the editor state is "B: [@link:foo ][code:[@link:code]][@link: bar|]"
+
+  Scenario Outline: Link shortcut doesn't fire when a marker is in code
+    Given the editor state is <state>
+    When the editor is focused
+    And ")" is typed
+    Then the editor state is <new state>
+
+    Examples:
+      | state                     | new state                  |
+      | "B: [code:\[]foo\](baz\|" | "B: [code:\[]foo\](baz)\|" |
+      | "B: \[foo[code:\](]baz\|" | "B: \[foo[code:\](]baz)\|" |
+      | "B: \[foo\]([code:ba]z\|" | "B: \[foo\]([code:ba]z)\|" |

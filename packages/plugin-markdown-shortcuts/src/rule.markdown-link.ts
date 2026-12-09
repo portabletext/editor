@@ -1,7 +1,10 @@
 import type {EditorContext} from '@portabletext/editor'
 import {raise, type BehaviorAction} from '@portabletext/editor/behaviors'
 import {getPathSubSchema} from '@portabletext/editor/traversal'
-import {defineInputRule} from '@portabletext/plugin-input-rule'
+import {
+  defineInputRule,
+  type InputRuleGuard,
+} from '@portabletext/plugin-input-rule'
 import type {ObjectWithOptionalKey} from './behavior.markdown-shortcuts'
 
 export function createMarkdownLinkRule(config: {
@@ -12,15 +15,22 @@ export function createMarkdownLinkRule(config: {
     context: Pick<EditorContext, 'schema' | 'keyGenerator'>
     props: {href: string}
   }) => ObjectWithOptionalKey | undefined
+  guard?: InputRuleGuard
 }) {
   return defineInputRule({
-    on: /\[(?<text>[^[\]]+)]\((?<href>.+)\)/,
+    // A CommonMark link destination: either `<…>` with no line ending or
+    // unescaped angle bracket inside, or a run that doesn't start with `<`
+    // and has no space or ASCII control character. A backslash escapes the
+    // character after it.
+    // oxlint-disable-next-line no-control-regex -- CommonMark excludes ASCII control characters from a link destination
+    on: /\[(?<text>[^[\]\n]+)]\((?:<(?<angleHref>(?:\\.|[^<>\\\n\r])*)>|(?<href>(?!<)[^\x00-\x20\x7F]+))\)/,
     // The rule annotates the text and deletes only the markers and the href
     // region, so an inline object inside the link TEXT is harmless and the
     // link must fire. The unlisted `href` group stays protected: deleting
     // `](href)` across an inline object would destroy it, and the captured
     // href text would silently omit it.
     inlineObjects: {allow: ['text']},
+    guard: config.guard,
     actions: [
       ({snapshot, event}) => {
         const subSchema = getPathSubSchema(snapshot, event.focusBlock.path)
@@ -35,7 +45,7 @@ export function createMarkdownLinkRule(config: {
 
         for (const match of event.matches.reverse()) {
           const textMatch = match.groups['text']
-          const hrefMatch = match.groups['href']
+          const hrefMatch = match.groups['href'] ?? match.groups['angleHref']
 
           if (textMatch === undefined || hrefMatch === undefined) {
             continue
