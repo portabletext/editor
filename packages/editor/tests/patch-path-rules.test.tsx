@@ -26,33 +26,18 @@ const knownDifferences = new Set<PatchPathRule['id']>([
   'path-number-explicit-unset',
   'path-object-explicit-unset',
   'nested-array-insert-after',
+  // Sanity leaves two items carrying the same `_key` behind; the editor
+  // puts the same items in the same places and then renames the second
+  // copy, since a duplicate key addresses no single node.
   'range-3-1-unset',
   'range-2-1-unset',
   'range-1-3-set',
-  'range-1-3-property-set',
-  'range-1-3-insert-before',
-  'range-1-3-insert-after',
-  'range-1-3-insert-replace',
 ])
 
 const knownConsoleErrors: Partial<
   Record<PatchPathRule['id'], (path: string) => string>
 > = {
   'index-3-insert-after': pastTheEnd,
-}
-
-// At the root the editor leaves the array unchanged for a `set` at a reversed range, as Sanity does. Below the root it replaces the whole array.
-const knownDifferencesBelowRoot = new Set<PatchPathRule['id']>([
-  'range-3-1-set',
-])
-
-// At the root the editor drops an insert at a range without an error. Below the root it reads the range after the field name as part of a field path and logs one.
-const knownConsoleErrorsBelowRoot: Partial<
-  Record<PatchPathRule['id'], (path: string) => string>
-> = {
-  'range-1-3-insert-before': lastSegmentIsAField,
-  'range-1-3-insert-after': lastSegmentIsAField,
-  'range-1-3-insert-replace': lastSegmentIsAField,
 }
 
 const editorRows = patchPathRules
@@ -133,18 +118,14 @@ describe.each([
   'remote patches $depth follow the patch path rules measured against Sanity',
   ({wrap}) => {
     for (const row of editorRows) {
-      const knownDifference =
-        knownDifferences.has(row.id) ||
-        (wrap !== atRoot && knownDifferencesBelowRoot.has(row.id))
+      const knownDifference = knownDifferences.has(row.id)
 
       test(`Scenario: ${row.rule} ${row.id} ${knownDifference ? 'lands elsewhere than' : 'lands where'} Sanity puts it`, async () => {
         const keyGenerator = createTestKeyGenerator()
         const {wrapValue, prefix} = wrap(keyGenerator)
         const markerKey = keyGenerator()
         const path = [...prefix, ...row.patch.path]
-        const expectedConsoleErrors =
-          knownConsoleErrors[row.id] ??
-          (prefix.length > 0 ? knownConsoleErrorsBelowRoot[row.id] : undefined)
+        const expectedConsoleErrors = knownConsoleErrors[row.id]
         const consoleError = vi
           .spyOn(console, 'error')
           .mockImplementation(() => {})
@@ -221,6 +202,370 @@ describe.each([
         }
       })
     }
+  },
+)
+
+describe.each([
+  {depth: 'at the root', wrap: atRoot, renamedKey: 'k3', copyOfBKey: 'k4'},
+  {
+    depth: 'inside a callout',
+    wrap: inCallout,
+    renamedKey: 'k4',
+    copyOfBKey: 'k5',
+  },
+  {
+    depth: 'inside a callout inside a callout',
+    wrap: inNestedCallout,
+    renamedKey: 'k5',
+    copyOfBKey: 'k6',
+  },
+  {
+    depth: 'inside a field with its own sub-schema',
+    wrap: inNote,
+    renamedKey: 'k4',
+    copyOfBKey: 'k5',
+  },
+])(
+  'remote patches $depth at a range Sanity resolves to two items sharing a `_key` land in the same places with the copy renamed',
+  ({wrap, renamedKey, copyOfBKey}) => {
+    test('Scenario: an `unset` at the reversed range [3, 1] copies the two items between the bounds in before the start bound', async () => {
+      const keyGenerator = createTestKeyGenerator()
+      const {wrapValue, prefix} = wrap(keyGenerator)
+      const consoleError = vi
+        .spyOn(console, 'error')
+        .mockImplementation(() => {})
+      onTestFinished(() => {
+        consoleError.mockRestore()
+      })
+      const initialValue = wrapValue([
+        {
+          _key: 'a',
+          _type: 'block',
+          style: 'normal',
+          markDefs: [],
+          children: [{_key: 'a-span', _type: 'span', marks: [], text: 'foo'}],
+          count: 4,
+        },
+        {
+          _key: 'b',
+          _type: 'block',
+          style: 'normal',
+          markDefs: [],
+          children: [{_key: 'b-span', _type: 'span', marks: [], text: 'foo'}],
+          count: 4,
+        },
+        {
+          _key: 'c',
+          _type: 'block',
+          style: 'normal',
+          markDefs: [],
+          children: [{_key: 'c-span', _type: 'span', marks: [], text: 'foo'}],
+          count: 4,
+        },
+        {
+          _key: 'd',
+          _type: 'block',
+          style: 'normal',
+          markDefs: [],
+          children: [{_key: 'd-span', _type: 'span', marks: [], text: 'foo'}],
+          count: 4,
+        },
+      ])
+
+      const {editor} = await createTestEditor({
+        keyGenerator,
+        schemaDefinition,
+        initialValue,
+        children: <NodePlugin nodes={containers} />,
+      })
+
+      await vi.waitFor(() => {
+        expect(editor.getSnapshot().context.value).toEqual(initialValue)
+      })
+
+      await sendRemotePatches(editor, keyGenerator, [
+        {type: 'unset', origin: 'remote', path: [...prefix, [3, 1]]},
+      ])
+
+      expect({
+        value: editor.getSnapshot().context.value,
+        consoleErrors: consoleError.mock.calls,
+      }).toEqual({
+        value: wrapValue([
+          {
+            _key: 'a',
+            _type: 'block',
+            style: 'normal',
+            markDefs: [],
+            children: [{_key: 'a-span', _type: 'span', marks: [], text: 'foo'}],
+            count: 4,
+          },
+          {
+            _key: 'b',
+            _type: 'block',
+            style: 'normal',
+            markDefs: [],
+            children: [{_key: 'b-span', _type: 'span', marks: [], text: 'foo'}],
+            count: 4,
+          },
+          {
+            _key: 'c',
+            _type: 'block',
+            style: 'normal',
+            markDefs: [],
+            children: [{_key: 'c-span', _type: 'span', marks: [], text: 'foo'}],
+            count: 4,
+          },
+          {
+            _key: copyOfBKey,
+            _type: 'block',
+            style: 'normal',
+            markDefs: [],
+            children: [{_key: 'b-span', _type: 'span', marks: [], text: 'foo'}],
+            count: 4,
+          },
+          {
+            _key: renamedKey,
+            _type: 'block',
+            style: 'normal',
+            markDefs: [],
+            children: [{_key: 'c-span', _type: 'span', marks: [], text: 'foo'}],
+            count: 4,
+          },
+          {
+            _key: 'd',
+            _type: 'block',
+            style: 'normal',
+            markDefs: [],
+            children: [{_key: 'd-span', _type: 'span', marks: [], text: 'foo'}],
+            count: 4,
+          },
+        ]),
+        consoleErrors: [],
+      })
+    })
+
+    test('Scenario: an `unset` at the reversed range [2, 1] copies the item between the bounds in before the start bound', async () => {
+      const keyGenerator = createTestKeyGenerator()
+      const {wrapValue, prefix} = wrap(keyGenerator)
+      const consoleError = vi
+        .spyOn(console, 'error')
+        .mockImplementation(() => {})
+      onTestFinished(() => {
+        consoleError.mockRestore()
+      })
+      const initialValue = wrapValue([
+        {
+          _key: 'a',
+          _type: 'block',
+          style: 'normal',
+          markDefs: [],
+          children: [{_key: 'a-span', _type: 'span', marks: [], text: 'foo'}],
+          count: 4,
+        },
+        {
+          _key: 'b',
+          _type: 'block',
+          style: 'normal',
+          markDefs: [],
+          children: [{_key: 'b-span', _type: 'span', marks: [], text: 'foo'}],
+          count: 4,
+        },
+        {
+          _key: 'c',
+          _type: 'block',
+          style: 'normal',
+          markDefs: [],
+          children: [{_key: 'c-span', _type: 'span', marks: [], text: 'foo'}],
+          count: 4,
+        },
+        {
+          _key: 'd',
+          _type: 'block',
+          style: 'normal',
+          markDefs: [],
+          children: [{_key: 'd-span', _type: 'span', marks: [], text: 'foo'}],
+          count: 4,
+        },
+      ])
+
+      const {editor} = await createTestEditor({
+        keyGenerator,
+        schemaDefinition,
+        initialValue,
+        children: <NodePlugin nodes={containers} />,
+      })
+
+      await vi.waitFor(() => {
+        expect(editor.getSnapshot().context.value).toEqual(initialValue)
+      })
+
+      await sendRemotePatches(editor, keyGenerator, [
+        {type: 'unset', origin: 'remote', path: [...prefix, [2, 1]]},
+      ])
+
+      expect({
+        value: editor.getSnapshot().context.value,
+        consoleErrors: consoleError.mock.calls,
+      }).toEqual({
+        value: wrapValue([
+          {
+            _key: 'a',
+            _type: 'block',
+            style: 'normal',
+            markDefs: [],
+            children: [{_key: 'a-span', _type: 'span', marks: [], text: 'foo'}],
+            count: 4,
+          },
+          {
+            _key: 'b',
+            _type: 'block',
+            style: 'normal',
+            markDefs: [],
+            children: [{_key: 'b-span', _type: 'span', marks: [], text: 'foo'}],
+            count: 4,
+          },
+          {
+            _key: renamedKey,
+            _type: 'block',
+            style: 'normal',
+            markDefs: [],
+            children: [{_key: 'b-span', _type: 'span', marks: [], text: 'foo'}],
+            count: 4,
+          },
+          {
+            _key: 'c',
+            _type: 'block',
+            style: 'normal',
+            markDefs: [],
+            children: [{_key: 'c-span', _type: 'span', marks: [], text: 'foo'}],
+            count: 4,
+          },
+          {
+            _key: 'd',
+            _type: 'block',
+            style: 'normal',
+            markDefs: [],
+            children: [{_key: 'd-span', _type: 'span', marks: [], text: 'foo'}],
+            count: 4,
+          },
+        ]),
+        consoleErrors: [],
+      })
+    })
+
+    test('Scenario: a `set` at the range [1, 3] replaces both covered items with the set value', async () => {
+      const keyGenerator = createTestKeyGenerator()
+      const {wrapValue, prefix} = wrap(keyGenerator)
+      const consoleError = vi
+        .spyOn(console, 'error')
+        .mockImplementation(() => {})
+      onTestFinished(() => {
+        consoleError.mockRestore()
+      })
+      const initialValue = wrapValue([
+        {
+          _key: 'a',
+          _type: 'block',
+          style: 'normal',
+          markDefs: [],
+          children: [{_key: 'a-span', _type: 'span', marks: [], text: 'foo'}],
+          count: 4,
+        },
+        {
+          _key: 'b',
+          _type: 'block',
+          style: 'normal',
+          markDefs: [],
+          children: [{_key: 'b-span', _type: 'span', marks: [], text: 'foo'}],
+          count: 4,
+        },
+        {
+          _key: 'c',
+          _type: 'block',
+          style: 'normal',
+          markDefs: [],
+          children: [{_key: 'c-span', _type: 'span', marks: [], text: 'foo'}],
+          count: 4,
+        },
+        {
+          _key: 'd',
+          _type: 'block',
+          style: 'normal',
+          markDefs: [],
+          children: [{_key: 'd-span', _type: 'span', marks: [], text: 'foo'}],
+          count: 4,
+        },
+      ])
+
+      const {editor} = await createTestEditor({
+        keyGenerator,
+        schemaDefinition,
+        initialValue,
+        children: <NodePlugin nodes={containers} />,
+      })
+
+      await vi.waitFor(() => {
+        expect(editor.getSnapshot().context.value).toEqual(initialValue)
+      })
+
+      await sendRemotePatches(editor, keyGenerator, [
+        {
+          type: 'set',
+          origin: 'remote',
+          path: [...prefix, [1, 3]],
+          value: {
+            _key: 'z',
+            _type: 'block',
+            style: 'normal',
+            markDefs: [],
+            children: [{_key: 'z-span', _type: 'span', marks: [], text: 'foo'}],
+            count: 4,
+          },
+        },
+      ])
+
+      expect({
+        value: editor.getSnapshot().context.value,
+        consoleErrors: consoleError.mock.calls,
+      }).toEqual({
+        value: wrapValue([
+          {
+            _key: 'a',
+            _type: 'block',
+            style: 'normal',
+            markDefs: [],
+            children: [{_key: 'a-span', _type: 'span', marks: [], text: 'foo'}],
+            count: 4,
+          },
+          {
+            _key: 'z',
+            _type: 'block',
+            style: 'normal',
+            markDefs: [],
+            children: [{_key: 'z-span', _type: 'span', marks: [], text: 'foo'}],
+            count: 4,
+          },
+          {
+            _key: renamedKey,
+            _type: 'block',
+            style: 'normal',
+            markDefs: [],
+            children: [{_key: 'z-span', _type: 'span', marks: [], text: 'foo'}],
+            count: 4,
+          },
+          {
+            _key: 'd',
+            _type: 'block',
+            style: 'normal',
+            markDefs: [],
+            children: [{_key: 'd-span', _type: 'span', marks: [], text: 'foo'}],
+            count: 4,
+          },
+        ]),
+        consoleErrors: [],
+      })
+    })
   },
 )
 
@@ -430,6 +775,126 @@ describe.each([
         consoleErrors,
       }).toEqual({
         value: wrapValue([foo, bar, textBlock(bazKey, [b, x, a, z])]),
+        consoleErrors: [],
+      })
+    })
+
+    test("Scenario: a remote `insert` before [-1, 'children', [1, 2]] of two spans inserts them before the second span of the last block", async () => {
+      const keyGenerator = createTestKeyGenerator()
+      const {wrapValue, prefix} = wrap(keyGenerator)
+      const {foo, bar, b, a, z, bazKey} = threeBlocks(keyGenerator)
+      const x = span(keyGenerator(), 'x', ['em'])
+      const y = span(keyGenerator(), 'y', ['strong'])
+      const {editor, consoleErrors} = await createSpanEditor(
+        keyGenerator,
+        wrapValue([foo, bar, textBlock(bazKey, [b, a, z])]),
+      )
+
+      await sendRemotePatches(editor, keyGenerator, [
+        {
+          type: 'insert',
+          origin: 'remote',
+          path: [...prefix, -1, 'children', [1, 2]],
+          position: 'before',
+          items: [x, y],
+        },
+      ])
+
+      expect({
+        value: editor.getSnapshot().context.value,
+        consoleErrors,
+      }).toEqual({
+        value: wrapValue([foo, bar, textBlock(bazKey, [b, x, y, a, z])]),
+        consoleErrors: [],
+      })
+    })
+
+    test("Scenario: a remote `insert` before [2, 'children', [1, 2]] of two spans inserts them before the second span of the last block", async () => {
+      const keyGenerator = createTestKeyGenerator()
+      const {wrapValue, prefix} = wrap(keyGenerator)
+      const {foo, bar, b, a, z, bazKey} = threeBlocks(keyGenerator)
+      const x = span(keyGenerator(), 'x', ['em'])
+      const y = span(keyGenerator(), 'y', ['strong'])
+      const {editor, consoleErrors} = await createSpanEditor(
+        keyGenerator,
+        wrapValue([foo, bar, textBlock(bazKey, [b, a, z])]),
+      )
+
+      await sendRemotePatches(editor, keyGenerator, [
+        {
+          type: 'insert',
+          origin: 'remote',
+          path: [...prefix, 2, 'children', [1, 2]],
+          position: 'before',
+          items: [x, y],
+        },
+      ])
+
+      expect({
+        value: editor.getSnapshot().context.value,
+        consoleErrors,
+      }).toEqual({
+        value: wrapValue([foo, bar, textBlock(bazKey, [b, x, y, a, z])]),
+        consoleErrors: [],
+      })
+    })
+
+    test("Scenario: a remote `insert` after [-1, 'children', [1, 2]] of two spans inserts them after the second span of the last block", async () => {
+      const keyGenerator = createTestKeyGenerator()
+      const {wrapValue, prefix} = wrap(keyGenerator)
+      const {foo, bar, b, a, z, bazKey} = threeBlocks(keyGenerator)
+      const x = span(keyGenerator(), 'x', ['em'])
+      const y = span(keyGenerator(), 'y', ['strong'])
+      const {editor, consoleErrors} = await createSpanEditor(
+        keyGenerator,
+        wrapValue([foo, bar, textBlock(bazKey, [b, a, z])]),
+      )
+
+      await sendRemotePatches(editor, keyGenerator, [
+        {
+          type: 'insert',
+          origin: 'remote',
+          path: [...prefix, -1, 'children', [1, 2]],
+          position: 'after',
+          items: [x, y],
+        },
+      ])
+
+      expect({
+        value: editor.getSnapshot().context.value,
+        consoleErrors,
+      }).toEqual({
+        value: wrapValue([foo, bar, textBlock(bazKey, [b, a, x, y, z])]),
+        consoleErrors: [],
+      })
+    })
+
+    test("Scenario: a remote `insert` after [2, 'children', [1, 2]] of two spans inserts them after the second span of the last block", async () => {
+      const keyGenerator = createTestKeyGenerator()
+      const {wrapValue, prefix} = wrap(keyGenerator)
+      const {foo, bar, b, a, z, bazKey} = threeBlocks(keyGenerator)
+      const x = span(keyGenerator(), 'x', ['em'])
+      const y = span(keyGenerator(), 'y', ['strong'])
+      const {editor, consoleErrors} = await createSpanEditor(
+        keyGenerator,
+        wrapValue([foo, bar, textBlock(bazKey, [b, a, z])]),
+      )
+
+      await sendRemotePatches(editor, keyGenerator, [
+        {
+          type: 'insert',
+          origin: 'remote',
+          path: [...prefix, 2, 'children', [1, 2]],
+          position: 'after',
+          items: [x, y],
+        },
+      ])
+
+      expect({
+        value: editor.getSnapshot().context.value,
+        consoleErrors,
+      }).toEqual({
+        value: wrapValue([foo, bar, textBlock(bazKey, [b, a, x, y, z])]),
         consoleErrors: [],
       })
     })
@@ -2554,8 +3019,4 @@ function span(key: string, text: string, marks: Array<string> = []) {
 
 function pastTheEnd(path: string) {
   return `Cannot apply an "insert" operation at path ${path} because the destination is past the end of the node.`
-}
-
-function lastSegmentIsAField(path: string) {
-  return `Cannot apply an "insert" operation at path ${path} because the last segment is a field name.`
 }

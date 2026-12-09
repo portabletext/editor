@@ -29,7 +29,6 @@ import {isKeyedSegment} from '../utils/util.is-keyed-segment'
 import {applyDeselect} from './apply-selection'
 import {isEqualValues} from './equality'
 import {getValue} from './get-value'
-import {parseRangeSegment, resolveRange} from './range-segment'
 import {isEqualToEmptyEditor} from './values'
 
 /**
@@ -93,35 +92,39 @@ export function createApplyPatch(
  * `undefined` when a negative index falls before the start of its array,
  * since the patch then addresses nothing.
  */
-function resolveNegativeIndexes(
+export function resolveNegativeIndexes(
   value: Array<PortableTextBlock>,
   patch: Patch,
 ): Patch | undefined {
-  if (
-    patch.type !== 'set' &&
-    patch.type !== 'unset' &&
-    patch.type !== 'inc' &&
-    patch.type !== 'dec' &&
-    !(
-      patch.type === 'insert' &&
-      (patch.items.length === 1 || patch.position === 'replace')
-    )
-  ) {
-    return patch
-  }
-
   if (!patch.path.some((segment) => isNegativeIndex(segment))) {
     return patch
   }
+
+  // The last segment of an `insert` is the anchor its items go before,
+  // after or in place of, and `insertPatch` anchors every item after the
+  // first on the one before it, reading a numeric anchor as an index. Only
+  // the shapes that anchor a single item resolve theirs; a negative index
+  // earlier in the path is navigation, and resolves for every shape.
+  const resolvesAnchor =
+    patch.type !== 'insert' ||
+    patch.items.length === 1 ||
+    patch.position === 'replace'
 
   const path: Path = []
   let current: unknown = value
 
   for (const [segmentIndex, segment] of patch.path.entries()) {
+    const isAnchor = segmentIndex === patch.path.length - 1
+
+    if (isAnchor && !resolvesAnchor) {
+      path.push(segment)
+      continue
+    }
+
     if (
       patch.type === 'insert' &&
       segment === -1 &&
-      segmentIndex === patch.path.length - 1 &&
+      isAnchor &&
       Array.isArray(current) &&
       current.length === 0
     ) {
@@ -437,30 +440,6 @@ function incDecPatch(
 function unsetPatch(editor: PortableTextEditorEngine, patch: UnsetPatch) {
   if (patch.path.length === 0) {
     applyDeselect(editor)
-  }
-
-  // A range such as `marks[1:]` removes every item it covers from the array,
-  // the way Content Lake does.
-  const range =
-    patch.path.length > 0 ? parseRangeSegment(patch.path.at(-1)) : undefined
-
-  if (range) {
-    const arrayPath = patch.path.slice(0, -1)
-    const arrayValue = getValue(editor.snapshot.context.value, arrayPath)
-
-    if (Array.isArray(arrayValue)) {
-      let changed = false
-
-      // Highest index first, so the remaining indices stay valid.
-      for (const index of resolveRange(range, arrayValue.length).reverse()) {
-        changed =
-          editor.apply({type: 'unset', path: [...arrayPath, index]}) || changed
-      }
-
-      return changed
-    }
-
-    return false
   }
 
   return editor.apply({type: 'unset', path: patch.path})

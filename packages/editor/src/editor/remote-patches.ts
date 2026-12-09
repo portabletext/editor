@@ -4,9 +4,13 @@ import {pluginWithoutHistory} from '../engine-plugins/engine-plugin.without-hist
 import {withoutPatching} from '../engine-plugins/engine-plugin.without-patching'
 import {withChange} from '../engine/core/change'
 import {normalize, withoutNormalizing} from '../engine/editor/normalize'
-import {createApplyPatch} from '../internal-utils/applyPatch'
+import {
+  createApplyPatch,
+  resolveNegativeIndexes,
+} from '../internal-utils/applyPatch'
 import {debug} from '../internal-utils/debug'
 import {toKeyedPatchPath} from '../internal-utils/operation-to-patches'
+import {resolveRangeSegments} from '../internal-utils/range-segment'
 import {safeStringify} from '../internal-utils/safe-json'
 import type {PortableTextEditorEngine} from '../types/editor-engine'
 import type {EditorActor} from './editor-machine'
@@ -14,6 +18,9 @@ import type {EditorActor} from './editor-machine'
 /**
  * Applies incoming remote patches to the editor and records the ones that
  * changed it in `editor.remotePatches`, which undo and redo rebase against.
+ * A patch whose path holds an index range is expanded into the concrete
+ * patches it stands for first, so each recorded patch carries the path of
+ * the node it changed.
  */
 export function setupRemotePatches({
   editorActor,
@@ -44,27 +51,44 @@ export function setupRemotePatches({
             pluginWithoutHistory(editor, () => {
               for (const patch of patches) {
                 try {
-                  const recordedPatch = keyPatchPath(editor, patch)
-                  changed = applyPatch(editor, patch)
+                  let patchChanged = false
 
-                  if (changed && !reset) {
-                    if (patch.type === 'unset' && patch.path.length === 0) {
-                      reset = true
-                    } else {
-                      editor.remotePatches.push({
-                        patch: recordedPatch,
-                        time: new Date(),
-                      })
+                  for (const concretePatch of toConcretePatches(
+                    editor,
+                    patch,
+                  )) {
+                    const recordedPatch = keyPatchPath(editor, concretePatch)
+                    const concreteChanged = applyPatch(editor, concretePatch)
+                    patchChanged = concreteChanged || patchChanged
+
+                    if (concreteChanged && !reset) {
+                      if (
+                        concretePatch.type === 'unset' &&
+                        concretePatch.path.length === 0
+                      ) {
+                        reset = true
+                      } else {
+                        editor.remotePatches.push({
+                          patch: recordedPatch,
+                          time: new Date(),
+                        })
+                      }
+                    }
+
+                    if (debug.syncPatch.enabled) {
+                      if (concreteChanged) {
+                        debug.syncPatch(
+                          `(applied) ${safeStringify(concretePatch, 2)}`,
+                        )
+                      } else {
+                        debug.syncPatch(
+                          `(ignored) ${safeStringify(concretePatch, 2)}`,
+                        )
+                      }
                     }
                   }
 
-                  if (debug.syncPatch.enabled) {
-                    if (changed) {
-                      debug.syncPatch(`(applied) ${safeStringify(patch, 2)}`)
-                    } else {
-                      debug.syncPatch(`(ignored) ${safeStringify(patch, 2)}`)
-                    }
-                  }
+                  changed = patchChanged
                 } catch (error) {
                   console.error(
                     `Applying patch ${safeStringify(patch)} failed due to: ${error instanceof Error ? error.message : error}`,
@@ -105,6 +129,24 @@ export function setupRemotePatches({
       subscription.unsubscribe()
     }
   })
+}
+
+/**
+ * The concrete patches a remote patch stands for: one per item an index
+ * range in its path covers, and the patch itself when the path holds no
+ * range. Undo and redo rebase against the recorded patches, so each one has
+ * to name a single node.
+ */
+function toConcretePatches(
+  editor: PortableTextEditorEngine,
+  patch: Patch,
+): Array<Patch> {
+  const value = editor.snapshot.context.value
+  // A range resolves against the array it covers, so a negative index on
+  // the way to that array resolves first.
+  const indexedPatch = resolveNegativeIndexes(value, patch)
+
+  return indexedPatch ? resolveRangeSegments(value, indexedPatch) : []
 }
 
 /**

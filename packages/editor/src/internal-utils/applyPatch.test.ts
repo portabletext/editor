@@ -1,4 +1,4 @@
-import {diffMatchPatch, unset, type Patch} from '@portabletext/patches'
+import {diffMatchPatch, type Patch} from '@portabletext/patches'
 import {
   compileSchema,
   defineSchema,
@@ -15,25 +15,6 @@ import {buildIndexMaps} from './build-index-maps'
 import {IndexMap} from './index-map'
 
 describe(createApplyPatch.name, () => {
-  describe('unset', () => {
-    test('an `unset` of a range on a value that is not an array changes nothing', () => {
-      const {editor, blockKey, spanKey} = createFooEditor()
-
-      expect(
-        applyPatch(editor, unset([{_key: blockKey}, 'style', [0, '']])),
-      ).toEqual(false)
-      expect(editor.snapshot.context.value).toEqual([
-        {
-          _type: 'block',
-          _key: blockKey,
-          children: [{_type: 'span', _key: spanKey, text: 'foo', marks: []}],
-          markDefs: [],
-          style: 'normal',
-        },
-      ])
-    })
-  })
-
   describe('a segment whose `_key` is not a string', () => {
     test('a `set` through a number `_key` leaves a child carrying that `_key` unchanged', () => {
       const {editor, blockKey} = createFooEditor()
