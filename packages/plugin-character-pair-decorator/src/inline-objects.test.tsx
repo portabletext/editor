@@ -94,3 +94,105 @@ test('Scenario: a pair whose prefix marker spans an inline object stays literal'
     },
   ])
 })
+
+test('Scenario: a `guard` returning `false` leaves the pair as typed', async () => {
+  const keyGenerator = createTestKeyGenerator()
+  const blockKey = keyGenerator()
+  const spanKey = keyGenerator()
+  const {editor} = await createTestEditor({
+    keyGenerator,
+    initialValue: [
+      {
+        _type: 'block',
+        _key: blockKey,
+        children: [{_type: 'span', _key: spanKey, text: '', marks: []}],
+        markDefs: [],
+        style: 'normal',
+      },
+    ],
+    children: (
+      <CharacterPairDecoratorPlugin
+        decorator={() => 'strong'}
+        pair={{char: '*', amount: 2}}
+        guard={() => false}
+      />
+    ),
+    schemaDefinition: defineSchema({decorators: [{name: 'strong'}]}),
+  })
+
+  editor.send({
+    type: 'select',
+    at: {
+      anchor: {
+        path: [{_key: blockKey}, 'children', {_key: spanKey}],
+        offset: 0,
+      },
+      focus: {path: [{_key: blockKey}, 'children', {_key: spanKey}], offset: 0},
+    },
+  })
+  editor.send({type: 'insert.text', text: '**foo'})
+  editor.send({type: 'insert.text', text: '**'})
+
+  await vi.waitFor(() => {
+    expect(editor.getSnapshot().context.value).toEqual([
+      {
+        _type: 'block',
+        _key: blockKey,
+        children: [{_type: 'span', _key: spanKey, text: '**foo**', marks: []}],
+        markDefs: [],
+        style: 'normal',
+      },
+    ])
+  })
+})
+
+test('Scenario: a `guard` returning `true` lets the pair decorate', async () => {
+  const keyGenerator = createTestKeyGenerator()
+  const blockKey = keyGenerator()
+  const spanKey = keyGenerator()
+  const {editor} = await createTestEditor({
+    keyGenerator,
+    initialValue: [
+      {
+        _type: 'block',
+        _key: blockKey,
+        children: [{_type: 'span', _key: spanKey, text: '', marks: []}],
+        markDefs: [],
+        style: 'normal',
+      },
+    ],
+    children: (
+      <CharacterPairDecoratorPlugin
+        decorator={() => 'strong'}
+        pair={{char: '*', amount: 2}}
+        guard={() => true}
+      />
+    ),
+    schemaDefinition: defineSchema({decorators: [{name: 'strong'}]}),
+  })
+
+  editor.send({
+    type: 'select',
+    at: {
+      anchor: {
+        path: [{_key: blockKey}, 'children', {_key: spanKey}],
+        offset: 0,
+      },
+      focus: {path: [{_key: blockKey}, 'children', {_key: spanKey}], offset: 0},
+    },
+  })
+  editor.send({type: 'insert.text', text: '**foo'})
+  editor.send({type: 'insert.text', text: '**'})
+
+  await vi.waitFor(() => {
+    expect(editor.getSnapshot().context.value).toEqual([
+      {
+        _type: 'block',
+        _key: blockKey,
+        children: [{_type: 'span', _key: 'k5', text: 'foo', marks: ['strong']}],
+        markDefs: [],
+        style: 'normal',
+      },
+    ])
+  })
+})
