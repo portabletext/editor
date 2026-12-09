@@ -288,7 +288,23 @@ describe('typing inside a container that renames its text block', () => {
     const {editor} = await createTestEditor({
       keyGenerator,
       schemaDefinition: renamedSchemaDefinition,
-      initialValue: renamedValue('paragraph', containerKey, blockKey, spanKey),
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: containerKey,
+          content: [
+            {
+              _type: 'paragraph',
+              _key: blockKey,
+              children: [
+                {_type: 'span', _key: spanKey, text: 'foo', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ],
       children: <NodePlugin nodes={[renamedCalloutContainer]} />,
     })
 
@@ -299,7 +315,13 @@ describe('typing inside a container that renames its text block', () => {
     })
 
     await userEvent.click(calloutElement)
-    const spanPath = renamedSpanPath(containerKey, blockKey, spanKey)
+    const spanPath = [
+      {_key: containerKey},
+      'content',
+      {_key: blockKey},
+      'children',
+      {_key: spanKey},
+    ]
     editor.send({
       type: 'select',
       at: {
@@ -338,7 +360,23 @@ describe('typing inside a container that renames its text block', () => {
     const {editor} = await createTestEditor({
       keyGenerator,
       schemaDefinition: unrenamedSchemaDefinition,
-      initialValue: renamedValue('block', containerKey, blockKey, spanKey),
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: containerKey,
+          content: [
+            {
+              _type: 'block',
+              _key: blockKey,
+              children: [
+                {_type: 'span', _key: spanKey, text: 'foo', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ],
       children: <NodePlugin nodes={[unrenamedCalloutContainer]} />,
     })
 
@@ -349,7 +387,13 @@ describe('typing inside a container that renames its text block', () => {
     })
 
     await userEvent.click(calloutElement)
-    const spanPath = renamedSpanPath(containerKey, blockKey, spanKey)
+    const spanPath = [
+      {_key: containerKey},
+      'content',
+      {_key: blockKey},
+      'children',
+      {_key: spanKey},
+    ]
     editor.send({
       type: 'select',
       at: {
@@ -388,7 +432,23 @@ describe('typing inside a container that renames its text block', () => {
     const {editor} = await createTestEditor({
       keyGenerator,
       schemaDefinition: renamedSchemaDefinition,
-      initialValue: renamedValue('paragraph', containerKey, blockKey, spanKey),
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: containerKey,
+          content: [
+            {
+              _type: 'paragraph',
+              _key: blockKey,
+              children: [
+                {_type: 'span', _key: spanKey, text: 'foo', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ],
       children: <NodePlugin nodes={[renamedCalloutContainer]} />,
     })
 
@@ -399,7 +459,13 @@ describe('typing inside a container that renames its text block', () => {
     })
 
     editor.send({type: 'focus'})
-    const spanPath = renamedSpanPath(containerKey, blockKey, spanKey)
+    const spanPath = [
+      {_key: containerKey},
+      'content',
+      {_key: blockKey},
+      'children',
+      {_key: spanKey},
+    ]
     editor.send({
       type: 'select',
       at: {
@@ -438,7 +504,23 @@ describe('typing inside a container that renames its text block', () => {
     const {editor} = await createTestEditor({
       keyGenerator,
       schemaDefinition: unrenamedSchemaDefinition,
-      initialValue: renamedValue('block', containerKey, blockKey, spanKey),
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: containerKey,
+          content: [
+            {
+              _type: 'block',
+              _key: blockKey,
+              children: [
+                {_type: 'span', _key: spanKey, text: 'foo', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ],
       children: <NodePlugin nodes={[unrenamedCalloutContainer]} />,
     })
 
@@ -449,7 +531,13 @@ describe('typing inside a container that renames its text block', () => {
     })
 
     editor.send({type: 'focus'})
-    const spanPath = renamedSpanPath(containerKey, blockKey, spanKey)
+    const spanPath = [
+      {_key: containerKey},
+      'content',
+      {_key: blockKey},
+      'children',
+      {_key: spanKey},
+    ]
     editor.send({
       type: 'select',
       at: {
@@ -491,7 +579,23 @@ describe('caret correction in a container that renames its text block', () => {
     const {editor} = await createTestEditor({
       keyGenerator,
       schemaDefinition: renamedSchemaDefinition,
-      initialValue: renamedValue('paragraph', containerKey, blockKey, spanKey),
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: containerKey,
+          content: [
+            {
+              _type: 'paragraph',
+              _key: blockKey,
+              children: [
+                {_type: 'span', _key: spanKey, text: 'foo', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ],
       children: <NodePlugin nodes={[renamedCalloutContainer]} />,
     })
 
@@ -542,7 +646,23 @@ describe('caret correction in a container that renames its text block', () => {
     const {editor} = await createTestEditor({
       keyGenerator,
       schemaDefinition: unrenamedSchemaDefinition,
-      initialValue: renamedValue('block', containerKey, blockKey, spanKey),
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: containerKey,
+          content: [
+            {
+              _type: 'block',
+              _key: blockKey,
+              children: [
+                {_type: 'span', _key: spanKey, text: 'foo', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ],
       children: <NodePlugin nodes={[unrenamedCalloutContainer]} />,
     })
 
@@ -592,7 +712,23 @@ describe('caret correction in a container that renames its text block', () => {
     const {editor} = await createTestEditor({
       keyGenerator,
       schemaDefinition: renamedSchemaDefinition,
-      initialValue: renamedValue('paragraph', containerKey, blockKey, spanKey),
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: containerKey,
+          content: [
+            {
+              _type: 'paragraph',
+              _key: blockKey,
+              children: [
+                {_type: 'span', _key: spanKey, text: 'foo', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ],
       children: <NodePlugin nodes={[renamedCalloutContainer]} />,
     })
 
@@ -635,7 +771,23 @@ describe('caret correction in a container that renames its text block', () => {
     const {editor} = await createTestEditor({
       keyGenerator,
       schemaDefinition: unrenamedSchemaDefinition,
-      initialValue: renamedValue('block', containerKey, blockKey, spanKey),
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: containerKey,
+          content: [
+            {
+              _type: 'block',
+              _key: blockKey,
+              children: [
+                {_type: 'span', _key: spanKey, text: 'foo', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ],
       children: <NodePlugin nodes={[unrenamedCalloutContainer]} />,
     })
 
@@ -670,43 +822,6 @@ describe('caret correction in a container that renames its text block', () => {
     })
   })
 })
-
-function renamedValue(
-  blockType: string,
-  containerKey: string,
-  blockKey: string,
-  spanKey: string,
-) {
-  return [
-    {
-      _type: 'callout',
-      _key: containerKey,
-      content: [
-        {
-          _type: blockType,
-          _key: blockKey,
-          children: [{_type: 'span', _key: spanKey, text: 'foo', marks: []}],
-          markDefs: [],
-          style: 'normal',
-        },
-      ],
-    },
-  ]
-}
-
-function renamedSpanPath(
-  containerKey: string,
-  blockKey: string,
-  spanKey: string,
-) {
-  return [
-    {_key: containerKey},
-    'content',
-    {_key: blockKey},
-    'children',
-    {_key: spanKey},
-  ]
-}
 
 function textBlock(blockKey: string, spanKey: string, text: string) {
   return {
