@@ -9,16 +9,27 @@ import {PackageManagers} from 'starlight-package-managers'
 Convert HTML strings to Portable Text blocks. This is useful for migrating content from a CMS that stores HTML, processing pasted content from web pages, or importing content from WordPress, Google Docs, or Notion.
 
 :::note[Prerequisites]
-This guide covers `@portabletext/html` **v1.x** and `@portabletext/block-tools` **v5.x** ([changelog](https://github.com/portabletext/editor/releases)). Both packages require Node.js 20.19+ or 22.12+.
+This guide covers `@portabletext/html` **v2.x**, `@portabletext/sanity-bridge` **v5.x**, and `@portabletext/block-tools` **v6.x**. All three require Node.js 22.12 or later.
 :::
 
 ## Which package?
 
-**Using Sanity?** Use `@portabletext/block-tools`. It accepts your Sanity schema directly.
+**Using Sanity?** Use `@portabletext/html` together with `@portabletext/sanity-bridge`, which turns a compiled Sanity type into a Portable Text schema:
+
+```ts nocheck
+import {htmlToPortableText} from '@portabletext/html'
+import {sanitySchemaToPortableTextSchema} from '@portabletext/sanity-bridge'
+
+const blocks = htmlToPortableText(html, {
+  schema: sanitySchemaToPortableTextSchema(blockContentType),
+})
+```
+
+`@portabletext/block-tools` does the same conversion behind a single `htmlToBlocks(html, blockContentType)` call. It is a thin wrapper around the two packages above, kept for code that already uses it.
 
 **Everything else?** Use `@portabletext/html`. It works standalone with no Sanity dependency.
 
-Both packages use the same conversion engine (block-tools delegates to html internally). Custom rules are interchangeable between them, and they produce identical output for identical schemas.
+Every route runs the same conversion engine, so custom rules are interchangeable and identical schemas produce identical output.
 
 ## Install
 
@@ -27,7 +38,12 @@ Both packages use the same conversion engine (block-tools delegates to html inte
     <PackageManagers pkg="@portabletext/html" />
   </TabItem>
   <TabItem label="Sanity">
+    <PackageManagers pkg="@portabletext/html @portabletext/sanity-bridge" />
+
+    For the `htmlToBlocks` wrapper instead:
+
     <PackageManagers pkg="@portabletext/block-tools" />
+
   </TabItem>
 </Tabs>
 
@@ -395,5 +411,5 @@ CSS-based formatting (like `style="font-weight: bold"`) is **not** converted in 
 ## Further reading
 
 - [`@portabletext/html` source](https://github.com/portabletext/editor/tree/main/packages/html)
-- [`@portabletext/block-tools` source](https://github.com/portabletext/editor/tree/main/packages/block-tools)
+- [`@portabletext/block-tools` source](https://github.com/portabletext/block-tools)
 - [`@portabletext/schema` (defineSchema, compileSchema)](https://github.com/portabletext/editor/tree/main/packages/schema)

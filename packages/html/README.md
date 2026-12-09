@@ -2,7 +2,7 @@
 
 > Convert HTML to Portable Text
 
-> **Using Sanity?** [`@portabletext/block-tools`](../block-tools) wraps this package with Sanity schema support - use that if you already have a compiled Sanity schema.
+> **Using Sanity?** Convert your compiled Sanity type with [`sanitySchemaToPortableTextSchema(type)`](https://github.com/portabletext/sanity-bridge) and pass the result as `schema`.
 
 ## Installation
 
