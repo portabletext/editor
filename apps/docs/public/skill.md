@@ -45,7 +45,9 @@ Behavior API (`defineBehavior`). Start at `/editor/getting-started.md`.
 
 ## Converting into Portable Text
 
-- HTML to Portable Text: `@portabletext/block-tools` (`htmlToBlocks`).
+- HTML to Portable Text: `@portabletext/html` (`htmlToPortableText`). With a
+  Sanity schema, convert it first with `sanitySchemaToPortableTextSchema` from
+  `@portabletext/sanity-bridge` and pass it as `schema`.
   See `/conversion/html-to-portable-text.md`.
 - Markdown to Portable Text: [`@portabletext/markdown`](https://github.com/portabletext/markdown).
   See `/conversion/markdown-to-portable-text.md`.
