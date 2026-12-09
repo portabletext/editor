@@ -41,6 +41,27 @@ function App() {
 }
 ```
 
+## Controlling when a pair decorates
+
+Without a `guard` every pair the plugin matches gets decorated. The optional `guard` prop takes an `InputRuleGuard` from `@portabletext/plugin-input-rule`, called with the editor `snapshot` after the plugin has matched a pair and before it decorates. Return `false` to leave the pair as typed, `true` to decorate it. This guard blocks the pair while the caret is in text marked with the `code` decorator:
+
+```tsx nocheck
+import {isActiveDecorator} from '@portabletext/editor/selectors'
+import {CharacterPairDecoratorPlugin} from '@portabletext/plugin-character-pair-decorator'
+import type {InputRuleGuard} from '@portabletext/plugin-input-rule'
+
+const notWhileWritingCode: InputRuleGuard = ({snapshot}) =>
+  !isActiveDecorator('code')(snapshot)
+
+<CharacterPairDecoratorPlugin
+  decorator={({context}) =>
+    context.schema.decorators.find((d) => d.name === 'italic')?.name
+  }
+  pair={{char: '#', amount: 1}}
+  guard={notWhileWritingCode}
+/>
+```
+
 ## Why look up the decorator in the schema?
 
 The `decorator` callback returns the name found in `context.schema`

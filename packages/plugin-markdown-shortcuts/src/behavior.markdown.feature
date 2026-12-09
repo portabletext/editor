@@ -182,3 +182,37 @@ Feature: Markdown Behaviors
       | "h4"  |
       | "h5"  |
       | "h6"  |
+
+  Scenario Outline: Pair shortcuts follow CommonMark flanking rules
+    Given the editor state is "B: |"
+    When the editor is focused
+    And <text> is typed
+    Then the editor state is <new state>
+
+    Examples:
+      | text                            | new state                            |
+      | "dataset_assets_upoad_from_url" | "B: dataset_assets_upoad_from_url\|" |
+      | "my_var and other_var"          | "B: my_var and other_var\|"          |
+      | "2*3*4"                         | "B: 2[em:3]4\|"                      |
+      | "*foo**bar*"                    | "B: [em:foobar\|]"                   |
+      | "foo _bar_ baz"                 | "B: foo [em:bar] baz\|"              |
+
+  Scenario: Pair shortcuts don't fire across code spans
+    Given the editor state is "B: |"
+    When the editor is focused
+    And "`_id == '<example>'` and `_type`" is typed
+    Then the editor state is "B: [code:_id == '<example>'] and [code:_type|]"
+
+  Scenario: Pair shortcuts don't fire inside code
+    Given the editor state is "B: foo"
+    And "code" around "foo"
+    When the editor is focused
+    And the caret is put after "foo"
+    And " _bar_" is typed
+    Then the editor state is "B: [code:foo _bar_|]"
+
+  Scenario: Pair shortcuts decorate around code
+    Given the editor state is "B: *foo [code:code] bar|"
+    When the editor is focused
+    And "*" is typed
+    Then the editor state is "B: [em:foo ][code:[em:code]][em: bar|]"

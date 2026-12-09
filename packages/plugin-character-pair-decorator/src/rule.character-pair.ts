@@ -1,7 +1,10 @@
 import type {EditorContext} from '@portabletext/editor'
 import {raise} from '@portabletext/editor/behaviors'
 import {getPathSubSchema} from '@portabletext/editor/traversal'
-import {defineInputRule} from '@portabletext/plugin-input-rule'
+import {
+  defineInputRule,
+  type InputRuleGuard,
+} from '@portabletext/plugin-input-rule'
 import {createCharacterPairRegex} from './regex.character-pair'
 
 /**
@@ -18,6 +21,7 @@ export function createCharacterPairRule(config: {
     context: Pick<EditorContext, 'schema'>
   }) => string | undefined
   pair: {char: string; amount: number}
+  guard?: InputRuleGuard
 }) {
   if (config.pair.amount < 1) {
     console.warn(
@@ -33,14 +37,14 @@ export function createCharacterPairRule(config: {
   return defineInputRule({
     // `$`-anchored: the pair must close at the insertion point, so at most
     // one match fires per insert.
-    on: new RegExp(`${pairRegex}$`),
+    on: new RegExp(`${pairRegex}$`, 'u'),
     // A pair only deletes its markers, so a match whose CONTENT spans an
     // inline object is harmless and must decorate (`**bo`, insert an
     // object, `ld**`). An inline object anywhere else in the match, between
     // the marker characters, means this is not a pair, and the machinery
     // drops the match.
     inlineObjects: {allow: ['content']},
-    guard: ({snapshot, event}) => {
+    guard: ({snapshot, event, dom}) => {
       if (config.pair.amount < 1) {
         return false
       }
@@ -71,6 +75,10 @@ export function createCharacterPairRule(config: {
       const content = match.groups['content']
 
       if (!content) {
+        return false
+      }
+
+      if (config.guard && !config.guard({snapshot, event, dom})) {
         return false
       }
 
