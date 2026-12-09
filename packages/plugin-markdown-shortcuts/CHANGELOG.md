@@ -1,5 +1,13 @@
 # Changelog
 
+## 9.0.35
+
+### Patch Changes
+
+- [#3897](https://github.com/portabletext/editor/pull/3897) [`2b3d921`](https://github.com/portabletext/editor/commit/2b3d921e51f5e6856bef27e6c6aca682f0d16d3e) Thanks [@christianhg](https://github.com/christianhg)! - fix: keep the link shortcut from firing across a line break
+  
+  The link text now stops at a line break, like the other shortcuts. Typing `[foo`, a soft break and `bar](baz)` now stays as typed. Before, it added a link to `foo` and `bar` across the break.
+
 ## 9.0.34
 
 ### Patch Changes
