@@ -161,7 +161,15 @@ export function MarkdownShortcutsPlugin({
   }, [defaultStyle, editor])
 
   const notInCodeGuard = useMemo(
-    () => (codeDecorator ? createNotInCodeGuard(codeDecorator) : undefined),
+    () =>
+      codeDecorator
+        ? createNotInCodeGuard(codeDecorator, 'content')
+        : undefined,
+    [codeDecorator],
+  )
+  const linkNotInCodeGuard = useMemo(
+    () =>
+      codeDecorator ? createNotInCodeGuard(codeDecorator, 'text') : undefined,
     [codeDecorator],
   )
 
@@ -177,7 +185,9 @@ export function MarkdownShortcutsPlugin({
       rules.push(createHorizontalRuleRule({horizontalRuleObject}))
     }
     if (linkObject) {
-      rules.push(createMarkdownLinkRule({linkObject}))
+      rules.push(
+        createMarkdownLinkRule({linkObject, guard: linkNotInCodeGuard}),
+      )
     }
     if (orderedList) {
       rules.push(createOrderedListRule({orderedList}))
@@ -190,6 +200,7 @@ export function MarkdownShortcutsPlugin({
     blockquoteStyle,
     headingStyle,
     horizontalRuleObject,
+    linkNotInCodeGuard,
     linkObject,
     orderedList,
     unorderedList,

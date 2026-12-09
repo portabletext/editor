@@ -1,7 +1,10 @@
 import type {EditorContext} from '@portabletext/editor'
 import {raise, type BehaviorAction} from '@portabletext/editor/behaviors'
 import {getPathSubSchema} from '@portabletext/editor/traversal'
-import {defineInputRule} from '@portabletext/plugin-input-rule'
+import {
+  defineInputRule,
+  type InputRuleGuard,
+} from '@portabletext/plugin-input-rule'
 import type {ObjectWithOptionalKey} from './behavior.markdown-shortcuts'
 
 export function createMarkdownLinkRule(config: {
@@ -12,6 +15,7 @@ export function createMarkdownLinkRule(config: {
     context: Pick<EditorContext, 'schema' | 'keyGenerator'>
     props: {href: string}
   }) => ObjectWithOptionalKey | undefined
+  guard?: InputRuleGuard
 }) {
   return defineInputRule({
     on: /\[(?<text>[^[\]]+)]\((?<href>.+)\)/,
@@ -21,6 +25,7 @@ export function createMarkdownLinkRule(config: {
     // `](href)` across an inline object would destroy it, and the captured
     // href text would silently omit it.
     inlineObjects: {allow: ['text']},
+    guard: config.guard,
     actions: [
       ({snapshot, event}) => {
         const newText = event.textBefore + event.textInserted
