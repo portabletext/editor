@@ -8,7 +8,7 @@
     "clean": "del generated && del .turbo && del node_modules"
   },
   "devDependencies": {
-    "@portabletext/block-tools": "workspace:*",
+    "@portabletext/block-tools": "^6.0.11",
     "@portabletext/editor": "workspace:*",
     "@portabletext/html": "workspace:*",
     "@portabletext/keyboard-shortcuts": "workspace:*",
@@ -28,7 +28,7 @@
     "@portabletext/plugin-typography": "workspace:*",
     "@portabletext/react": "catalog:tooling",
     "@portabletext/repair": "workspace:*",
-    "@portabletext/sanity-bridge": "workspace:*",
+    "@portabletext/sanity-bridge": "^5.0.4",
     "@portabletext/schema": "workspace:*",
     "@portabletext/steps": "workspace:*",
     "@portabletext/test": "workspace:*",

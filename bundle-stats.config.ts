@@ -3,7 +3,6 @@ import {defineConfig} from '@rexxars/bundle-stats/config'
 export default defineConfig({
   conditions: ['browser', 'module', 'import', 'default'],
   packages: [
-    'packages/block-tools',
     {
       root: 'packages/editor',
       scenarios: {
@@ -25,7 +24,6 @@ export default defineConfig({
     'packages/keyboard-shortcuts',
     'packages/patches',
     'packages/repair',
-    'packages/sanity-bridge',
     'packages/schema',
     'packages/steps',
     'packages/test',
