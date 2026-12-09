@@ -11,10 +11,6 @@ export default defineConfig({
         __dirname,
         '../../packages/editor/src',
       ),
-      '@portabletext/block-tools': path.resolve(
-        __dirname,
-        '../../packages/block-tools/src',
-      ),
       '@portabletext/patches': path.resolve(
         __dirname,
         '../../packages/patches/src',
