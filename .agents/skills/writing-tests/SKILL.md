@@ -50,6 +50,8 @@ When scaffolding a new package, mirror `plugin-paste-link`'s vitest config: a `b
 
 - Assert **complete literal values with `toEqual`**: the full value array, the full event array, the full operation objects. Deterministic keys make this possible. A full-value assertion pins ordering, count, and content at once, and drift shows up as a readable diff.
 - Do **not** build summarizer helpers (string transcripts, custom matchers, mapping functions) between the collected data and the assertion. The reader should see exactly what the editor emitted.
+- Do **not** build values, paths or fixtures with your own functions, whether in the test file or imported (`block(key, text)`, `spanPath(blockKey, spanKey)`, a `createSnapshot(schema)` wrapper around `createTestSnapshot`). Call the harnesses above directly and write their inputs out: every block, path and schema at the place the test uses it, even when the same value appears in several tests. A builder makes the reader run it in their head to see what the test does.
+- The exception is a helper that drives a real mechanism, where writing it out would bury the test's intent under the steps: a fuzz generator, or delivering held patches between two editors in a race test. It builds nothing the test asserts on, and its name says what it does.
 - `expect.objectContaining`, `expect.arrayContaining`, `expect.any`, `expect.anything`, `toMatchObject`, and `toBeDefined` are banned. The `pte/no-weak-value-assertions` lint rule fails on them in every test file.
 - A field that looks variable is almost always a key. Build the editor with `createTestKeyGenerator` and assert the generated keys literally. Create the key generator and fixtures inside each test, so the keys a test sees never depend on which tests ran before it.
 - `expect.stringContaining` and `expect.stringMatching` stay allowed for error and warning text, where the full message would couple the test to its wording.
@@ -67,8 +69,7 @@ When scaffolding a new package, mirror `plugin-paste-link`'s vitest config: a `b
 - No bare `test.skip`. Make the race deterministic, or pin a reproducible bug with `test.fails`.
 - Reach code through the public or observable path. Do not test a private function only to cover an arm no caller reaches: an arm no caller reaches is dead code, not a test gap.
 - A quote character inside a test name is solved by switching the string's quotes (`"...set's fallout..."`), never with `\u` escapes or backslash-escaping. Prettier keeps whichever quote style avoids the escape.
-- Tests first, helpers below (per repo AGENTS.md: helper functions below main functions).
-- Fixtures are plain functions returning complete objects (`function block(key, text): PortableTextBlock`), local to the test file.
+- Tests first, then the mechanism helpers they use (per repo AGENTS.md: helper functions below main functions).
 - Comments explain why, placed inside the scope they explain, not above it.
 - When test code duplicates production logic from elsewhere (a copied helper in a plugin), port the source's test suite wholesale as the drift alarm, with a header comment naming the source and the keep-in-sync contract.
 
@@ -76,7 +77,7 @@ When scaffolding a new package, mirror `plugin-paste-link`'s vitest config: a `b
 
 - Coverage never shrinks. Every test that ran before still runs, and every assertion is at least as strong. When a case is removed as a duplicate, name the test that still covers it.
 - A test that claims to pin a mechanism must be shown red with that mechanism broken (a local edit, never committed). If it stays green, it does not pin the mechanism: report the gap instead of counting it as coverage.
-- When replacing local fixtures with a shared helper, the built values must stay deep-equal. If the helper cannot produce the same value, keep the local fixture. Never change an assertion to fit a helper.
+- When inlining a builder, the written-out values must be deep-equal to what it returned. Never change an assertion to fit the inlined value.
 
 ## Gates before pushing
 
