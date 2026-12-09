@@ -713,14 +713,32 @@ describe('merging text blocks renamed by the container field', () => {
     const {editor} = await createTestEditor({
       keyGenerator,
       schemaDefinition: renamedSchemaDefinition,
-      initialValue: renamedTwoBlockValue(
-        'paragraph',
-        containerKey,
-        firstBlockKey,
-        firstSpanKey,
-        secondBlockKey,
-        secondSpanKey,
-      ),
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: containerKey,
+          content: [
+            {
+              _type: 'paragraph',
+              _key: firstBlockKey,
+              children: [
+                {_type: 'span', _key: firstSpanKey, text: 'foo', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+            {
+              _type: 'paragraph',
+              _key: secondBlockKey,
+              children: [
+                {_type: 'span', _key: secondSpanKey, text: 'bar', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ],
       children: <NodePlugin nodes={[renamedCalloutContainer]} />,
     })
 
@@ -731,11 +749,13 @@ describe('merging text blocks renamed by the container field', () => {
     })
 
     await userEvent.click(calloutElement)
-    const firstSpanPath = renamedSpanPathAt(
-      containerKey,
-      firstBlockKey,
-      firstSpanKey,
-    )
+    const firstSpanPath = [
+      {_key: containerKey},
+      'content',
+      {_key: firstBlockKey},
+      'children',
+      {_key: firstSpanKey},
+    ]
     editor.send({
       type: 'select',
       at: {
@@ -779,14 +799,32 @@ describe('merging text blocks renamed by the container field', () => {
     const {editor} = await createTestEditor({
       keyGenerator,
       schemaDefinition: unrenamedSchemaDefinition,
-      initialValue: renamedTwoBlockValue(
-        'block',
-        containerKey,
-        firstBlockKey,
-        firstSpanKey,
-        secondBlockKey,
-        secondSpanKey,
-      ),
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: containerKey,
+          content: [
+            {
+              _type: 'block',
+              _key: firstBlockKey,
+              children: [
+                {_type: 'span', _key: firstSpanKey, text: 'foo', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+            {
+              _type: 'block',
+              _key: secondBlockKey,
+              children: [
+                {_type: 'span', _key: secondSpanKey, text: 'bar', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ],
       children: <NodePlugin nodes={[unrenamedCalloutContainer]} />,
     })
 
@@ -797,11 +835,13 @@ describe('merging text blocks renamed by the container field', () => {
     })
 
     await userEvent.click(calloutElement)
-    const firstSpanPath = renamedSpanPathAt(
-      containerKey,
-      firstBlockKey,
-      firstSpanKey,
-    )
+    const firstSpanPath = [
+      {_key: containerKey},
+      'content',
+      {_key: firstBlockKey},
+      'children',
+      {_key: firstSpanKey},
+    ]
     editor.send({
       type: 'select',
       at: {
@@ -1139,53 +1179,3 @@ describe('merging text blocks renamed by a field with two block members', () => 
     })
   })
 })
-
-function renamedTwoBlockValue(
-  blockType: string,
-  containerKey: string,
-  firstBlockKey: string,
-  firstSpanKey: string,
-  secondBlockKey: string,
-  secondSpanKey: string,
-) {
-  return [
-    {
-      _type: 'callout',
-      _key: containerKey,
-      content: [
-        {
-          _type: blockType,
-          _key: firstBlockKey,
-          style: 'normal',
-          markDefs: [],
-          children: [
-            {_type: 'span', _key: firstSpanKey, text: 'foo', marks: []},
-          ],
-        },
-        {
-          _type: blockType,
-          _key: secondBlockKey,
-          style: 'normal',
-          markDefs: [],
-          children: [
-            {_type: 'span', _key: secondSpanKey, text: 'bar', marks: []},
-          ],
-        },
-      ],
-    },
-  ]
-}
-
-function renamedSpanPathAt(
-  containerKey: string,
-  blockKey: string,
-  spanKey: string,
-) {
-  return [
-    {_key: containerKey},
-    'content',
-    {_key: blockKey},
-    'children',
-    {_key: spanKey},
-  ]
-}
