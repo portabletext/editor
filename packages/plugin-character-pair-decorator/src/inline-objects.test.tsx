@@ -133,17 +133,15 @@ test('Scenario: a `guard` returning `false` leaves the pair as typed', async () 
   editor.send({type: 'insert.text', text: '**foo'})
   editor.send({type: 'insert.text', text: '**'})
 
-  await vi.waitFor(() => {
-    expect(editor.getSnapshot().context.value).toEqual([
-      {
-        _type: 'block',
-        _key: blockKey,
-        children: [{_type: 'span', _key: spanKey, text: '**foo**', marks: []}],
-        markDefs: [],
-        style: 'normal',
-      },
-    ])
-  })
+  expect(editor.getSnapshot().context.value).toEqual([
+    {
+      _type: 'block',
+      _key: blockKey,
+      children: [{_type: 'span', _key: spanKey, text: '**foo**', marks: []}],
+      markDefs: [],
+      style: 'normal',
+    },
+  ])
 })
 
 test('Scenario: a `guard` returning `true` lets the pair decorate', async () => {
@@ -184,15 +182,13 @@ test('Scenario: a `guard` returning `true` lets the pair decorate', async () => 
   editor.send({type: 'insert.text', text: '**foo'})
   editor.send({type: 'insert.text', text: '**'})
 
-  await vi.waitFor(() => {
-    expect(editor.getSnapshot().context.value).toEqual([
-      {
-        _type: 'block',
-        _key: blockKey,
-        children: [{_type: 'span', _key: 'k5', text: 'foo', marks: ['strong']}],
-        markDefs: [],
-        style: 'normal',
-      },
-    ])
-  })
+  expect(editor.getSnapshot().context.value).toEqual([
+    {
+      _type: 'block',
+      _key: blockKey,
+      children: [{_type: 'span', _key: 'k5', text: 'foo', marks: ['strong']}],
+      markDefs: [],
+      style: 'normal',
+    },
+  ])
 })
