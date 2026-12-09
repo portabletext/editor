@@ -20,7 +20,7 @@ import {BehaviorPlugin} from '../src/plugins/plugin.behavior'
 import {EventListenerPlugin} from '../src/plugins/plugin.event-listener'
 import {InternalEditorEngineRefPlugin} from '../src/plugins/plugin.internal.editor-engine-ref'
 import {NodePlugin} from '../src/plugins/plugin.node'
-import {defineContainer} from '../src/renderers/renderer.types'
+import {defineContainer, defineTextBlock} from '../src/renderers/renderer.types'
 import {createTestEditor, createTestEditors} from '../src/test/vitest'
 import type {PortableTextEditorEngine} from '../src/types/editor-engine'
 import {
@@ -14613,5 +14613,200 @@ test('Scenario: Retyping after clearing the field re-materializes it', async () 
         children: [{_type: 'span', _key: 'k1', text: 'bar', marks: []}],
       },
     ])
+  })
+})
+const renamedSchemaDefinition = defineSchema({
+  blockObjects: [
+    {
+      name: 'callout',
+      fields: [
+        {
+          name: 'content',
+          type: 'array',
+          of: [{type: 'block', name: 'paragraph'}],
+        },
+      ],
+    },
+  ],
+})
+
+const unrenamedSchemaDefinition = defineSchema({
+  blockObjects: [
+    {
+      name: 'callout',
+      fields: [{name: 'content', type: 'array', of: [{type: 'block'}]}],
+    },
+  ],
+})
+
+const renamedCalloutContainer = defineContainer({
+  type: 'callout',
+  arrayField: 'content',
+  of: [defineTextBlock({type: 'paragraph'})],
+  render: ({attributes, children}) => (
+    <div data-testid="callout" {...attributes}>
+      {children}
+    </div>
+  ),
+})
+
+const unrenamedCalloutContainer = defineContainer({
+  type: 'callout',
+  arrayField: 'content',
+  of: [defineTextBlock({type: 'block'})],
+  render: ({attributes, children}) => (
+    <div data-testid="callout" {...attributes}>
+      {children}
+    </div>
+  ),
+})
+
+describe('remote patches on a text block renamed by the container field', () => {
+  test('Scenario: A remote `diffMatchPatch` edits the span of a renamed text block', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: renamedSchemaDefinition,
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: calloutKey,
+          content: [
+            {
+              _type: 'paragraph',
+              _key: blockKey,
+              children: [
+                {_type: 'span', _key: spanKey, text: 'foo', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ],
+      children: <NodePlugin nodes={[renamedCalloutContainer]} />,
+    })
+
+    await vi.waitFor(() => {
+      expect(document.querySelector('[data-testid="callout"]')).not.toEqual(
+        null,
+      )
+    })
+
+    editor.send({
+      type: 'apply',
+      patches: [
+        {
+          type: 'diffMatchPatch',
+          origin: 'remote',
+          path: [
+            {_key: calloutKey},
+            'content',
+            {_key: blockKey},
+            'children',
+            {_key: spanKey},
+            'text',
+          ],
+          value: '@@ -1,3 +1,6 @@\n foo\n+bar\n',
+        },
+      ],
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: calloutKey,
+          content: [
+            {
+              _type: 'paragraph',
+              _key: blockKey,
+              children: [
+                {_type: 'span', _key: spanKey, text: 'foobar', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ])
+    })
+  })
+
+  test('Scenario: A remote `diffMatchPatch` edits the span of an unrenamed text block', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: unrenamedSchemaDefinition,
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: calloutKey,
+          content: [
+            {
+              _type: 'block',
+              _key: blockKey,
+              children: [
+                {_type: 'span', _key: spanKey, text: 'foo', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ],
+      children: <NodePlugin nodes={[unrenamedCalloutContainer]} />,
+    })
+
+    await vi.waitFor(() => {
+      expect(document.querySelector('[data-testid="callout"]')).not.toEqual(
+        null,
+      )
+    })
+
+    editor.send({
+      type: 'apply',
+      patches: [
+        {
+          type: 'diffMatchPatch',
+          origin: 'remote',
+          path: [
+            {_key: calloutKey},
+            'content',
+            {_key: blockKey},
+            'children',
+            {_key: spanKey},
+            'text',
+          ],
+          value: '@@ -1,3 +1,6 @@\n foo\n+bar\n',
+        },
+      ],
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: calloutKey,
+          content: [
+            {
+              _type: 'block',
+              _key: blockKey,
+              children: [
+                {_type: 'span', _key: spanKey, text: 'foobar', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ])
+    })
   })
 })

@@ -5,7 +5,7 @@ import {describe, expect, test, vi} from 'vitest'
 import {userEvent} from 'vitest/browser'
 import {EventListenerPlugin} from '../src/plugins/plugin.event-listener'
 import {NodePlugin} from '../src/plugins/plugin.node'
-import {defineContainer} from '../src/renderers/renderer.types'
+import {defineContainer, defineTextBlock} from '../src/renderers/renderer.types'
 import {createTestEditor} from '../src/test/vitest'
 
 const schemaDefinition = defineSchema({
@@ -231,6 +231,482 @@ describe('typing inside containers', () => {
     })
   })
 })
+
+const renamedSchemaDefinition = defineSchema({
+  inlineObjects: [{name: 'stock-ticker'}],
+  blockObjects: [
+    {
+      name: 'callout',
+      fields: [
+        {
+          name: 'content',
+          type: 'array',
+          of: [{type: 'block', name: 'paragraph'}],
+        },
+      ],
+    },
+  ],
+})
+
+const unrenamedSchemaDefinition = defineSchema({
+  inlineObjects: [{name: 'stock-ticker'}],
+  blockObjects: [
+    {
+      name: 'callout',
+      fields: [{name: 'content', type: 'array', of: [{type: 'block'}]}],
+    },
+  ],
+})
+
+const renamedCalloutContainer = defineContainer({
+  type: 'callout',
+  arrayField: 'content',
+  of: [defineTextBlock({type: 'paragraph'})],
+  render: ({attributes, children}) => (
+    <div data-testid="callout" {...attributes}>
+      {children}
+    </div>
+  ),
+})
+
+const unrenamedCalloutContainer = defineContainer({
+  type: 'callout',
+  arrayField: 'content',
+  of: [defineTextBlock({type: 'block'})],
+  render: ({attributes, children}) => (
+    <div data-testid="callout" {...attributes}>
+      {children}
+    </div>
+  ),
+})
+describe('typing inside a container that renames its text block', () => {
+  test('Scenario: Keyboard input lands in a text block renamed by the field', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const containerKey = keyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: renamedSchemaDefinition,
+      initialValue: renamedValue('paragraph', containerKey, blockKey, spanKey),
+      children: <NodePlugin nodes={[renamedCalloutContainer]} />,
+    })
+
+    const calloutElement = await vi.waitFor(() => {
+      const element = document.querySelector('[data-testid="callout"]')
+      expect(element).not.toEqual(null)
+      return element!
+    })
+
+    await userEvent.click(calloutElement)
+    const spanPath = renamedSpanPath(containerKey, blockKey, spanKey)
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {path: spanPath, offset: 3},
+        focus: {path: spanPath, offset: 3},
+      },
+    })
+    await userEvent.keyboard('bar')
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: containerKey,
+          content: [
+            {
+              _type: 'paragraph',
+              _key: blockKey,
+              children: [
+                {_type: 'span', _key: spanKey, text: 'foobar', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ])
+    })
+  })
+
+  test('Scenario: Keyboard input lands in an unrenamed text block in the same container', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const containerKey = keyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: unrenamedSchemaDefinition,
+      initialValue: renamedValue('block', containerKey, blockKey, spanKey),
+      children: <NodePlugin nodes={[unrenamedCalloutContainer]} />,
+    })
+
+    const calloutElement = await vi.waitFor(() => {
+      const element = document.querySelector('[data-testid="callout"]')
+      expect(element).not.toEqual(null)
+      return element!
+    })
+
+    await userEvent.click(calloutElement)
+    const spanPath = renamedSpanPath(containerKey, blockKey, spanKey)
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {path: spanPath, offset: 3},
+        focus: {path: spanPath, offset: 3},
+      },
+    })
+    await userEvent.keyboard('bar')
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: containerKey,
+          content: [
+            {
+              _type: 'block',
+              _key: blockKey,
+              children: [
+                {_type: 'span', _key: spanKey, text: 'foobar', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ])
+    })
+  })
+
+  test('Scenario: `insert.text` lands in a text block renamed by the field', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const containerKey = keyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: renamedSchemaDefinition,
+      initialValue: renamedValue('paragraph', containerKey, blockKey, spanKey),
+      children: <NodePlugin nodes={[renamedCalloutContainer]} />,
+    })
+
+    await vi.waitFor(() => {
+      expect(document.querySelector('[data-testid="callout"]')).not.toEqual(
+        null,
+      )
+    })
+
+    editor.send({type: 'focus'})
+    const spanPath = renamedSpanPath(containerKey, blockKey, spanKey)
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {path: spanPath, offset: 3},
+        focus: {path: spanPath, offset: 3},
+      },
+    })
+    editor.send({type: 'insert.text', text: 'bar'})
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: containerKey,
+          content: [
+            {
+              _type: 'paragraph',
+              _key: blockKey,
+              children: [
+                {_type: 'span', _key: spanKey, text: 'foobar', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ])
+    })
+  })
+
+  test('Scenario: `insert.text` lands in an unrenamed text block in the same container', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const containerKey = keyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: unrenamedSchemaDefinition,
+      initialValue: renamedValue('block', containerKey, blockKey, spanKey),
+      children: <NodePlugin nodes={[unrenamedCalloutContainer]} />,
+    })
+
+    await vi.waitFor(() => {
+      expect(document.querySelector('[data-testid="callout"]')).not.toEqual(
+        null,
+      )
+    })
+
+    editor.send({type: 'focus'})
+    const spanPath = renamedSpanPath(containerKey, blockKey, spanKey)
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {path: spanPath, offset: 3},
+        focus: {path: spanPath, offset: 3},
+      },
+    })
+    editor.send({type: 'insert.text', text: 'bar'})
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: containerKey,
+          content: [
+            {
+              _type: 'block',
+              _key: blockKey,
+              children: [
+                {_type: 'span', _key: spanKey, text: 'foobar', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ])
+    })
+  })
+})
+
+describe('caret correction in a container that renames its text block', () => {
+  test('Scenario: An inline object ending a renamed text block gets a trailing span', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const containerKey = keyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const inlineObjectKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: renamedSchemaDefinition,
+      initialValue: renamedValue('paragraph', containerKey, blockKey, spanKey),
+      children: <NodePlugin nodes={[renamedCalloutContainer]} />,
+    })
+
+    await vi.waitFor(() => {
+      expect(document.querySelector('[data-testid="callout"]')).not.toEqual(
+        null,
+      )
+    })
+
+    editor.send({
+      type: 'set',
+      at: [{_key: containerKey}, 'content', {_key: blockKey}, 'children'],
+      value: [
+        {_type: 'span', _key: spanKey, text: 'foo', marks: []},
+        {_type: 'stock-ticker', _key: inlineObjectKey},
+      ],
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: containerKey,
+          content: [
+            {
+              _type: 'paragraph',
+              _key: blockKey,
+              children: [
+                {_type: 'span', _key: spanKey, text: 'foo', marks: []},
+                {_type: 'stock-ticker', _key: inlineObjectKey},
+                {_type: 'span', _key: 'k6', text: '', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ])
+    })
+  })
+
+  test('Scenario: An inline object ending an unrenamed text block gets a trailing span', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const containerKey = keyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const inlineObjectKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: unrenamedSchemaDefinition,
+      initialValue: renamedValue('block', containerKey, blockKey, spanKey),
+      children: <NodePlugin nodes={[unrenamedCalloutContainer]} />,
+    })
+
+    await vi.waitFor(() => {
+      expect(document.querySelector('[data-testid="callout"]')).not.toEqual(
+        null,
+      )
+    })
+
+    editor.send({
+      type: 'set',
+      at: [{_key: containerKey}, 'content', {_key: blockKey}, 'children'],
+      value: [
+        {_type: 'span', _key: spanKey, text: 'foo', marks: []},
+        {_type: 'stock-ticker', _key: inlineObjectKey},
+      ],
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: containerKey,
+          content: [
+            {
+              _type: 'block',
+              _key: blockKey,
+              children: [
+                {_type: 'span', _key: spanKey, text: 'foo', marks: []},
+                {_type: 'stock-ticker', _key: inlineObjectKey},
+                {_type: 'span', _key: 'k6', text: '', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ])
+    })
+  })
+
+  test('Scenario: Emptying the children of a renamed text block gets a span back', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const containerKey = keyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: renamedSchemaDefinition,
+      initialValue: renamedValue('paragraph', containerKey, blockKey, spanKey),
+      children: <NodePlugin nodes={[renamedCalloutContainer]} />,
+    })
+
+    await vi.waitFor(() => {
+      expect(document.querySelector('[data-testid="callout"]')).not.toEqual(
+        null,
+      )
+    })
+
+    editor.send({
+      type: 'set',
+      at: [{_key: containerKey}, 'content', {_key: blockKey}, 'children'],
+      value: [],
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: containerKey,
+          content: [
+            {
+              _type: 'paragraph',
+              _key: blockKey,
+              children: [{_type: 'span', _key: 'k5', text: '', marks: []}],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ])
+    })
+  })
+
+  test('Scenario: Emptying the children of an unrenamed text block gets a span back', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const containerKey = keyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: unrenamedSchemaDefinition,
+      initialValue: renamedValue('block', containerKey, blockKey, spanKey),
+      children: <NodePlugin nodes={[unrenamedCalloutContainer]} />,
+    })
+
+    await vi.waitFor(() => {
+      expect(document.querySelector('[data-testid="callout"]')).not.toEqual(
+        null,
+      )
+    })
+
+    editor.send({
+      type: 'set',
+      at: [{_key: containerKey}, 'content', {_key: blockKey}, 'children'],
+      value: [],
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: containerKey,
+          content: [
+            {
+              _type: 'block',
+              _key: blockKey,
+              children: [{_type: 'span', _key: 'k5', text: '', marks: []}],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ])
+    })
+  })
+})
+
+function renamedValue(
+  blockType: string,
+  containerKey: string,
+  blockKey: string,
+  spanKey: string,
+) {
+  return [
+    {
+      _type: 'callout',
+      _key: containerKey,
+      content: [
+        {
+          _type: blockType,
+          _key: blockKey,
+          children: [{_type: 'span', _key: spanKey, text: 'foo', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+      ],
+    },
+  ]
+}
+
+function renamedSpanPath(
+  containerKey: string,
+  blockKey: string,
+  spanKey: string,
+) {
+  return [
+    {_key: containerKey},
+    'content',
+    {_key: blockKey},
+    'children',
+    {_key: spanKey},
+  ]
+}
 
 function textBlock(blockKey: string, spanKey: string, text: string) {
   return {

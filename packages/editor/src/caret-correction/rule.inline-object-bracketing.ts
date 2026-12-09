@@ -1,5 +1,5 @@
-import {isTextBlock} from '@portabletext/schema'
 import {createSpan} from './create-nodes'
+import {hasChildren} from './has-children'
 import type {CaretContext, CaretCorrection, CaretEntry} from './types'
 
 /**
@@ -12,7 +12,7 @@ export function getInlineObjectBracketingCorrection(
 ): CaretCorrection | undefined {
   const {node, path} = entry
 
-  if (!isTextBlock({schema: context.schema}, node)) {
+  if (entry.kind !== 'text block' || !hasChildren(node)) {
     return undefined
   }
 

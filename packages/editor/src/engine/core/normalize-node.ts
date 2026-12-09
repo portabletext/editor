@@ -50,7 +50,12 @@ export const normalizeNode: WithEditorFirstArg<Editor['normalizeNode']> = (
   const parentEntry = walkParent(editor.snapshot, path)
   const kind = isEditor(node)
     ? undefined
-    : childKind(editor.snapshot.context, parentEntry?.kind, node)
+    : childKind(
+        editor.snapshot.context,
+        parentEntry?.kind,
+        node,
+        parentEntry?.children?.parent,
+      )
   const structuralContext: StructuralContext = {
     schema: editor.snapshot.context.schema,
     keyGenerator: editor.snapshot.context.keyGenerator,
@@ -152,7 +157,8 @@ export const normalizeNode: WithEditorFirstArg<Editor['normalizeNode']> = (
       path,
       parent,
       kind,
-      childKind: (child) => childKind(editor.snapshot.context, kind, child),
+      childKind: (child) =>
+        childKind(editor.snapshot.context, kind, child, undefined),
       container: () => {
         if (!isObjectNode(editor.snapshot.context, node)) {
           return undefined

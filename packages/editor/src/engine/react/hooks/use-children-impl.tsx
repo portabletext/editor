@@ -3,12 +3,7 @@ import type {
   PortableTextSpan,
   PortableTextTextBlock,
 } from '@portabletext/schema'
-import {
-  isSpan,
-  isSpanNode,
-  isTextBlock,
-  isTextBlockNode,
-} from '@portabletext/schema'
+import {isSpan, isSpanNode} from '@portabletext/schema'
 import {isBlock, isInline} from '@portabletext/traversal'
 import React, {useCallback, useContext, useRef, type JSX} from 'react'
 import {NewPipelineContext} from '../../../editor/new-pipeline-context'
@@ -23,6 +18,10 @@ import {
 } from '../../../internal-utils/chunks'
 import {nodeSegment} from '../../../paths/node-segment'
 import type {ContainerConfig} from '../../../renderers/renderer.types'
+import {
+  isTextBlockIn,
+  isTextBlockType,
+} from '../../../schema/is-text-block-type'
 import {isNonArrayObject} from '../../../utils/is-non-array-object'
 import {isEditor} from '../../editor/is-editor'
 import type {Editor} from '../../interfaces/editor'
@@ -90,11 +89,15 @@ const useChildren = (
   const editor = useEngineStatic()
   editor.isNodeMapDirty = false
 
+  const parentContainer = useParentContainer()
   const parentIsTextBlock =
     !isEditor(node) &&
     isBlock(editor.snapshot, parentPath) &&
-    isTextBlockNode(editor.snapshot.context, node)
-  const parentContainer = useParentContainer()
+    isTextBlockType(
+      editor.snapshot.context.schema,
+      parentContainer?.field.of,
+      node._type,
+    )
   const parentIsInNewPipeline = useContext(NewPipelineContext)
 
   const decorationsByChild = useDecorationsByChild(
@@ -117,7 +120,11 @@ const useChildren = (
     children = node.snapshot.context.value
   } else if (
     parentIsTextBlock &&
-    isTextBlock({schema: editor.snapshot.context.schema}, node)
+    isTextBlockIn(
+      editor.snapshot.context.schema,
+      parentContainer?.field.of,
+      node,
+    )
   ) {
     children = node.children
   } else if (
@@ -184,7 +191,11 @@ const useChildren = (
 
   const textBlockParent =
     parentIsTextBlock &&
-    isTextBlock({schema: editor.snapshot.context.schema}, node)
+    isTextBlockIn(
+      editor.snapshot.context.schema,
+      parentContainer?.field.of,
+      node,
+    )
       ? node
       : undefined
 
@@ -276,7 +287,11 @@ const useChildren = (
     }
     if (
       isBlock(editor.snapshot, path) &&
-      isTextBlock({schema: editor.snapshot.context.schema}, childNode)
+      isTextBlockIn(
+        editor.snapshot.context.schema,
+        childContainer?.field.of,
+        childNode,
+      )
     ) {
       if (
         editor.textBlocks.has(childNode._type) ||
@@ -298,7 +313,11 @@ const useChildren = (
     }
     if (
       isBlock(editor.snapshot, path)
-        ? !isTextBlockNode(editor.snapshot.context, childNode)
+        ? !isTextBlockType(
+            editor.snapshot.context.schema,
+            childContainer?.field.of,
+            childNode._type,
+          )
         : !isSpanNode(editor.snapshot.context, childNode)
     ) {
       if (textBlockParent !== undefined) {
@@ -348,7 +367,11 @@ const useChildren = (
       : [...parentPath, arrayFieldName, nodeSegment(childNode, childIndex)]
     if (
       isBlock(editor.snapshot, path) &&
-      isTextBlock({schema: editor.snapshot.context.schema}, childNode)
+      isTextBlockIn(
+        editor.snapshot.context.schema,
+        childContainer?.field.of,
+        childNode,
+      )
     ) {
       return wrapNewPipeline(
         renderElementComponent(childNode, childIndex, false),
@@ -359,13 +382,21 @@ const useChildren = (
     // Fallback for text block nodes without `children`
     if (
       isBlock(editor.snapshot, path) &&
-      isTextBlockNode({schema: editor.snapshot.context.schema}, childNode)
+      isTextBlockType(
+        editor.snapshot.context.schema,
+        childContainer?.field.of,
+        childNode._type,
+      )
     ) {
       return null
     }
     if (
       isBlock(editor.snapshot, path)
-        ? !isTextBlockNode(editor.snapshot.context, childNode)
+        ? !isTextBlockType(
+            editor.snapshot.context.schema,
+            childContainer?.field.of,
+            childNode._type,
+          )
         : !isSpanNode(editor.snapshot.context, childNode)
     ) {
       const objectNode = childNode as PortableTextObject

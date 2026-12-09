@@ -2,7 +2,6 @@ import type {
   PortableTextObject,
   PortableTextTextBlock,
 } from '@portabletext/schema'
-import {isTextBlock} from '@portabletext/schema'
 import {isBlock, isInline} from '@portabletext/traversal'
 import {useCallback, useContext, useMemo, type ReactElement} from 'react'
 import type {Path} from '../engine/interfaces/path'
@@ -16,6 +15,7 @@ import type {
   InlineObjectConfig,
   TextBlockConfig,
 } from '../renderers/renderer.types'
+import {isTextBlockIn} from '../schema/is-text-block-type'
 import type {EditorSchema} from './editor-schema'
 import {
   findBlockPositionalOverride,
@@ -196,7 +196,7 @@ export function RenderElement(props: {
 
   if (
     isBlock(engineStatic.snapshot, props.path) &&
-    isTextBlock({schema}, props.element)
+    isTextBlockIn(schema, parentContainer?.field.of, props.element)
   ) {
     let rendered: ReactElement | null
     if (renderableTextBlockConfig?.textBlock.render) {

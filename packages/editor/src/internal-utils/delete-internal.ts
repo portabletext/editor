@@ -1,3 +1,4 @@
+import {isSpan, type PortableTextTextBlock} from '@portabletext/schema'
 import {
   getChildren,
   getEnclosingBlock,
@@ -20,7 +21,6 @@ import type {TextDirection, TextUnit} from '../engine/types/types'
 import {getEnclosingContainer} from '../schema/get-enclosing-container'
 import {resolveContainerByPath} from '../schema/resolve-container-by-path'
 import type {PortableTextEditorEngine} from '../types/editor-engine'
-import {isEmptyTextBlock} from '../utils/util.is-empty-text-block'
 import {applyMergeNode} from './apply-merge-node'
 import {applyNodeProperties} from './apply-node-properties'
 import {createPlaceholderBlock} from './create-placeholder-block'
@@ -680,17 +680,12 @@ function mergeBlock(
     return
   }
 
-  if (
-    removeEmptyStartBlock &&
-    isEmptyTextBlock({schema: editor.snapshot.context.schema}, startBlock.node)
-  ) {
+  if (removeEmptyStartBlock && isEmptyBlock(editor, startBlock.node)) {
     // If the end block also ends up empty, the range covered both blocks
     // completely. Drop the end block so the start block's formatting wins on
     // the remaining empty block. Otherwise drop the empty start so the end
     // block's content survives.
-    if (
-      isEmptyTextBlock({schema: editor.snapshot.context.schema}, endBlock.node)
-    ) {
+    if (isEmptyBlock(editor, endBlock.node)) {
       removeNodeAt(editor, endBlockPath)
       return
     }
@@ -738,6 +733,20 @@ function mergeBlock(
     )
   }
   applyMergeNode(editor, endBlockPath, startBlock.node.children.length)
+}
+
+/**
+ * Whether a text block the walk already resolved holds no text. Its
+ * position is settled, so emptiness is a question about the node alone:
+ * every child is a span and none of them carries text.
+ */
+function isEmptyBlock(
+  editor: PortableTextEditorEngine,
+  block: PortableTextTextBlock,
+): boolean {
+  return block.children.every(
+    (child) => isSpan(editor.snapshot.context, child) && child.text === '',
+  )
 }
 
 function removeNodeAt(editor: PortableTextEditorEngine, path: Path): void {
