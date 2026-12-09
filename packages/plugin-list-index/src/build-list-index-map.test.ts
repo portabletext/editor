@@ -1,8 +1,4 @@
-import {
-  compileSchema,
-  defineSchema,
-  type PortableTextBlock,
-} from '@portabletext/schema'
+import {compileSchema, defineSchema} from '@portabletext/schema'
 import {describe, expect, test} from 'vitest'
 import {buildListIndexMap, serializePath} from './build-list-index-map'
 
@@ -13,39 +9,6 @@ import {buildListIndexMap, serializePath} from './build-list-index-map'
  * engine's list semantics change, update both implementations and both
  * suites together.
  */
-
-function blockObject(_key: string, name: string) {
-  return {
-    _key,
-    _type: name,
-  }
-}
-
-function textBlock(
-  _key: string,
-  {
-    listItem,
-    level,
-  }: {
-    listItem?: 'bullet' | 'number'
-    level?: number
-  },
-): PortableTextBlock {
-  return {
-    _key,
-    _type: 'block',
-    children: [
-      {
-        _key: `${_key}-s0`,
-        _type: 'span',
-        text: `${listItem}-${level}`,
-      },
-    ],
-    style: 'normal',
-    level,
-    listItem,
-  }
-}
 
 const schema = compileSchema(
   defineSchema({
@@ -65,7 +28,16 @@ describe(buildListIndexMap.name, () => {
     expect(
       buildListIndexMap({
         schema,
-        value: [textBlock('k0', {listItem: 'number', level: 1})],
+        value: [
+          {
+            _key: 'k0',
+            _type: 'block',
+            children: [{_key: 'k0-s0', _type: 'span', text: 'foo'}],
+            style: 'normal',
+            level: 1,
+            listItem: 'number',
+          },
+        ],
       }),
     ).toEqual(new Map([['[_key=="k0"]', 1]]))
   })
@@ -77,7 +49,16 @@ describe(buildListIndexMap.name, () => {
     expect(
       buildListIndexMap({
         schema,
-        value: [textBlock('k0', {listItem: 'number', level: 2})],
+        value: [
+          {
+            _key: 'k0',
+            _type: 'block',
+            children: [{_key: 'k0-s0', _type: 'span', text: 'foo'}],
+            style: 'normal',
+            level: 2,
+            listItem: 'number',
+          },
+        ],
       }),
     ).toEqual(new Map([['[_key=="k0"]', 1]]))
   })
@@ -94,11 +75,46 @@ describe(buildListIndexMap.name, () => {
       buildListIndexMap({
         schema,
         value: [
-          textBlock('k0', {listItem: 'number', level: 1}),
-          textBlock('k1', {listItem: 'number', level: 1}),
-          textBlock('k2', {}),
-          textBlock('k3', {listItem: 'number', level: 1}),
-          textBlock('k4', {listItem: 'number', level: 1}),
+          {
+            _key: 'k0',
+            _type: 'block',
+            children: [{_key: 'k0-s0', _type: 'span', text: 'foo'}],
+            style: 'normal',
+            level: 1,
+            listItem: 'number',
+          },
+          {
+            _key: 'k1',
+            _type: 'block',
+            children: [{_key: 'k1-s0', _type: 'span', text: 'foo'}],
+            style: 'normal',
+            level: 1,
+            listItem: 'number',
+          },
+          {
+            _key: 'k2',
+            _type: 'block',
+            children: [{_key: 'k2-s0', _type: 'span', text: 'foo'}],
+            style: 'normal',
+            level: undefined,
+            listItem: undefined,
+          },
+          {
+            _key: 'k3',
+            _type: 'block',
+            children: [{_key: 'k3-s0', _type: 'span', text: 'foo'}],
+            style: 'normal',
+            level: 1,
+            listItem: 'number',
+          },
+          {
+            _key: 'k4',
+            _type: 'block',
+            children: [{_key: 'k4-s0', _type: 'span', text: 'foo'}],
+            style: 'normal',
+            level: 1,
+            listItem: 'number',
+          },
         ],
       }),
     ).toEqual(
@@ -123,11 +139,39 @@ describe(buildListIndexMap.name, () => {
       buildListIndexMap({
         schema,
         value: [
-          textBlock('k0', {listItem: 'number', level: 1}),
-          textBlock('k1', {listItem: 'number', level: 1}),
-          blockObject('k2', 'image'),
-          textBlock('k3', {listItem: 'number', level: 1}),
-          textBlock('k4', {listItem: 'number', level: 1}),
+          {
+            _key: 'k0',
+            _type: 'block',
+            children: [{_key: 'k0-s0', _type: 'span', text: 'foo'}],
+            style: 'normal',
+            level: 1,
+            listItem: 'number',
+          },
+          {
+            _key: 'k1',
+            _type: 'block',
+            children: [{_key: 'k1-s0', _type: 'span', text: 'foo'}],
+            style: 'normal',
+            level: 1,
+            listItem: 'number',
+          },
+          {_key: 'k2', _type: 'image'},
+          {
+            _key: 'k3',
+            _type: 'block',
+            children: [{_key: 'k3-s0', _type: 'span', text: 'foo'}],
+            style: 'normal',
+            level: 1,
+            listItem: 'number',
+          },
+          {
+            _key: 'k4',
+            _type: 'block',
+            children: [{_key: 'k4-s0', _type: 'span', text: 'foo'}],
+            style: 'normal',
+            level: 1,
+            listItem: 'number',
+          },
         ],
       }),
     ).toEqual(
@@ -150,9 +194,30 @@ describe(buildListIndexMap.name, () => {
       buildListIndexMap({
         schema,
         value: [
-          textBlock('k0', {listItem: 'number', level: 1}),
-          textBlock('k1', {listItem: 'bullet', level: 1}),
-          textBlock('k2', {listItem: 'number', level: 1}),
+          {
+            _key: 'k0',
+            _type: 'block',
+            children: [{_key: 'k0-s0', _type: 'span', text: 'foo'}],
+            style: 'normal',
+            level: 1,
+            listItem: 'number',
+          },
+          {
+            _key: 'k1',
+            _type: 'block',
+            children: [{_key: 'k1-s0', _type: 'span', text: 'foo'}],
+            style: 'normal',
+            level: 1,
+            listItem: 'bullet',
+          },
+          {
+            _key: 'k2',
+            _type: 'block',
+            children: [{_key: 'k2-s0', _type: 'span', text: 'foo'}],
+            style: 'normal',
+            level: 1,
+            listItem: 'number',
+          },
         ],
       }),
     ).toEqual(
@@ -174,9 +239,30 @@ describe(buildListIndexMap.name, () => {
       buildListIndexMap({
         schema,
         value: [
-          textBlock('k0', {listItem: 'number', level: 1}),
-          textBlock('k1', {listItem: 'bullet', level: 2}),
-          textBlock('k2', {listItem: 'number', level: 1}),
+          {
+            _key: 'k0',
+            _type: 'block',
+            children: [{_key: 'k0-s0', _type: 'span', text: 'foo'}],
+            style: 'normal',
+            level: 1,
+            listItem: 'number',
+          },
+          {
+            _key: 'k1',
+            _type: 'block',
+            children: [{_key: 'k1-s0', _type: 'span', text: 'foo'}],
+            style: 'normal',
+            level: 2,
+            listItem: 'bullet',
+          },
+          {
+            _key: 'k2',
+            _type: 'block',
+            children: [{_key: 'k2-s0', _type: 'span', text: 'foo'}],
+            style: 'normal',
+            level: 1,
+            listItem: 'number',
+          },
         ],
       }),
     ).toEqual(
@@ -200,11 +286,46 @@ describe(buildListIndexMap.name, () => {
       buildListIndexMap({
         schema,
         value: [
-          textBlock('k0', {listItem: 'number', level: 1}),
-          textBlock('k1', {listItem: 'number', level: 1}),
-          textBlock('k2', {listItem: 'bullet', level: 1}),
-          textBlock('k3', {listItem: 'bullet', level: 2}),
-          textBlock('k4', {listItem: 'number', level: 1}),
+          {
+            _key: 'k0',
+            _type: 'block',
+            children: [{_key: 'k0-s0', _type: 'span', text: 'foo'}],
+            style: 'normal',
+            level: 1,
+            listItem: 'number',
+          },
+          {
+            _key: 'k1',
+            _type: 'block',
+            children: [{_key: 'k1-s0', _type: 'span', text: 'foo'}],
+            style: 'normal',
+            level: 1,
+            listItem: 'number',
+          },
+          {
+            _key: 'k2',
+            _type: 'block',
+            children: [{_key: 'k2-s0', _type: 'span', text: 'foo'}],
+            style: 'normal',
+            level: 1,
+            listItem: 'bullet',
+          },
+          {
+            _key: 'k3',
+            _type: 'block',
+            children: [{_key: 'k3-s0', _type: 'span', text: 'foo'}],
+            style: 'normal',
+            level: 2,
+            listItem: 'bullet',
+          },
+          {
+            _key: 'k4',
+            _type: 'block',
+            children: [{_key: 'k4-s0', _type: 'span', text: 'foo'}],
+            style: 'normal',
+            level: 1,
+            listItem: 'number',
+          },
         ],
       }),
     ).toEqual(
@@ -231,12 +352,54 @@ describe(buildListIndexMap.name, () => {
       buildListIndexMap({
         schema,
         value: [
-          textBlock('k0', {listItem: 'number', level: 1}),
-          textBlock('k1', {listItem: 'number', level: 1}),
-          textBlock('k2', {listItem: 'bullet', level: 2}),
-          textBlock('k3', {listItem: 'bullet', level: 1}),
-          textBlock('k4', {listItem: 'bullet', level: 2}),
-          textBlock('k5', {listItem: 'number', level: 1}),
+          {
+            _key: 'k0',
+            _type: 'block',
+            children: [{_key: 'k0-s0', _type: 'span', text: 'foo'}],
+            style: 'normal',
+            level: 1,
+            listItem: 'number',
+          },
+          {
+            _key: 'k1',
+            _type: 'block',
+            children: [{_key: 'k1-s0', _type: 'span', text: 'foo'}],
+            style: 'normal',
+            level: 1,
+            listItem: 'number',
+          },
+          {
+            _key: 'k2',
+            _type: 'block',
+            children: [{_key: 'k2-s0', _type: 'span', text: 'foo'}],
+            style: 'normal',
+            level: 2,
+            listItem: 'bullet',
+          },
+          {
+            _key: 'k3',
+            _type: 'block',
+            children: [{_key: 'k3-s0', _type: 'span', text: 'foo'}],
+            style: 'normal',
+            level: 1,
+            listItem: 'bullet',
+          },
+          {
+            _key: 'k4',
+            _type: 'block',
+            children: [{_key: 'k4-s0', _type: 'span', text: 'foo'}],
+            style: 'normal',
+            level: 2,
+            listItem: 'bullet',
+          },
+          {
+            _key: 'k5',
+            _type: 'block',
+            children: [{_key: 'k5-s0', _type: 'span', text: 'foo'}],
+            style: 'normal',
+            level: 1,
+            listItem: 'number',
+          },
         ],
       }),
     ).toEqual(
@@ -262,10 +425,38 @@ describe(buildListIndexMap.name, () => {
       buildListIndexMap({
         schema,
         value: [
-          textBlock('k0', {listItem: 'number', level: 1}),
-          textBlock('k1', {listItem: 'number', level: 2}),
-          textBlock('k2', {listItem: 'number', level: 2}),
-          textBlock('k3', {listItem: 'number', level: 1}),
+          {
+            _key: 'k0',
+            _type: 'block',
+            children: [{_key: 'k0-s0', _type: 'span', text: 'foo'}],
+            style: 'normal',
+            level: 1,
+            listItem: 'number',
+          },
+          {
+            _key: 'k1',
+            _type: 'block',
+            children: [{_key: 'k1-s0', _type: 'span', text: 'foo'}],
+            style: 'normal',
+            level: 2,
+            listItem: 'number',
+          },
+          {
+            _key: 'k2',
+            _type: 'block',
+            children: [{_key: 'k2-s0', _type: 'span', text: 'foo'}],
+            style: 'normal',
+            level: 2,
+            listItem: 'number',
+          },
+          {
+            _key: 'k3',
+            _type: 'block',
+            children: [{_key: 'k3-s0', _type: 'span', text: 'foo'}],
+            style: 'normal',
+            level: 1,
+            listItem: 'number',
+          },
         ],
       }),
     ).toEqual(
@@ -288,9 +479,30 @@ describe(buildListIndexMap.name, () => {
       buildListIndexMap({
         schema,
         value: [
-          textBlock('k0', {listItem: 'number', level: 2}),
-          textBlock('k1', {listItem: 'number', level: 1}),
-          textBlock('k2', {listItem: 'number', level: 2}),
+          {
+            _key: 'k0',
+            _type: 'block',
+            children: [{_key: 'k0-s0', _type: 'span', text: 'foo'}],
+            style: 'normal',
+            level: 2,
+            listItem: 'number',
+          },
+          {
+            _key: 'k1',
+            _type: 'block',
+            children: [{_key: 'k1-s0', _type: 'span', text: 'foo'}],
+            style: 'normal',
+            level: 1,
+            listItem: 'number',
+          },
+          {
+            _key: 'k2',
+            _type: 'block',
+            children: [{_key: 'k2-s0', _type: 'span', text: 'foo'}],
+            style: 'normal',
+            level: 2,
+            listItem: 'number',
+          },
         ],
       }),
     ).toEqual(
@@ -318,15 +530,78 @@ describe(buildListIndexMap.name, () => {
       buildListIndexMap({
         schema,
         value: [
-          textBlock('k0', {listItem: 'number', level: 1}),
-          textBlock('k1', {listItem: 'number', level: 3}),
-          textBlock('k2', {listItem: 'number', level: 2}),
-          textBlock('k3', {listItem: 'number', level: 3}),
-          textBlock('k4', {listItem: 'number', level: 1}),
-          textBlock('k5', {listItem: 'number', level: 3}),
-          textBlock('k6', {listItem: 'number', level: 4}),
-          textBlock('k7', {listItem: 'number', level: 3}),
-          textBlock('k8', {listItem: 'number', level: 1}),
+          {
+            _key: 'k0',
+            _type: 'block',
+            children: [{_key: 'k0-s0', _type: 'span', text: 'foo'}],
+            style: 'normal',
+            level: 1,
+            listItem: 'number',
+          },
+          {
+            _key: 'k1',
+            _type: 'block',
+            children: [{_key: 'k1-s0', _type: 'span', text: 'foo'}],
+            style: 'normal',
+            level: 3,
+            listItem: 'number',
+          },
+          {
+            _key: 'k2',
+            _type: 'block',
+            children: [{_key: 'k2-s0', _type: 'span', text: 'foo'}],
+            style: 'normal',
+            level: 2,
+            listItem: 'number',
+          },
+          {
+            _key: 'k3',
+            _type: 'block',
+            children: [{_key: 'k3-s0', _type: 'span', text: 'foo'}],
+            style: 'normal',
+            level: 3,
+            listItem: 'number',
+          },
+          {
+            _key: 'k4',
+            _type: 'block',
+            children: [{_key: 'k4-s0', _type: 'span', text: 'foo'}],
+            style: 'normal',
+            level: 1,
+            listItem: 'number',
+          },
+          {
+            _key: 'k5',
+            _type: 'block',
+            children: [{_key: 'k5-s0', _type: 'span', text: 'foo'}],
+            style: 'normal',
+            level: 3,
+            listItem: 'number',
+          },
+          {
+            _key: 'k6',
+            _type: 'block',
+            children: [{_key: 'k6-s0', _type: 'span', text: 'foo'}],
+            style: 'normal',
+            level: 4,
+            listItem: 'number',
+          },
+          {
+            _key: 'k7',
+            _type: 'block',
+            children: [{_key: 'k7-s0', _type: 'span', text: 'foo'}],
+            style: 'normal',
+            level: 3,
+            listItem: 'number',
+          },
+          {
+            _key: 'k8',
+            _type: 'block',
+            children: [{_key: 'k8-s0', _type: 'span', text: 'foo'}],
+            style: 'normal',
+            level: 1,
+            listItem: 'number',
+          },
         ],
       }),
     ).toEqual(
@@ -354,9 +629,30 @@ describe(buildListIndexMap.name, () => {
       buildListIndexMap({
         schema,
         value: [
-          textBlock('k0', {listItem: 'bullet', level: 1}),
-          textBlock('k1', {listItem: 'number', level: 2}),
-          textBlock('k2', {listItem: 'number', level: 2}),
+          {
+            _key: 'k0',
+            _type: 'block',
+            children: [{_key: 'k0-s0', _type: 'span', text: 'foo'}],
+            style: 'normal',
+            level: 1,
+            listItem: 'bullet',
+          },
+          {
+            _key: 'k1',
+            _type: 'block',
+            children: [{_key: 'k1-s0', _type: 'span', text: 'foo'}],
+            style: 'normal',
+            level: 2,
+            listItem: 'number',
+          },
+          {
+            _key: 'k2',
+            _type: 'block',
+            children: [{_key: 'k2-s0', _type: 'span', text: 'foo'}],
+            style: 'normal',
+            level: 2,
+            listItem: 'number',
+          },
         ],
       }),
     ).toEqual(
@@ -378,9 +674,30 @@ describe(buildListIndexMap.name, () => {
       buildListIndexMap({
         schema,
         value: [
-          textBlock('k0', {listItem: 'number', level: 2}),
-          textBlock('k1', {listItem: 'bullet', level: 1}),
-          textBlock('k3', {listItem: 'number', level: 2}),
+          {
+            _key: 'k0',
+            _type: 'block',
+            children: [{_key: 'k0-s0', _type: 'span', text: 'foo'}],
+            style: 'normal',
+            level: 2,
+            listItem: 'number',
+          },
+          {
+            _key: 'k1',
+            _type: 'block',
+            children: [{_key: 'k1-s0', _type: 'span', text: 'foo'}],
+            style: 'normal',
+            level: 1,
+            listItem: 'bullet',
+          },
+          {
+            _key: 'k3',
+            _type: 'block',
+            children: [{_key: 'k3-s0', _type: 'span', text: 'foo'}],
+            style: 'normal',
+            level: 2,
+            listItem: 'number',
+          },
         ],
       }),
     ).toEqual(

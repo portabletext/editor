@@ -5,76 +5,40 @@ import {describe, expect, test, vi} from 'vitest'
 import {page} from 'vitest/browser'
 import {ListIndexProvider, useListIndex} from './plugin.list-index'
 
-const schemaDefinition = defineSchema({
-  lists: [{name: 'bullet'}, {name: 'number'}],
-})
-
-function numberBlock(key: string, text: string) {
-  return {
-    _type: 'block',
-    _key: key,
-    children: [{_type: 'span', _key: `${key}-span`, text, marks: []}],
-    markDefs: [],
-    style: 'normal',
-    listItem: 'number',
-    level: 1,
-  }
-}
-
-function paragraphBlock(key: string, text: string): PortableTextBlock {
-  return {
-    _type: 'block',
-    _key: key,
-    children: [{_type: 'span', _key: `${key}-span`, text, marks: []}],
-    markDefs: [],
-    style: 'normal',
-  }
-}
-
-function ListIndexProbe(props: {
-  blockKey: string
-  onRender: (blockKey: string) => void
-}) {
-  const path: Path = [{_key: props.blockKey}]
-  const listIndex = useListIndex(path)
-  props.onRender(props.blockKey)
-  return (
-    <div data-testid={`probe-${props.blockKey}`}>
-      {listIndex === undefined ? 'none' : listIndex}
-    </div>
-  )
-}
-
-function ListIndexPathProbe(props: {path: Path}) {
-  const listIndex = useListIndex(props.path)
-  return <div data-testid="path-probe">{listIndex ?? 'none'}</div>
-}
-
-function probes(
-  probeKeys: Array<string>,
-  onRender: (blockKey: string) => void,
-) {
-  return (
-    <ListIndexProvider>
-      {probeKeys.map((blockKey) => (
-        <ListIndexProbe
-          key={blockKey}
-          blockKey={blockKey}
-          onRender={onRender}
-        />
-      ))}
-    </ListIndexProvider>
-  )
-}
-
 describe(ListIndexProvider.name, () => {
   test('Scenario: Indices are correct on first render', async () => {
     await createTestEditor({
-      schemaDefinition,
+      schemaDefinition: defineSchema({
+        lists: [{name: 'bullet'}, {name: 'number'}],
+      }),
       initialValue: [
-        paragraphBlock('b0', 'intro'),
-        numberBlock('b1', 'one'),
-        numberBlock('b2', 'two'),
+        {
+          _type: 'block',
+          _key: 'b0',
+          children: [
+            {_type: 'span', _key: 'b0-span', text: 'intro', marks: []},
+          ],
+          markDefs: [],
+          style: 'normal',
+        },
+        {
+          _type: 'block',
+          _key: 'b1',
+          children: [{_type: 'span', _key: 'b1-span', text: 'one', marks: []}],
+          markDefs: [],
+          style: 'normal',
+          listItem: 'number',
+          level: 1,
+        },
+        {
+          _type: 'block',
+          _key: 'b2',
+          children: [{_type: 'span', _key: 'b2-span', text: 'two', marks: []}],
+          markDefs: [],
+          style: 'normal',
+          listItem: 'number',
+          level: 1,
+        },
       ],
       children: probes(['b0', 'b1', 'b2'], () => {}),
     })
@@ -89,8 +53,29 @@ describe(ListIndexProvider.name, () => {
   test('Scenario: Typing inside a list item does not move indices', async () => {
     const renders: Array<string> = []
     const {editor} = await createTestEditor({
-      schemaDefinition,
-      initialValue: [numberBlock('b1', 'one'), numberBlock('b2', 'two')],
+      schemaDefinition: defineSchema({
+        lists: [{name: 'bullet'}, {name: 'number'}],
+      }),
+      initialValue: [
+        {
+          _type: 'block',
+          _key: 'b1',
+          children: [{_type: 'span', _key: 'b1-span', text: 'one', marks: []}],
+          markDefs: [],
+          style: 'normal',
+          listItem: 'number',
+          level: 1,
+        },
+        {
+          _type: 'block',
+          _key: 'b2',
+          children: [{_type: 'span', _key: 'b2-span', text: 'two', marks: []}],
+          markDefs: [],
+          style: 'normal',
+          listItem: 'number',
+          level: 1,
+        },
+      ],
       children: probes(['b1', 'b2'], (blockKey) => renders.push(blockKey)),
     })
 
@@ -113,7 +98,6 @@ describe(ListIndexProvider.name, () => {
   })
 
   test('Scenario: Registering a container rebuilds indices after normalization repairs its list item', async () => {
-    const containerPath: Path = [{_key: 'callout'}, 'content', {_key: 'nested'}]
     const {editor} = await createTestEditor({
       schemaDefinition: defineSchema({
         lists: [{name: 'number'}],
@@ -140,7 +124,9 @@ describe(ListIndexProvider.name, () => {
       ],
       children: (
         <ListIndexProvider>
-          <ListIndexPathProbe path={containerPath} />
+          <ListIndexPathProbe
+            path={[{_key: 'callout'}, 'content', {_key: 'nested'}]}
+          />
         </ListIndexProvider>
       ),
     })
@@ -161,8 +147,20 @@ describe(ListIndexProvider.name, () => {
 
 test('Scenario: Emptying the value removes indices', async () => {
   const {editor} = await createTestEditor({
-    schemaDefinition,
-    initialValue: [numberBlock('b1', 'one')],
+    schemaDefinition: defineSchema({
+      lists: [{name: 'bullet'}, {name: 'number'}],
+    }),
+    initialValue: [
+      {
+        _type: 'block',
+        _key: 'b1',
+        children: [{_type: 'span', _key: 'b1-span', text: 'one', marks: []}],
+        markDefs: [],
+        style: 'normal',
+        listItem: 'number',
+        level: 1,
+      },
+    ],
     children: probes(['b1'], () => {}),
   })
 
@@ -180,11 +178,35 @@ test('Scenario: Emptying the value removes indices', async () => {
 test('Scenario: A structural change shifts indices, and only changed paths re-render', async () => {
   const renders: Array<string> = []
   const {editor} = await createTestEditor({
-    schemaDefinition,
+    schemaDefinition: defineSchema({
+      lists: [{name: 'bullet'}, {name: 'number'}],
+    }),
     initialValue: [
-      paragraphBlock('b0', 'intro'),
-      numberBlock('b1', 'one'),
-      numberBlock('b2', 'two'),
+      {
+        _type: 'block',
+        _key: 'b0',
+        children: [{_type: 'span', _key: 'b0-span', text: 'intro', marks: []}],
+        markDefs: [],
+        style: 'normal',
+      },
+      {
+        _type: 'block',
+        _key: 'b1',
+        children: [{_type: 'span', _key: 'b1-span', text: 'one', marks: []}],
+        markDefs: [],
+        style: 'normal',
+        listItem: 'number',
+        level: 1,
+      },
+      {
+        _type: 'block',
+        _key: 'b2',
+        children: [{_type: 'span', _key: 'b2-span', text: 'two', marks: []}],
+        markDefs: [],
+        style: 'normal',
+        listItem: 'number',
+        level: 1,
+      },
     ],
     children: probes(['b0', 'b1', 'b2'], (blockKey) => renders.push(blockKey)),
   })
@@ -199,7 +221,19 @@ test('Scenario: A structural change shifts indices, and only changed paths re-re
     patches: [
       {
         type: 'insert',
-        items: [numberBlock('b3', 'zero')],
+        items: [
+          {
+            _type: 'block',
+            _key: 'b3',
+            children: [
+              {_type: 'span', _key: 'b3-span', text: 'zero', marks: []},
+            ],
+            markDefs: [],
+            style: 'normal',
+            listItem: 'number',
+            level: 1,
+          },
+        ],
         position: 'before',
         path: [{_key: 'b1'}],
       },
@@ -216,3 +250,39 @@ test('Scenario: A structural change shifts indices, and only changed paths re-re
   expect(renders.filter((blockKey) => blockKey === 'b1')).toHaveLength(1)
   expect(renders.filter((blockKey) => blockKey === 'b2')).toHaveLength(1)
 })
+
+function probes(
+  probeKeys: Array<string>,
+  onRender: (blockKey: string) => void,
+) {
+  return (
+    <ListIndexProvider>
+      {probeKeys.map((blockKey) => (
+        <ListIndexProbe
+          key={blockKey}
+          blockKey={blockKey}
+          onRender={onRender}
+        />
+      ))}
+    </ListIndexProvider>
+  )
+}
+
+function ListIndexProbe(props: {
+  blockKey: string
+  onRender: (blockKey: string) => void
+}) {
+  const path: Path = [{_key: props.blockKey}]
+  const listIndex = useListIndex(path)
+  props.onRender(props.blockKey)
+  return (
+    <div data-testid={`probe-${props.blockKey}`}>
+      {listIndex === undefined ? 'none' : listIndex}
+    </div>
+  )
+}
+
+function ListIndexPathProbe(props: {path: Path}) {
+  const listIndex = useListIndex(props.path)
+  return <div data-testid="path-probe">{listIndex ?? 'none'}</div>
+}
