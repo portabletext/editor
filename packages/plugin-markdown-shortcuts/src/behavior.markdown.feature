@@ -194,6 +194,7 @@ Feature: Markdown Behaviors
       | "dataset_assets_upoad_from_url" | "B: dataset_assets_upoad_from_url\|" |
       | "my_var and other_var"          | "B: my_var and other_var\|"          |
       | "2*3*4"                         | "B: 2[em:3]4\|"                      |
+      | "2*(3+4)*5"                     | "B: 2*(3+4)*5\|"                     |
       | "*foo**bar*"                    | "B: [em:foobar\|]"                   |
       | "foo _bar_ baz"                 | "B: foo [em:bar] baz\|"              |
 
