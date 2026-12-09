@@ -657,3 +657,178 @@ describe(`${getTextBlock.name} with a text block renamed by its container`, () =
     ])
   })
 })
+
+describe(`${getTextBlock.name} with the root block name in a container field`, () => {
+  test('a node with the root block name in a field that renames the text block is not a text block', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const schema = compileSchema(
+      defineSchema({
+        blockObjects: [
+          {
+            name: 'callout',
+            fields: [
+              {
+                name: 'content',
+                type: 'array',
+                of: [{type: 'block', name: 'paragraph'}],
+              },
+            ],
+          },
+        ],
+      }),
+    )
+    const containers = resolveTestbedContainers(schema, [
+      defineContainer({type: 'callout', arrayField: 'content'}),
+    ])
+    const span = {_type: 'span', _key: spanKey, text: 'foo', marks: []}
+    const block = {
+      _type: 'block',
+      _key: blockKey,
+      children: [span],
+      markDefs: [],
+      style: 'normal',
+    }
+    const callout = {_type: 'callout', _key: calloutKey, content: [block]}
+    const snapshot = createTestSnapshot({
+      context: {schema, containers, value: [callout]},
+    })
+
+    expect([
+      getTextBlock(snapshot, [{_key: calloutKey}, 'content', {_key: blockKey}]),
+      getSpan(snapshot, [
+        {_key: calloutKey},
+        'content',
+        {_key: blockKey},
+        'children',
+        {_key: spanKey},
+      ]),
+      getNode(snapshot, [
+        {_key: calloutKey},
+        'content',
+        {_key: blockKey},
+        'children',
+        {_key: spanKey},
+      ]),
+    ]).toEqual([
+      undefined,
+      undefined,
+      {node: block, path: [{_key: calloutKey}, 'content', {_key: blockKey}]},
+    ])
+  })
+
+  test('a node with the root block name in a field that declares no text block is not a text block', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const schema = compileSchema(
+      defineSchema({
+        blockObjects: [
+          {name: 'image'},
+          {
+            name: 'callout',
+            fields: [{name: 'content', type: 'array', of: [{type: 'image'}]}],
+          },
+        ],
+      }),
+    )
+    const containers = resolveTestbedContainers(schema, [
+      defineContainer({type: 'callout', arrayField: 'content'}),
+    ])
+    const span = {_type: 'span', _key: spanKey, text: 'foo', marks: []}
+    const block = {
+      _type: 'block',
+      _key: blockKey,
+      children: [span],
+      markDefs: [],
+      style: 'normal',
+    }
+    const callout = {_type: 'callout', _key: calloutKey, content: [block]}
+    const snapshot = createTestSnapshot({
+      context: {schema, containers, value: [callout]},
+    })
+
+    expect([
+      getTextBlock(snapshot, [{_key: calloutKey}, 'content', {_key: blockKey}]),
+      getSpan(snapshot, [
+        {_key: calloutKey},
+        'content',
+        {_key: blockKey},
+        'children',
+        {_key: spanKey},
+      ]),
+      getNode(snapshot, [
+        {_key: calloutKey},
+        'content',
+        {_key: blockKey},
+        'children',
+        {_key: spanKey},
+      ]),
+    ]).toEqual([
+      undefined,
+      undefined,
+      {node: block, path: [{_key: calloutKey}, 'content', {_key: blockKey}]},
+    ])
+  })
+
+  test('a node with the root block name in a field that declares an unnamed text block is a text block', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const schema = compileSchema(
+      defineSchema({
+        blockObjects: [
+          {
+            name: 'callout',
+            fields: [{name: 'content', type: 'array', of: [{type: 'block'}]}],
+          },
+        ],
+      }),
+    )
+    const containers = resolveTestbedContainers(schema, [
+      defineContainer({type: 'callout', arrayField: 'content'}),
+    ])
+    const span = {_type: 'span', _key: spanKey, text: 'foo', marks: []}
+    const block = {
+      _type: 'block',
+      _key: blockKey,
+      children: [span],
+      markDefs: [],
+      style: 'normal',
+    }
+    const callout = {_type: 'callout', _key: calloutKey, content: [block]}
+    const snapshot = createTestSnapshot({
+      context: {schema, containers, value: [callout]},
+    })
+
+    expect([
+      getTextBlock(snapshot, [{_key: calloutKey}, 'content', {_key: blockKey}]),
+      getSpan(snapshot, [
+        {_key: calloutKey},
+        'content',
+        {_key: blockKey},
+        'children',
+        {_key: spanKey},
+      ]),
+    ]).toEqual([
+      {
+        node: block,
+        path: [{_key: calloutKey}, 'content', {_key: blockKey}],
+      },
+      {
+        node: span,
+        path: [
+          {_key: calloutKey},
+          'content',
+          {_key: blockKey},
+          'children',
+          {_key: spanKey},
+        ],
+      },
+    ])
+  })
+})

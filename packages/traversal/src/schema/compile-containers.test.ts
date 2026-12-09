@@ -1057,3 +1057,151 @@ describe('registration warnings', () => {
     }
   })
 })
+
+describe('the root block name in a container field that does not accept it', () => {
+  const renamingSchema = compileSchema(
+    defineSchema({
+      blockObjects: [
+        {
+          name: 'callout',
+          fields: [
+            {
+              name: 'content',
+              type: 'array',
+              of: [{type: 'block', name: 'paragraph'}],
+            },
+          ],
+        },
+      ],
+    }),
+  )
+
+  test('a nested `blockObject` entry for the root block name is unknown there', () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const containers = compileContainers(renamingSchema, [
+        {
+          kind: 'container',
+          type: 'callout',
+          arrayField: 'content',
+          of: [{kind: 'blockObject', type: 'block'}],
+        },
+      ])
+
+      expect(containers.get('callout')?.of).toEqual([])
+      expect(warnSpy.mock.calls).toEqual([
+        [
+          'compileContainers: type "block" not found in the schema (nested inside "callout"). Declaration skipped.',
+        ],
+      ])
+    } finally {
+      warnSpy.mockRestore()
+    }
+  })
+
+  test('a nested container declaration for the root block name is unknown there', () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const containers = compileContainers(renamingSchema, [
+        {
+          kind: 'container',
+          type: 'callout',
+          arrayField: 'content',
+          of: [{kind: 'container', type: 'block', arrayField: 'children'}],
+        },
+      ])
+
+      expect(containers.get('callout')?.of).toEqual([])
+      expect(warnSpy.mock.calls).toEqual([
+        [
+          'compileContainers: type "block" not found in the schema (nested inside "callout"). Declaration skipped.',
+        ],
+      ])
+    } finally {
+      warnSpy.mockRestore()
+    }
+  })
+
+  test('a nested container declaration for the name the field renames the text block to is the text block type', () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const containers = compileContainers(renamingSchema, [
+        {
+          kind: 'container',
+          type: 'callout',
+          arrayField: 'content',
+          of: [{kind: 'container', type: 'paragraph', arrayField: 'children'}],
+        },
+      ])
+
+      expect(containers.get('callout')?.of).toEqual([])
+      expect(warnSpy.mock.calls).toEqual([
+        [
+          'compileContainers: type "paragraph" is the text block type, which holds spans, not blocks (nested inside "callout"). Declaration skipped.',
+        ],
+      ])
+    } finally {
+      warnSpy.mockRestore()
+    }
+  })
+})
+
+describe('a container field that declares no text block', () => {
+  const noTextBlockSchema = compileSchema(
+    defineSchema({
+      blockObjects: [
+        {name: 'image'},
+        {
+          name: 'callout',
+          fields: [{name: 'content', type: 'array', of: [{type: 'image'}]}],
+        },
+      ],
+    }),
+  )
+
+  test('a nested `blockObject` entry for the root block name is unknown there', () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const containers = compileContainers(noTextBlockSchema, [
+        {
+          kind: 'container',
+          type: 'callout',
+          arrayField: 'content',
+          of: [{kind: 'blockObject', type: 'block'}],
+        },
+      ])
+
+      expect(containers.get('callout')?.of).toEqual([])
+      expect(warnSpy.mock.calls).toEqual([
+        [
+          'compileContainers: type "block" not found in the schema (nested inside "callout"). Declaration skipped.',
+        ],
+      ])
+    } finally {
+      warnSpy.mockRestore()
+    }
+  })
+
+  test('a nested container declaration for the root block name is unknown there', () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const containers = compileContainers(noTextBlockSchema, [
+        {
+          kind: 'container',
+          type: 'callout',
+          arrayField: 'content',
+          of: [{kind: 'container', type: 'block', arrayField: 'children'}],
+        },
+      ])
+
+      expect(containers.get('callout')?.of).toEqual([])
+      expect(warnSpy.mock.calls).toEqual([
+        [
+          'compileContainers: type "block" not found in the schema (nested inside "callout"). Declaration skipped.',
+        ],
+      ])
+    } finally {
+      warnSpy.mockRestore()
+    }
+  })
+})
