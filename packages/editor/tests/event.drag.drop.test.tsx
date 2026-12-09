@@ -1766,6 +1766,174 @@ describe('event.drag.drop', () => {
       ])
     })
   })
+  test('Scenario: Dropping a whole block object on an outer container chrome whose first child container rejects it leaves the source and destination untouched', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const widgetKey = keyGenerator()
+    const outerKey = keyGenerator()
+    const innerKey = keyGenerator()
+    const innerBlockKey = keyGenerator()
+    const innerSpanKey = keyGenerator()
+
+    const innerContainer = defineContainer({
+      type: 'inner',
+      arrayField: 'content',
+      render: ({attributes, children}) => <div {...attributes}>{children}</div>,
+    })
+    const outerContainer = defineContainer({
+      type: 'outer',
+      arrayField: 'content',
+      of: [innerContainer, defineBlockObject({type: 'widget'})],
+      render: ({attributes, children}) => <div {...attributes}>{children}</div>,
+    })
+
+    const widget = {
+      _key: widgetKey,
+      _type: 'widget',
+      src: 'https://example.com/w.png',
+    }
+    const outer = {
+      _key: outerKey,
+      _type: 'outer',
+      content: [
+        {
+          _key: innerKey,
+          _type: 'inner',
+          content: [
+            {
+              _key: innerBlockKey,
+              _type: 'block',
+              style: 'normal',
+              markDefs: [],
+              children: [
+                {_key: innerSpanKey, _type: 'span', text: 'foo', marks: []},
+              ],
+            },
+          ],
+        },
+      ],
+    }
+
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: defineSchema({
+        blockObjects: [
+          {name: 'widget', fields: [{name: 'src', type: 'string'}]},
+          {
+            name: 'outer',
+            fields: [
+              {
+                name: 'content',
+                type: 'array',
+                of: [
+                  {
+                    type: 'object',
+                    name: 'inner',
+                    fields: [
+                      {
+                        name: 'content',
+                        type: 'array',
+                        of: [{type: 'block'}],
+                      },
+                    ],
+                  },
+                  {type: 'widget'},
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+      initialValue: [widget, outer],
+      children: <NodePlugin nodes={[outerContainer]} />,
+    })
+
+    const widgetSelection = {
+      anchor: {path: [{_key: widgetKey}], offset: 0},
+      focus: {path: [{_key: widgetKey}], offset: 0},
+    }
+    editor.send({type: 'select', at: widgetSelection})
+
+    const json = converterPortableText.serialize({
+      snapshot: editor.getSnapshot(),
+      event: {type: 'serialize', originEvent: 'drag.dragstart'},
+    })
+    if (json.type === 'serialization.failure') {
+      assert.fail(json.reason)
+    }
+    const dataTransfer = new DataTransfer()
+    dataTransfer.setData(json.mimeType, json.data)
+
+    editor.send({
+      type: 'drag.drop',
+      originEvent: {dataTransfer},
+      dragOrigin: {selection: widgetSelection},
+      position: {
+        block: 'start',
+        isEditor: false,
+        isContainer: true,
+        selection: {
+          anchor: {path: [{_key: outerKey}], offset: 0},
+          focus: {path: [{_key: outerKey}], offset: 0},
+        },
+      },
+    })
+
+    // The chrome drop names `outer`, but the blocks would land in the
+    // array of its first child, `inner`, which only accepts text blocks.
+    // So nothing moves. A no-op has no observable settle signal, so a real
+    // edit provides the anchor: once its text lands, any change the drop
+    // had caused would be visible too.
+    const innerSpanPath = [
+      {_key: outerKey},
+      'content',
+      {_key: innerKey},
+      'content',
+      {_key: innerBlockKey},
+      'children',
+      {_key: innerSpanKey},
+    ]
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {path: innerSpanPath, offset: 3},
+        focus: {path: innerSpanPath, offset: 3},
+      },
+    })
+    editor.send({type: 'insert.text', text: '!'})
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        widget,
+        {
+          _key: outerKey,
+          _type: 'outer',
+          content: [
+            {
+              _key: innerKey,
+              _type: 'inner',
+              content: [
+                {
+                  _key: innerBlockKey,
+                  _type: 'block',
+                  style: 'normal',
+                  markDefs: [],
+                  children: [
+                    {
+                      _key: innerSpanKey,
+                      _type: 'span',
+                      text: 'foo!',
+                      marks: [],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ])
+    })
+  })
+
   test('Scenario: Dropping an entire block-object mid-text splits the paragraph at the drop point', async () => {
     const keyGenerator = createTestKeyGenerator()
     const blockKey = keyGenerator()
@@ -2599,9 +2767,8 @@ describe('event.drag.drop', () => {
   // `dragstart`, while the source deletion re-resolves against the document
   // at drop time. A remote edit landing mid-drag falls in that gap: the
   // scenarios below assert that the drop reflects the post-edit document.
-  // Both are `test.fails`: today the drop re-inserts the dragstart-era
-  // payload, resurrecting the remotely deleted block and overwriting the
-  // remote edit.
+  // The first is `test.fails`: a drop whose whole drag origin was removed
+  // remotely still re-inserts the dragstart-era payload.
   test.fails('Scenario: a remotely deleted block does not reappear when its drag is dropped', async () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
     onTestFinished(() => {
@@ -2710,7 +2877,7 @@ describe('event.drag.drop', () => {
     })
   })
 
-  test.fails('Scenario: dropping a multi-block drag keeps remote deletions and edits made mid-drag', async () => {
+  test('Scenario: dropping a multi-block drag keeps remote deletions and edits made mid-drag', async () => {
     const keyGenerator = createTestKeyGenerator()
     const fooBlockKey = keyGenerator()
     const fooSpanKey = keyGenerator()
@@ -2866,6 +3033,429 @@ describe('event.drag.drop', () => {
           children: [{_key: bazSpanKey, _type: 'span', text: 'baz', marks: []}],
         },
       ])
+    })
+  })
+
+  test('Scenario: dragging a whole text block at root keeps the fields and marks the schema does not declare', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const linkKey = keyGenerator()
+    const alienLinkKey = keyGenerator()
+    const richKey = keyGenerator()
+    const fooKey = keyGenerator()
+    const barKey = keyGenerator()
+    const mentionKey = keyGenerator()
+    const bazKey = keyGenerator()
+    const alienChildKey = keyGenerator()
+    const quxKey = keyGenerator()
+    const plainKey = keyGenerator()
+    const plainSpanKey = keyGenerator()
+
+    const rich = {
+      _key: richKey,
+      _type: 'block',
+      style: 'alien',
+      listItem: 'alien',
+      extra: 'x',
+      markDefs: [
+        {_key: linkKey, _type: 'link', extra: 'x'},
+        {_key: alienLinkKey, _type: 'alien-link', extra: 'x'},
+      ],
+      children: [
+        {_key: fooKey, _type: 'span', text: 'foo', marks: [], extra: 'x'},
+        {
+          _key: barKey,
+          _type: 'span',
+          text: 'bar',
+          marks: [linkKey, 'alien', alienLinkKey],
+          extra: 'x',
+        },
+        {_key: mentionKey, _type: 'mention', extra: 'x'},
+        {_key: bazKey, _type: 'span', text: 'baz', marks: [], extra: 'x'},
+        {
+          _key: alienChildKey,
+          _type: 'alien-inline',
+          text: 'qux',
+          marks: [],
+          extra: 'x',
+        },
+        {_key: quxKey, _type: 'span', text: 'qux', marks: [], extra: 'x'},
+      ],
+    }
+    const plain = {
+      _key: plainKey,
+      _type: 'block',
+      style: 'normal',
+      markDefs: [],
+      children: [{_key: plainSpanKey, _type: 'span', text: 'foo', marks: []}],
+    }
+
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: defineSchema({
+        annotations: [{name: 'link'}],
+        inlineObjects: [{name: 'mention'}],
+      }),
+      initialValue: [rich, plain],
+    })
+
+    await userEvent.click(locator)
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([rich, plain])
+    })
+
+    const dragSelection = {
+      anchor: {path: [{_key: richKey}, 'children', {_key: fooKey}], offset: 0},
+      focus: {path: [{_key: richKey}, 'children', {_key: quxKey}], offset: 3},
+    }
+    const serialized = converterPortableText.serialize({
+      snapshot: {
+        ...editor.getSnapshot(),
+        context: {...editor.getSnapshot().context, selection: dragSelection},
+      },
+      event: {type: 'serialize', originEvent: 'drag.dragstart'},
+    })
+    if (serialized.type === 'serialization.failure') {
+      assert.fail(serialized.reason)
+    }
+    const dataTransfer = new DataTransfer()
+    dataTransfer.setData(serialized.mimeType, serialized.data)
+
+    const dropPoint = {
+      path: [{_key: plainKey}, 'children', {_key: plainSpanKey}],
+      offset: 3,
+    }
+    editor.send({
+      type: 'drag.drop',
+      originEvent: {dataTransfer},
+      dragOrigin: {selection: dragSelection},
+      position: {
+        block: 'end',
+        isEditor: false,
+        isContainer: false,
+        selection: {anchor: dropPoint, focus: dropPoint},
+      },
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([plain, rich])
+    })
+  })
+
+  test('Scenario: dragging a whole block object at root keeps the fields the schema does not declare', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const widgetKey = keyGenerator()
+    const plainKey = keyGenerator()
+    const plainSpanKey = keyGenerator()
+
+    const widget = {
+      _key: widgetKey,
+      _type: 'widget',
+      style: 'alien',
+      listItem: 'alien',
+      extra: 'x',
+    }
+    const plain = {
+      _key: plainKey,
+      _type: 'block',
+      style: 'normal',
+      markDefs: [],
+      children: [{_key: plainSpanKey, _type: 'span', text: 'foo', marks: []}],
+    }
+
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: defineSchema({
+        blockObjects: [{name: 'widget'}],
+      }),
+      initialValue: [widget, plain],
+    })
+
+    await userEvent.click(locator)
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([widget, plain])
+    })
+
+    const dragSelection = {
+      anchor: {path: [{_key: widgetKey}], offset: 0},
+      focus: {path: [{_key: widgetKey}], offset: 0},
+    }
+    const serialized = converterPortableText.serialize({
+      snapshot: {
+        ...editor.getSnapshot(),
+        context: {...editor.getSnapshot().context, selection: dragSelection},
+      },
+      event: {type: 'serialize', originEvent: 'drag.dragstart'},
+    })
+    if (serialized.type === 'serialization.failure') {
+      assert.fail(serialized.reason)
+    }
+    const dataTransfer = new DataTransfer()
+    dataTransfer.setData(serialized.mimeType, serialized.data)
+
+    const dropPoint = {
+      path: [{_key: plainKey}, 'children', {_key: plainSpanKey}],
+      offset: 3,
+    }
+    editor.send({
+      type: 'drag.drop',
+      originEvent: {dataTransfer},
+      dragOrigin: {selection: dragSelection},
+      position: {
+        block: 'end',
+        isEditor: false,
+        isContainer: false,
+        selection: {anchor: dropPoint, focus: dropPoint},
+      },
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([plain, widget])
+    })
+  })
+
+  test('Scenario: dragging a whole callout keeps the fields its own type and its content do not declare', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const linkKey = keyGenerator()
+    const calloutKey = keyGenerator()
+    const richKey = keyGenerator()
+    const fooKey = keyGenerator()
+    const barKey = keyGenerator()
+    const mentionKey = keyGenerator()
+    const bazKey = keyGenerator()
+    const widgetKey = keyGenerator()
+    const alienContentKey = keyGenerator()
+    const plainKey = keyGenerator()
+    const plainSpanKey = keyGenerator()
+
+    const callout = {
+      _key: calloutKey,
+      _type: 'callout',
+      style: 'alien',
+      listItem: 'alien',
+      extra: 'x',
+      content: [
+        {
+          _key: richKey,
+          _type: 'block',
+          style: 'alien',
+          listItem: 'alien',
+          extra: 'x',
+          markDefs: [{_key: linkKey, _type: 'link', extra: 'x'}],
+          children: [
+            {_key: fooKey, _type: 'span', text: 'foo', marks: [], extra: 'x'},
+            {
+              _key: barKey,
+              _type: 'span',
+              text: 'bar',
+              marks: [linkKey],
+              extra: 'x',
+            },
+            {_key: mentionKey, _type: 'mention', extra: 'x'},
+            {_key: bazKey, _type: 'span', text: 'baz', marks: [], extra: 'x'},
+          ],
+        },
+        {_key: widgetKey, _type: 'widget', extra: 'x'},
+        {_key: alienContentKey, _type: 'alien-content', extra: 'x'},
+      ],
+    }
+    const plain = {
+      _key: plainKey,
+      _type: 'block',
+      style: 'normal',
+      markDefs: [],
+      children: [{_key: plainSpanKey, _type: 'span', text: 'foo', marks: []}],
+    }
+
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: defineSchema({
+        annotations: [{name: 'link'}],
+        inlineObjects: [{name: 'mention'}],
+        blockObjects: [
+          {name: 'widget'},
+          {
+            name: 'callout',
+            fields: [
+              {
+                name: 'content',
+                type: 'array',
+                of: [{type: 'block'}, {type: 'widget'}],
+              },
+            ],
+          },
+        ],
+      }),
+      initialValue: [callout, plain],
+      children: (
+        <NodePlugin
+          nodes={[defineContainer({type: 'callout', arrayField: 'content'})]}
+        />
+      ),
+    })
+
+    await userEvent.click(locator)
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([callout, plain])
+    })
+
+    const dragSelection = {
+      anchor: {path: [{_key: calloutKey}], offset: 0},
+      focus: {path: [{_key: calloutKey}], offset: 0},
+    }
+    const serialized = converterPortableText.serialize({
+      snapshot: {
+        ...editor.getSnapshot(),
+        context: {...editor.getSnapshot().context, selection: dragSelection},
+      },
+      event: {type: 'serialize', originEvent: 'drag.dragstart'},
+    })
+    if (serialized.type === 'serialization.failure') {
+      assert.fail(serialized.reason)
+    }
+    const dataTransfer = new DataTransfer()
+    dataTransfer.setData(serialized.mimeType, serialized.data)
+
+    const dropPoint = {
+      path: [{_key: plainKey}, 'children', {_key: plainSpanKey}],
+      offset: 3,
+    }
+    editor.send({
+      type: 'drag.drop',
+      originEvent: {dataTransfer},
+      dragOrigin: {selection: dragSelection},
+      position: {
+        block: 'end',
+        isEditor: false,
+        isContainer: false,
+        selection: {anchor: dropPoint, focus: dropPoint},
+      },
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([plain, callout])
+    })
+  })
+
+  test('Scenario: dragging a whole text block inside a callout keeps the fields the schema does not declare and one undo restores the pre-drop value', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const linkKey = keyGenerator()
+    const calloutKey = keyGenerator()
+    const richKey = keyGenerator()
+    const fooKey = keyGenerator()
+    const barKey = keyGenerator()
+    const mentionKey = keyGenerator()
+    const bazKey = keyGenerator()
+    const plainKey = keyGenerator()
+    const plainSpanKey = keyGenerator()
+
+    const rich = {
+      _key: richKey,
+      _type: 'block',
+      style: 'alien',
+      listItem: 'alien',
+      extra: 'x',
+      markDefs: [{_key: linkKey, _type: 'link', extra: 'x'}],
+      children: [
+        {_key: fooKey, _type: 'span', text: 'foo', marks: [], extra: 'x'},
+        {
+          _key: barKey,
+          _type: 'span',
+          text: 'bar',
+          marks: [linkKey],
+          extra: 'x',
+        },
+        {_key: mentionKey, _type: 'mention', extra: 'x'},
+        {_key: bazKey, _type: 'span', text: 'baz', marks: [], extra: 'x'},
+      ],
+    }
+    const plain = {
+      _key: plainKey,
+      _type: 'block',
+      style: 'normal',
+      markDefs: [],
+      children: [{_key: plainSpanKey, _type: 'span', text: 'foo', marks: []}],
+    }
+    const callout = {
+      _key: calloutKey,
+      _type: 'callout',
+      content: [rich, plain],
+    }
+
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: defineSchema({
+        annotations: [{name: 'link'}],
+        inlineObjects: [{name: 'mention'}],
+        blockObjects: [
+          {
+            name: 'callout',
+            fields: [{name: 'content', type: 'array', of: [{type: 'block'}]}],
+          },
+        ],
+      }),
+      initialValue: [callout],
+      children: (
+        <NodePlugin
+          nodes={[defineContainer({type: 'callout', arrayField: 'content'})]}
+        />
+      ),
+    })
+
+    await userEvent.click(locator)
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([callout])
+    })
+
+    const richPath = [{_key: calloutKey}, 'content', {_key: richKey}]
+    const dragSelection = {
+      anchor: {path: [...richPath, 'children', {_key: fooKey}], offset: 0},
+      focus: {path: [...richPath, 'children', {_key: bazKey}], offset: 3},
+    }
+    const serialized = converterPortableText.serialize({
+      snapshot: {
+        ...editor.getSnapshot(),
+        context: {...editor.getSnapshot().context, selection: dragSelection},
+      },
+      event: {type: 'serialize', originEvent: 'drag.dragstart'},
+    })
+    if (serialized.type === 'serialization.failure') {
+      assert.fail(serialized.reason)
+    }
+    const dataTransfer = new DataTransfer()
+    dataTransfer.setData(serialized.mimeType, serialized.data)
+
+    const dropPoint = {
+      path: [
+        {_key: calloutKey},
+        'content',
+        {_key: plainKey},
+        'children',
+        {_key: plainSpanKey},
+      ],
+      offset: 3,
+    }
+    editor.send({
+      type: 'drag.drop',
+      originEvent: {dataTransfer},
+      dragOrigin: {selection: dragSelection},
+      position: {
+        block: 'end',
+        isEditor: false,
+        isContainer: false,
+        selection: {anchor: dropPoint, focus: dropPoint},
+      },
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {_key: calloutKey, _type: 'callout', content: [plain, rich]},
+      ])
+    })
+
+    editor.send({type: 'history.undo'})
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([callout])
     })
   })
 
