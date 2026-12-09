@@ -23,7 +23,7 @@ export function createMarkdownLinkRule(config: {
     // and has no space or ASCII control character. A backslash escapes the
     // character after it.
     // oxlint-disable-next-line no-control-regex -- CommonMark excludes ASCII control characters from a link destination
-    on: /\[(?<text>[^[\]]+)]\((?:<(?<angleHref>(?:\\.|[^<>\\\n\r])*)>|(?<href>(?!<)[^\x00-\x20\x7F]+))\)/,
+    on: /\[(?<text>[^[\]\n]+)]\((?:<(?<angleHref>(?:\\.|[^<>\\\n\r])*)>|(?<href>(?!<)[^\x00-\x20\x7F]+))\)/,
     // The rule annotates the text and deletes only the markers and the href
     // region, so an inline object inside the link TEXT is harmless and the
     // link must fire. The unlisted `href` group stays protected: deleting

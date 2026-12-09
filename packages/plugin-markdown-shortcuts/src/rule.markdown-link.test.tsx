@@ -78,3 +78,29 @@ test.each([
     })
   },
 )
+
+test('Scenario: link text with a soft break stays as typed', async () => {
+  const {editor, locator} = await createTestEditor({
+    children: <InputRulePlugin rules={[markdownLinkRule]} />,
+    schemaDefinition: defineSchema({
+      annotations: [{name: 'link', fields: [{name: 'href', type: 'string'}]}],
+    }),
+  })
+
+  await userEvent.click(locator)
+  await userEvent.type(locator, '[[foo{Shift>}{Enter}{/Shift}bar](baz)')
+
+  await vi.waitFor(() => {
+    expect(editor.getSnapshot().context.value).toEqual([
+      {
+        _type: 'block',
+        _key: 'k0',
+        children: [
+          {_type: 'span', _key: 'k1', text: '[foo\nbar](baz)', marks: []},
+        ],
+        markDefs: [],
+        style: 'normal',
+      },
+    ])
+  })
+})
