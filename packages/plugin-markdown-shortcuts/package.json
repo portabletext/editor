@@ -1,6 +1,6 @@
 {
   "name": "@portabletext/plugin-markdown-shortcuts",
-  "version": "9.0.34",
+  "version": "9.0.35",
   "description": "Format as you type with Markdown shortcuts",
   "keywords": [
     "behaviors",
