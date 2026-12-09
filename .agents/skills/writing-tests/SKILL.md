@@ -21,8 +21,8 @@ When scaffolding a new package, mirror `plugin-paste-link`'s vitest config: a `b
 ## Choosing the form
 
 - When textspec can state the case (the document and selection before, the action, the document and selection after), write it as a Gherkin scenario using the existing steps. Editor scenarios go in `gherkin-spec/`, plugin scenarios in a `.feature` next to the plugin source.
-- When textspec can't state it (emitted events or patches, paths, or anything else outside the notation), write a plain test with every value written out, even when that makes the file long. Don't bend a scenario to fit by adding steps that take or check JSON.
-- No `.each` whose rows are built by helpers. A table of fixture builders, path builders and wrappers makes the reader assemble each case in their head. Write each case out as its own test.
+- When textspec can't state it (emitted events or patches, paths, or anything else outside the notation), write a plain test with every value it is about written out, even when that makes the file long (see Assertions for the constructors and setup that may stay). Don't bend a scenario to fit by adding steps that take or check JSON.
+- No `.each` whose rows hide each case behind path builders or wrappers. Short constructors for a uniform shape are fine in a table (see Assertions).
 
 ## Harnesses
 
@@ -50,8 +50,9 @@ When scaffolding a new package, mirror `plugin-paste-link`'s vitest config: a `b
 
 - Assert **complete literal values with `toEqual`**: the full value array, the full event array, the full operation objects. Deterministic keys make this possible. A full-value assertion pins ordering, count, and content at once, and drift shows up as a readable diff.
 - Do **not** build summarizer helpers (string transcripts, custom matchers, mapping functions) between the collected data and the assertion. The reader should see exactly what the editor emitted.
-- Do **not** build values, paths or fixtures with your own functions, whether in the test file or imported (`block(key, text)`, `spanPath(blockKey, spanKey)`, a `createSnapshot(schema)` wrapper around `createTestSnapshot`). Call the harnesses above directly and write their inputs out: every block, path and schema at the place the test uses it, even when the same value appears in several tests. A builder makes the reader run it in their head to see what the test does.
-- The exception is a helper that drives a real mechanism, where writing it out would bury the test's intent under the steps: a fuzz generator, or delivering held patches between two editors in a race test. It builds nothing the test asserts on, and its name says what it does.
+- Do **not** build the value a test is about with your own functions, whether in the test file or imported: a path builder (`spanPath(blockKey, spanKey)`), a one-off fixture, a wrapper around a harness (`createSnapshot(schema)` around `createTestSnapshot`). Write those out at the place the test uses them. A builder there makes the reader run it in their head to see what the test does.
+- A short constructor for a uniform shape that many tests or table rows repeat (`block(key, text)`) may stay in the test file, below the tests. Its body is a plain literal, and every value that differs between cases is passed in as an argument. A setup that several tests share may stay too. Writing either out at every site buries what differs between cases under boilerplate.
+- A helper that drives a real mechanism may also stay, where writing it out would bury the test's intent under the steps: a fuzz generator, or delivering held patches between two editors in a race test. It builds nothing the test asserts on, and its name says what it does.
 - `expect.objectContaining`, `expect.arrayContaining`, `expect.any`, `expect.anything`, `toMatchObject`, and `toBeDefined` are banned. The `pte/no-weak-value-assertions` lint rule fails on them in every test file.
 - A field that looks variable is almost always a key. Build the editor with `createTestKeyGenerator` and assert the generated keys literally. Create the key generator and fixtures inside each test, so the keys a test sees never depend on which tests ran before it.
 - `expect.stringContaining` and `expect.stringMatching` stay allowed for error and warning text, where the full message would couple the test to its wording.
