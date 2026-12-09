@@ -11,7 +11,7 @@
     "seed": "node --env-file=.env.local scripts/seed.mjs"
   },
   "dependencies": {
-    "@portabletext/block-tools": "workspace:*",
+    "@portabletext/block-tools": "^6.0.11",
     "@portabletext/editor": "workspace:*",
     "@portabletext/html": "workspace:*",
     "@portabletext/patches": "workspace:*",
@@ -22,7 +22,7 @@
     "@portabletext/plugin-paste-link": "workspace:*",
     "@portabletext/plugin-table": "workspace:*",
     "@portabletext/plugin-typography": "workspace:*",
-    "@portabletext/sanity-bridge": "workspace:*",
+    "@portabletext/sanity-bridge": "^5.0.4",
     "@sanity/vision": "6.12.0",
     "react": "catalog:",
     "react-dom": "catalog:",

@@ -28,8 +28,8 @@ export interface BlockNormalizationOptions {
   keyGenerator?: () => string
 }
 
-// Keep in sync with `packages/block-tools/src/util/normalizeBlock.ts`, the
-// public copy: exporting this one would add permanent public API to
+// Keep in sync with `src/util/normalizeBlock.ts` in `portabletext/block-tools`,
+// the public copy: exporting this one would add permanent public API to
 // `@portabletext/html`.
 /**
  * Normalizes a block by ensuring it has a `_key` property. If the block is a
