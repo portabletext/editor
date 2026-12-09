@@ -11,11 +11,13 @@ Feature: Markdown Link Rule
     Then the editor state is <new state>
 
     Examples:
-      | state                | inserted text | new state                           |
-      | "B: \[foo\](bar"     | ")"           | "B: [@link _key=\"k4\":foo]new"     |
-      | "B: \[\[foo\](bar"   | ")"           | "B: \[[@link _key=\"k4\":foo]new\|" |
-      | "B: \[f\[oo\](bar"   | ")"           | "B: \[f[@link _key=\"k4\":oo]new\|" |
-      | "B: \[f\[\]oo\](bar" | ")"           | "B: \[f\[\]oo\](bar)new\|"          |
+      | state                  | inserted text | new state                           |
+      | "B: \[foo\](bar"       | ")"           | "B: [@link _key=\"k4\":foo]new"     |
+      | "B: \[\[foo\](bar"     | ")"           | "B: \[[@link _key=\"k4\":foo]new\|" |
+      | "B: \[f\[oo\](bar"     | ")"           | "B: \[f[@link _key=\"k4\":oo]new\|" |
+      | "B: \[f\[\]oo\](bar"   | ")"           | "B: \[f\[\]oo\](bar)new\|"          |
+      | "B: \[foo\](bar baz"   | ")"           | "B: \[foo\](bar baz)new\|"          |
+      | "B: \[foo\](<bar baz>" | ")"           | "B: [@link _key=\"k4\":foo]new"     |
 
   Scenario: Preserving decorator in link text
     Given the editor state is "B: \[foo\](bar"
