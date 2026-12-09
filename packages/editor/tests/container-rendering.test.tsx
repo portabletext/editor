@@ -1300,6 +1300,160 @@ describe('self-referential containers', () => {
   })
 })
 
+const renamedSchemaDefinition = defineSchema({
+  blockObjects: [
+    {
+      name: 'callout',
+      fields: [
+        {
+          name: 'content',
+          type: 'array',
+          of: [{type: 'block', name: 'paragraph'}],
+        },
+      ],
+    },
+  ],
+})
+
+const unrenamedSchemaDefinition = defineSchema({
+  blockObjects: [
+    {
+      name: 'callout',
+      fields: [{name: 'content', type: 'array', of: [{type: 'block'}]}],
+    },
+  ],
+})
+
+const renamedCalloutContainer = defineContainer({
+  type: 'callout',
+  arrayField: 'content',
+  of: [defineTextBlock({type: 'paragraph'})],
+  render: ({attributes, children}) => (
+    <div data-testid="callout" {...attributes}>
+      {children}
+    </div>
+  ),
+})
+
+const unrenamedCalloutContainer = defineContainer({
+  type: 'callout',
+  arrayField: 'content',
+  of: [defineTextBlock({type: 'block'})],
+  render: ({attributes, children}) => (
+    <div data-testid="callout" {...attributes}>
+      {children}
+    </div>
+  ),
+})
+
+describe('renamed text block in a container', () => {
+  test('Scenario: A text block renamed by the field renders as a text block', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const {locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: renamedSchemaDefinition,
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: calloutKey,
+          content: [
+            {
+              _type: 'paragraph',
+              _key: blockKey,
+              children: [
+                {_type: 'span', _key: spanKey, text: 'foo', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ],
+      children: <NodePlugin nodes={[renamedCalloutContainer]} />,
+    })
+
+    await vi.waitFor(() => {
+      expect(
+        normalizeInnerHTML(locator.getByTestId('callout').element().outerHTML),
+      ).toEqual(
+        [
+          '<div data-testid="callout" data-pt-block="container" data-pt-path="[_key==&quot;k0&quot;]">',
+          '<div',
+          ' data-pt-path="[_key==&quot;k0&quot;].content[_key==&quot;k1&quot;]"',
+          ' data-pt-block="text">',
+          '<span',
+          ' data-pt-path="[_key==&quot;k0&quot;].content[_key==&quot;k1&quot;].children[_key==&quot;k2&quot;]"',
+          ' data-pt-inline="span">',
+          '<span data-pt-marks="true">',
+          '<span data-pt-text="true">',
+          'foo',
+          '</span>',
+          '</span>',
+          '</span>',
+          '</div>',
+          '</div>',
+        ].join(''),
+      )
+    })
+  })
+
+  test('Scenario: An unrenamed text block in the same container renders as a text block', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const {locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: unrenamedSchemaDefinition,
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: calloutKey,
+          content: [
+            {
+              _type: 'block',
+              _key: blockKey,
+              children: [
+                {_type: 'span', _key: spanKey, text: 'foo', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ],
+      children: <NodePlugin nodes={[unrenamedCalloutContainer]} />,
+    })
+
+    await vi.waitFor(() => {
+      expect(
+        normalizeInnerHTML(locator.getByTestId('callout').element().outerHTML),
+      ).toEqual(
+        [
+          '<div data-testid="callout" data-pt-block="container" data-pt-path="[_key==&quot;k0&quot;]">',
+          '<div',
+          ' data-pt-path="[_key==&quot;k0&quot;].content[_key==&quot;k1&quot;]"',
+          ' data-pt-block="text">',
+          '<span',
+          ' data-pt-path="[_key==&quot;k0&quot;].content[_key==&quot;k1&quot;].children[_key==&quot;k2&quot;]"',
+          ' data-pt-inline="span">',
+          '<span data-pt-marks="true">',
+          '<span data-pt-text="true">',
+          'foo',
+          '</span>',
+          '</span>',
+          '</span>',
+          '</div>',
+          '</div>',
+        ].join(''),
+      )
+    })
+  })
+})
+
 function textBlock(blockKey: string, spanKey: string, text: string) {
   return {
     _type: 'block',

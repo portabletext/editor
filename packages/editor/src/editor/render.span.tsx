@@ -1,5 +1,4 @@
 import type {PortableTextSpan} from '@portabletext/schema'
-import {isTextBlock} from '@portabletext/schema'
 import {useContext, useRef, type ReactElement} from 'react'
 import type {RenderLeafProps} from '../engine/react/components/editable'
 import {serializePath} from '../paths/serialize-path'
@@ -8,11 +7,13 @@ import type {
   DecoratorRenderProps,
   SpanRenderProps,
 } from '../renderers/renderer.types'
+import {isTextBlockIn} from '../schema/is-text-block-type'
 import type {EditorSchema} from './editor-schema'
 import {
   findPositionalAnnotationOverride,
   findPositionalDecoratorOverride,
 } from './find-positional-override'
+import {useParentContainer} from './parent-container-context'
 import {ParentTextBlockContext} from './parent-text-block-context'
 import {
   renderDefaultAnnotation,
@@ -36,8 +37,11 @@ interface RenderSpanProps extends RenderLeafProps {
 export function RenderSpan(props: RenderSpanProps) {
   const schema = props.schema
   const spanRef = useRef<HTMLElement>(null)
+  const parentContainer = useParentContainer()
   const parent = props.children.props.parent
-  const block = parent && isTextBlock({schema}, parent) ? parent : undefined
+  const block = isTextBlockIn(schema, parentContainer?.field.of, parent)
+    ? parent
+    : undefined
   const child = block?.children.find(
     (_child) => _child._key === props.leaf._key,
   )

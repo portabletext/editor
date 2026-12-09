@@ -1,11 +1,12 @@
-import {isTextBlock} from '@portabletext/schema'
 import type {
   PortableTextObject,
   PortableTextTextBlock,
 } from '@portabletext/schema'
 import {isInline as isInlinePath} from '@portabletext/traversal'
 import React, {type JSX} from 'react'
+import {useParentContainer} from '../../../editor/parent-container-context'
 import {serializePath} from '../../../paths/serialize-path'
+import {isTextBlockIn} from '../../../schema/is-text-block-type'
 import {getTextBlockSpanText} from '../../../utils/util.get-text-block-span-text'
 import {isElementDecorationsEqual} from '../../dom/utils/range-list'
 import type {Path} from '../../interfaces/path'
@@ -50,6 +51,7 @@ const Element = (props: {
   } = props
   const dataPath = serializePath(props.path)
   const editor = useEngineStatic()
+  const parentContainer = useParentContainer()
   const isInline = isInlinePath(editor.snapshot, props.path)
   const decorations = useDecorations(element, props.path, parentDecorations)
   const children = useChildren(
@@ -79,7 +81,11 @@ const Element = (props: {
   // for text direction.
   if (
     !isInline &&
-    isTextBlock({schema: editor.snapshot.context.schema}, element)
+    isTextBlockIn(
+      editor.snapshot.context.schema,
+      parentContainer?.field.of,
+      element,
+    )
   ) {
     const text = getTextBlockSpanText(
       {schema: editor.snapshot.context.schema},

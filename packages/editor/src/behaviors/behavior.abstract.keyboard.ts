@@ -1,8 +1,10 @@
 import {createKeyboardShortcut} from '@portabletext/keyboard-shortcuts'
+import {isSpan} from '@portabletext/schema'
 import {
   getEnclosingBlock,
   getLeaf,
   getSibling,
+  getTextBlock,
   getBlock,
 } from '@portabletext/traversal'
 import {defaultKeyboardShortcuts} from '../editor/default-keyboard-shortcuts'
@@ -11,7 +13,6 @@ import {getFocusTextBlock} from '../selectors/selector.get-focus-text-block'
 import {isSelectionCollapsed} from '../selectors/selector.is-selection-collapsed'
 import {isSelectionExpanded} from '../selectors/selector.is-selection-expanded'
 import {getBlockEndPoint} from '../utils/util.get-block-end-point'
-import {getBlockStartPoint} from '../utils/util.get-block-start-point'
 import {isEmptyTextBlock} from '../utils/util.is-empty-text-block'
 import {raise} from './behavior.types.action'
 import {defineBehavior} from './behavior.types.behavior'
@@ -157,15 +158,29 @@ export const abstractKeyboardBehaviors = [
         return false
       }
 
+      // A container field can accept text blocks under more than one
+      // name, so whether a block is a text block depends on its position,
+      // not on a name a sub-schema derived from the field can carry.
+      const startTextBlock = getTextBlock(snapshot, startBlock.path)
+      const endTextBlock = getTextBlock(snapshot, endBlock.path)
+      const firstChild = startTextBlock?.node.children.at(0)
+      const lastChild = endTextBlock?.node.children.at(-1)
+
       return {
-        anchor: getBlockStartPoint({
-          context: snapshot.context,
-          block: startBlock,
-        }),
-        focus: getBlockEndPoint({
-          context: snapshot.context,
-          block: endBlock,
-        }),
+        anchor: firstChild
+          ? {
+              path: [...startBlock.path, 'children', {_key: firstChild._key}],
+              offset: 0,
+            }
+          : {path: startBlock.path, offset: 0},
+        focus: lastChild
+          ? {
+              path: [...endBlock.path, 'children', {_key: lastChild._key}],
+              offset: isSpan(snapshot.context, lastChild)
+                ? lastChild.text.length
+                : 0,
+            }
+          : {path: endBlock.path, offset: 0},
       }
     },
     actions: [

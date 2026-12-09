@@ -1,7 +1,8 @@
-import {isTextBlock, isTypedObject} from '@portabletext/schema'
+import {isTypedObject} from '@portabletext/schema'
 import {getContainerChildren} from '@portabletext/traversal'
 import type {EditorSchema} from '../editor/editor-schema'
 import type {Node} from '../engine/interfaces/node'
+import {isTextBlockIn} from '../schema/is-text-block-type'
 import type {
   Containers,
   RegisteredContainer,
@@ -43,7 +44,7 @@ export function getNodeChildren(
   }
 
   // Text blocks store children in .children
-  if (isTextBlock(context, node)) {
+  if (isTextBlockIn(context.schema, parent?.field.of, node)) {
     return {
       children: node.children,
       fieldName: 'children',
