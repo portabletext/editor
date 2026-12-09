@@ -44,6 +44,7 @@ Feature({
             unorderedList={({context}) =>
               context.schema.lists.find((list) => list.name === 'bullet')?.name
             }
+            linkObject={({props}) => ({_type: 'link', href: props.href})}
             orderedList={({context}) =>
               context.schema.lists.find((list) => list.name === 'number')?.name
             }
