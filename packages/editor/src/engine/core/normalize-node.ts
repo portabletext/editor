@@ -5,7 +5,7 @@ import {
 } from '@portabletext/repair'
 import {
   isObjectNode,
-  isTextBlock,
+  isTypedObject,
   type PortableTextBlock,
 } from '@portabletext/schema'
 import {
@@ -248,19 +248,19 @@ function* getStructuralEntries(
     })
   } else if (
     kind === 'text block' &&
-    isTextBlock(editor.snapshot.context, node)
+    isTypedObject(node) &&
+    Array.isArray(node['children'])
   ) {
-    if (Array.isArray(node.children)) {
-      arrays.push({
-        value: node.children,
-        path: [...path, 'children'],
-        keysChildren: true,
-      })
-    }
-    if (Array.isArray(node.markDefs)) {
+    arrays.push({
+      value: node['children'],
+      path: [...path, 'children'],
+      keysChildren: true,
+    })
+    const markDefs = node['markDefs']
+    if (Array.isArray(markDefs)) {
       // Annotations are never keyed by the normalizer.
       arrays.push({
-        value: node.markDefs,
+        value: markDefs,
         path: [...path, 'markDefs'],
         keysChildren: false,
       })

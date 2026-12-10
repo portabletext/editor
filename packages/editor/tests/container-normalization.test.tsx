@@ -4,7 +4,7 @@ import {createTestKeyGenerator} from '@portabletext/test'
 import {describe, expect, test, vi} from 'vitest'
 import {EventListenerPlugin} from '../src/plugins/plugin.event-listener'
 import {NodePlugin} from '../src/plugins/plugin.node'
-import {defineContainer} from '../src/renderers/renderer.types'
+import {defineContainer, defineTextBlock} from '../src/renderers/renderer.types'
 import {createTestEditor} from '../src/test/vitest'
 
 const schemaDefinition = defineSchema({
@@ -4163,6 +4163,209 @@ describe('container normalization', () => {
           ],
         },
         {type: 'set', path: [{_key: blockKey}, 'style'], value: 'h1'},
+      ])
+    })
+  })
+})
+
+const renamedSchemaDefinition = defineSchema({
+  annotations: [{name: 'link', fields: [{name: 'href', type: 'string'}]}],
+  blockObjects: [
+    {
+      name: 'callout',
+      fields: [
+        {
+          name: 'content',
+          type: 'array',
+          of: [{type: 'block', name: 'paragraph'}],
+        },
+      ],
+    },
+  ],
+})
+
+const renamedCalloutContainer = defineContainer({
+  type: 'callout',
+  arrayField: 'content',
+  of: [defineTextBlock({type: 'paragraph'})],
+  render: ({children}) => <>{children}</>,
+})
+
+describe('non-object entries in a text block the container field renames', () => {
+  test('Scenario: A `null` entry in the `markDefs` of a renamed text block is removed on load', async () => {
+    const patches: Array<Patch> = []
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const paragraphKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const linkKey = keyGenerator()
+
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: renamedSchemaDefinition,
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: calloutKey,
+          content: [
+            {
+              _type: 'paragraph',
+              _key: paragraphKey,
+              children: [
+                {_type: 'span', _key: spanKey, text: 'foo', marks: [linkKey]},
+              ],
+              markDefs: [{_type: 'link', _key: linkKey, href: 'foo'}, null!],
+              style: 'normal',
+            },
+          ],
+        },
+      ],
+      children: (
+        <>
+          <EventListenerPlugin
+            on={(event) => {
+              if (event.type === 'change' && event.origin === 'local') {
+                for (const changePatch of event.patches) {
+                  const {origin: _, ...patch} = changePatch
+                  patches.push(patch)
+                }
+              }
+            }}
+          />
+          <NodePlugin nodes={[renamedCalloutContainer]} />
+        </>
+      ),
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: calloutKey,
+          content: [
+            {
+              _type: 'paragraph',
+              _key: paragraphKey,
+              children: [
+                {_type: 'span', _key: spanKey, text: 'foo', marks: [linkKey]},
+              ],
+              markDefs: [{_type: 'link', _key: linkKey, href: 'foo'}],
+              style: 'normal',
+            },
+          ],
+        },
+      ])
+      expect(patches).toEqual([
+        {
+          type: 'unset',
+          path: [
+            {_key: calloutKey},
+            'content',
+            {_key: paragraphKey},
+            'markDefs',
+            1,
+          ],
+        },
+      ])
+    })
+  })
+
+  test('Scenario: A `null` entry an incoming patch puts in the `children` of a renamed text block is removed', async () => {
+    const patches: Array<Patch> = []
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const paragraphKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const initialValue = [
+      {
+        _type: 'callout',
+        _key: calloutKey,
+        content: [
+          {
+            _type: 'paragraph',
+            _key: paragraphKey,
+            children: [{_type: 'span', _key: spanKey, text: 'foo', marks: []}],
+            markDefs: [],
+            style: 'normal',
+          },
+        ],
+      },
+    ]
+
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: renamedSchemaDefinition,
+      initialValue,
+      children: (
+        <>
+          <EventListenerPlugin
+            on={(event) => {
+              if (event.type === 'change' && event.origin === 'local') {
+                for (const changePatch of event.patches) {
+                  const {origin: _, ...patch} = changePatch
+                  patches.push(patch)
+                }
+              }
+            }}
+          />
+          <NodePlugin nodes={[renamedCalloutContainer]} />
+        </>
+      ),
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual(initialValue)
+    })
+
+    editor.send({
+      type: 'apply',
+      patches: [
+        {
+          type: 'set',
+          path: [
+            {_key: calloutKey},
+            'content',
+            {_key: paragraphKey},
+            'children',
+          ],
+          value: [
+            {_type: 'span', _key: spanKey, text: 'foo', marks: []},
+            null!,
+          ],
+          origin: 'remote',
+        },
+      ],
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: calloutKey,
+          content: [
+            {
+              _type: 'paragraph',
+              _key: paragraphKey,
+              children: [
+                {_type: 'span', _key: spanKey, text: 'foo', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ])
+      expect(patches).toEqual([
+        {
+          type: 'unset',
+          path: [
+            {_key: calloutKey},
+            'content',
+            {_key: paragraphKey},
+            'children',
+            1,
+          ],
+        },
       ])
     })
   })
