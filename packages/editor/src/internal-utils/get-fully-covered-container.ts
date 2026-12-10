@@ -115,5 +115,5 @@ function fieldAcceptsTextBlock(
   if (!container) {
     return false
   }
-  return acceptsTextBlock(editor.snapshot.context.schema, container.field.of)
+  return acceptsTextBlock(container.field.of)
 }

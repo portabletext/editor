@@ -256,10 +256,7 @@ function getEscapeTarget(
       if (!isEditableContainer(snapshot, ancestorPath)) {
         return false
       }
-      return acceptsTextBlock(
-        snapshot.context.schema,
-        getEnclosingContainer(snapshot, ancestorPath)?.of,
-      )
+      return acceptsTextBlock(getEnclosingContainer(snapshot, ancestorPath)?.of)
     },
   })?.path
 }
