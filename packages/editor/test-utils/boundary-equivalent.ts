@@ -1,8 +1,7 @@
 import {isSpan} from '@portabletext/schema'
-import {getSibling, getSpan} from '@portabletext/traversal'
+import {getSibling, getSpan, type Containers} from '@portabletext/traversal'
 import type {EditorSchema} from '../src/editor/editor-schema'
 import type {Node} from '../src/engine/interfaces/node'
-import type {Containers} from '../src/schema/resolve-containers'
 import type {EditorSelection, EditorSelectionPoint} from '../src/types/editor'
 import {isEqualSelectionPoints} from '../src/utils/util.is-equal-selection-points'
 

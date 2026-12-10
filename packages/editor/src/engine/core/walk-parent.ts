@@ -2,12 +2,12 @@ import {isTypedObject} from '@portabletext/schema'
 import {
   walkPath,
   type NodeKind,
+  type RegisteredContainer,
   type TraversalSnapshot,
   type WalkedNode,
 } from '@portabletext/traversal'
 import {parseRangeSegment} from '../../internal-utils/range-segment'
 import {isTextBlockType} from '../../schema/is-text-block-type'
-import type {RegisteredContainer} from '../../schema/resolve-containers'
 import {isKeyedSegment} from '../../utils/util.is-keyed-segment'
 import type {Path} from '../interfaces/path'
 

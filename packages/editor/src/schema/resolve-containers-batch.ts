@@ -1,4 +1,5 @@
 import type {OfDefinition} from '@portabletext/schema'
+import type {Containers} from '@portabletext/traversal'
 import type {EditorSchema} from '../editor/editor-schema'
 import type {
   AnnotationConfig,
@@ -12,11 +13,7 @@ import type {
   TextBlockConfig,
 } from '../renderers/renderer.types'
 import {buildPublicContainers} from './build-public-containers'
-import type {
-  ChildArrayField,
-  Containers,
-  ResolvedContainers,
-} from './container-types'
+import type {ChildArrayField, ResolvedContainers} from './container-types'
 import {
   resolveContainerFieldResolution,
   type ContainerFieldFailure,

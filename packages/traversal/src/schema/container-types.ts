@@ -1,4 +1,3 @@
-// Keep in sync with `packages/editor/src/schema/container-types.ts`.
 import type {FieldDefinition, OfDefinition} from '@portabletext/schema'
 
 /**
