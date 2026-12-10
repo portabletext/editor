@@ -32,6 +32,7 @@
         "android/vite.config.ts",
         "android/page/editor.tsx",
         "android/page/gherkin.tsx",
+        "android/page/crash.tsx",
         "android/scripts/fixtures/suites/*.ts"
       ],
       "ignoreDependencies": [
