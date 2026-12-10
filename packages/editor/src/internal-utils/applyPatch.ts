@@ -252,6 +252,21 @@ function insertPatch(
   addressedByRootIndex: boolean,
 ) {
   const {items, position} = patch
+  const arrayFieldPath = patch.path.slice(0, -1)
+  const anchorSegment = patch.path.at(-1)
+  const siblings = getValue(editor.snapshot.context.value, arrayFieldPath)
+
+  if (
+    typeof anchorSegment === 'number' &&
+    Array.isArray(siblings) &&
+    anchorSegment >= siblings.length &&
+    !(siblings.length === 0 && anchorSegment === 0)
+  ) {
+    // Like Sanity, a numeric anchor has to address an item, so an index at
+    // or past the end changes nothing. The exception is `0` in an empty
+    // array, which names the item the insert puts there.
+    return false
+  }
 
   const editorWasEmptyBefore =
     patch.path.length === 1 &&
@@ -274,7 +289,6 @@ function insertPatch(
     ? editor.snapshot.context.value.at(0)?._key
     : undefined
 
-  const arrayFieldPath = patch.path.slice(0, -1)
   const replacedItemSegment =
     position === 'replace'
       ? getReplacedItemSegment(editor.snapshot.context.value, patch)

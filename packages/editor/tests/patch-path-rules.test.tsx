@@ -18,9 +18,6 @@ import {isRecord} from '../src/utils/asserters'
 import {isKeyedSegment} from '../src/utils/util.is-keyed-segment'
 
 const knownDifferences = new Set<PatchPathRule['id']>([
-  'index-3-insert-before',
-  'index-3-insert-after',
-  'index-3-insert-replace',
   'present-null-setIfMissing',
   'primitive-null-deep-setIfMissing',
   'path-number-explicit-unset',
@@ -36,9 +33,7 @@ const knownDifferences = new Set<PatchPathRule['id']>([
 
 const knownConsoleErrors: Partial<
   Record<PatchPathRule['id'], (path: string) => string>
-> = {
-  'index-3-insert-after': pastTheEnd,
-}
+> = {}
 
 const editorRows = patchPathRules
   // Sanity rejects these mutations, so they never reach the editor as remote patches.
@@ -3015,8 +3010,4 @@ function textBlock(key: string, children: Array<ReturnType<typeof span>>) {
 
 function span(key: string, text: string, marks: Array<string> = []) {
   return {_type: 'span', _key: key, text, marks}
-}
-
-function pastTheEnd(path: string) {
-  return `Cannot apply an "insert" operation at path ${path} because the destination is past the end of the node.`
 }
