@@ -21,8 +21,6 @@ const knownDifferences = new Set<PatchPathRule['id']>([
   'index-3-insert-before',
   'index-3-insert-after',
   'index-3-insert-replace',
-  'present-null-setIfMissing',
-  'primitive-null-deep-setIfMissing',
   'path-number-explicit-unset',
   'path-object-explicit-unset',
   'nested-array-insert-after',

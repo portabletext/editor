@@ -4416,7 +4416,7 @@ describe('event.patches', () => {
       })
     })
 
-    test('Scenario: Setting block object property where existing value is null is a noop', async () => {
+    test('Scenario: Setting block object property where existing value is null sets the value', async () => {
       const keyGenerator = createTestKeyGenerator()
       const imageKey = keyGenerator()
       const image = {
@@ -4448,7 +4448,13 @@ describe('event.patches', () => {
       })
 
       await vi.waitFor(() => {
-        expect(editor.getSnapshot().context.value).toEqual([image])
+        expect(editor.getSnapshot().context.value).toEqual([
+          {
+            _key: imageKey,
+            _type: 'image',
+            asset: {src: 'https://example.com/image-a.png'},
+          },
+        ])
       })
     })
 

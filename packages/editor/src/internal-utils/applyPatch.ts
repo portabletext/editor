@@ -398,12 +398,15 @@ function setPatch(
   editor: PortableTextEditorEngine,
   patch: SetPatch | SetIfMissingPatch,
 ) {
-  // For setIfMissing, check if the value at the target path already exists.
   if (patch.type === 'setIfMissing') {
+    // Like Sanity, a field holding `null` counts as missing, and so does a
+    // path below one, which `getValue` also resolves to `null`.
+    const currentValue = getValue(editor.snapshot.context.value, patch.path)
+
     if (
       patch.path.length === 0
         ? editor.snapshot.context.value.length > 0
-        : getValue(editor.snapshot.context.value, patch.path) !== undefined
+        : currentValue !== undefined && currentValue !== null
     ) {
       return false
     }
