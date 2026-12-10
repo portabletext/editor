@@ -11,6 +11,7 @@ import {
 import {defaultKeyboardShortcuts} from '../editor/default-keyboard-shortcuts'
 import type {Path} from '../engine/interfaces/path'
 import {createPlaceholderBlock} from '../internal-utils/create-placeholder-block'
+import {acceptsTextBlock} from '../schema/accepts-text-block'
 import {getEnclosingContainer} from '../schema/get-enclosing-container'
 import {getFocusTextBlock} from '../selectors/selector.get-focus-text-block'
 import {getLastBlock} from '../selectors/selector.get-last-block'
@@ -255,13 +256,9 @@ function getEscapeTarget(
       if (getContainer(snapshot, ancestorPath) === undefined) {
         return false
       }
-      const enclosing = getEnclosingContainer(snapshot, ancestorPath)
-      if (!enclosing) {
-        // The container is at root level; the editor root accepts text blocks.
-        return true
-      }
-      return enclosing.of.some(
-        (member) => member.type === snapshot.context.schema.block.name,
+      return acceptsTextBlock(
+        snapshot.context.schema,
+        getEnclosingContainer(snapshot, ancestorPath)?.of,
       )
     },
   })?.path
