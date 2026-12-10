@@ -14,6 +14,7 @@ import type {
 } from '../renderers/renderer.types'
 import {buildPublicContainers} from './build-public-containers'
 import type {ChildArrayField, ResolvedContainers} from './container-types'
+import {isTextBlockType} from './is-text-block-type'
 import {
   resolveContainerFieldResolution,
   type ContainerFieldFailure,
@@ -149,9 +150,12 @@ function isKnownLeafType(
 ): boolean {
   return (
     type === '*' ||
-    type === schema.block.name ||
+    isTextBlockType(schema, field.of, type) ||
     schema.blockObjects.some((blockObject) => blockObject.name === type) ||
-    field.of.some((member) => (member.name ?? member.type) === type)
+    field.of.some(
+      (member) =>
+        member.type !== 'block' && (member.name ?? member.type) === type,
+    )
   )
 }
 
