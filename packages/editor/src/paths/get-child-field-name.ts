@@ -1,8 +1,7 @@
-import {walkPath} from '@portabletext/traversal'
+import {walkPath, type Containers} from '@portabletext/traversal'
 import type {EditorSchema} from '../editor/editor-schema'
 import type {Node} from '../engine/interfaces/node'
 import type {Path} from '../engine/interfaces/path'
-import type {Containers} from '../schema/resolve-containers'
 import {walkedNode} from './walked-node'
 
 /**

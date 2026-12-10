@@ -46,7 +46,7 @@ function makeSnapshot(args: {
   const isAlreadyNarrow =
     first === undefined || !('container' in (first as object))
   const containers = isAlreadyNarrow
-    ? (args.containers as import('./container-types').Containers)
+    ? (args.containers as import('@portabletext/traversal').Containers)
     : buildPublicContainers(args.containers as ResolvedContainers)
   return {
     context: {

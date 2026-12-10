@@ -1,7 +1,10 @@
 import {isObjectNode} from '@portabletext/schema'
-import {getAncestors, type TraversalSnapshot} from '@portabletext/traversal'
+import {
+  getAncestors,
+  type RegisteredContainer,
+  type TraversalSnapshot,
+} from '@portabletext/traversal'
 import type {Path} from '../engine/interfaces/path'
-import type {RegisteredContainer} from './container-types'
 import {resolveContainerAt} from './resolve-container-at'
 
 /**

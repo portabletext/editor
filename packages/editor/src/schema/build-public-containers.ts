@@ -1,16 +1,16 @@
 import type {
+  Containers,
+  RegisteredContainer,
+  RegisteredPositional,
+} from '@portabletext/traversal'
+import type {
   BlockObjectConfig,
   ContainerConfig,
   InlineObjectConfig,
   SpanConfig,
   TextBlockConfig,
 } from '../renderers/renderer.types'
-import type {
-  Containers,
-  RegisteredContainer,
-  RegisteredPositional,
-  ResolvedContainers,
-} from './container-types'
+import type {ResolvedContainers} from './container-types'
 
 /**
  * Walk the rich {@link ResolvedContainers} tree and emit the public

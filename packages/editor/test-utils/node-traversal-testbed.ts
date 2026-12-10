@@ -1,10 +1,10 @@
 import {compileSchema, defineSchema} from '@portabletext/schema'
 import {createTestKeyGenerator} from '@portabletext/test'
+import type {RegisteredContainer} from '@portabletext/traversal'
 import type {EditorSchema} from '../src/editor/editor-schema'
 import {buildIndexMaps} from '../src/internal-utils/build-index-maps'
 import {IndexMap} from '../src/internal-utils/index-map'
 import {defineContainer, type Container} from '../src/renderers/renderer.types'
-import type {RegisteredContainer} from '../src/schema/container-types'
 import {resolveContainerField} from '../src/schema/resolve-container-field'
 
 /**

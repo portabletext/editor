@@ -1,6 +1,6 @@
 import type {PortableTextBlock} from '@portabletext/schema'
+import type {Containers} from '@portabletext/traversal'
 import type {Converter} from '../converters/converter.types'
-import type {Containers} from '../schema/resolve-containers'
 import type {EditorSelection} from '../types/editor'
 import type {PortableTextEditorEngine} from '../types/editor-engine'
 import type {EditorSchema} from './editor-schema'
@@ -19,7 +19,7 @@ export type EditorContext = {
    * Map of registered editable containers keyed by their bare
    * block-object `_type` (e.g. `'callout'`, `'table'`).
    *
-   * Each entry is a {@link RegisteredContainer} carrying `type`,
+   * Each entry is a `RegisteredContainer` carrying `type`,
    * the array `field` that holds the container's editable children,
    * and (when present) the nested positional `of` registrations the
    * engine consults when it descends into the container. The render

@@ -8,12 +8,14 @@
  */
 
 export type {
-  ChildArrayField,
   Containers,
-  RegisteredBlockObject,
   RegisteredContainer,
-  RegisteredInlineObject,
   RegisteredPositional,
+} from '@portabletext/traversal'
+export type {
+  ChildArrayField,
+  RegisteredBlockObject,
+  RegisteredInlineObject,
   RegisteredSpan,
   ResolvedContainers,
 } from './container-types'
