@@ -524,7 +524,7 @@ function clearContainerContents(
 
   const fieldName = container.field.name
 
-  if (acceptsTextBlock(editor.snapshot.context.schema, container.field.of)) {
+  if (acceptsTextBlock(container.field.of)) {
     let firstChild = getFirstChild(editor.snapshot, containerPath)
     while (firstChild) {
       removeNodeAt(editor, firstChild.path)
@@ -578,10 +578,7 @@ function parentAcceptsTextBlock(
   editor: PortableTextEditorEngine,
   path: Path,
 ): boolean {
-  return acceptsTextBlock(
-    editor.snapshot.context.schema,
-    getEnclosingContainer(editor.snapshot, path)?.of,
-  )
+  return acceptsTextBlock(getEnclosingContainer(editor.snapshot, path)?.of)
 }
 
 /**
