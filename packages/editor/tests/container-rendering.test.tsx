@@ -1335,6 +1335,26 @@ const renamedCalloutContainer = defineContainer({
   ),
 })
 
+const noTextBlockSchemaDefinition = defineSchema({
+  blockObjects: [
+    {
+      name: 'callout',
+      fields: [{name: 'content', type: 'array', of: [{type: 'image'}]}],
+    },
+    {name: 'image', fields: [{name: 'url', type: 'string'}]},
+  ],
+})
+
+const noTextBlockCalloutContainer = defineContainer({
+  type: 'callout',
+  arrayField: 'content',
+  render: ({attributes, children}) => (
+    <div data-testid="callout" {...attributes}>
+      {children}
+    </div>
+  ),
+})
+
 const unrenamedCalloutContainer = defineContainer({
   type: 'callout',
   arrayField: 'content',
@@ -1393,6 +1413,122 @@ describe('renamed text block in a container', () => {
           '</span>',
           '</span>',
           '</span>',
+          '</div>',
+          '</div>',
+        ].join(''),
+      )
+    })
+  })
+
+  test('Scenario: A node with the root block name in the same container renders as a block object', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const {locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: renamedSchemaDefinition,
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: calloutKey,
+          content: [
+            {
+              _type: 'block',
+              _key: blockKey,
+              children: [
+                {_type: 'span', _key: spanKey, text: 'foo', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ],
+      children: <NodePlugin nodes={[renamedCalloutContainer]} />,
+    })
+
+    await vi.waitFor(() => {
+      expect(
+        normalizeInnerHTML(locator.getByTestId('callout').element().outerHTML),
+      ).toEqual(
+        [
+          '<div data-testid="callout" data-pt-block="container" data-pt-path="[_key==&quot;k0&quot;]">',
+          '<div',
+          ' data-pt-path="[_key==&quot;k0&quot;].content[_key==&quot;k1&quot;]"',
+          ' data-pt-block="object">',
+          '<div',
+          ' data-pt-spacer="true"',
+          ' style="height: 0px; color: transparent; outline: none; position: absolute;">',
+          '<span>',
+          '<span data-pt-marks="true">',
+          '<span data-pt-zero-width="true">',
+          '﻿',
+          '</span>',
+          '</span>',
+          '</span>',
+          '</div>',
+          '<div contenteditable="false" draggable="true">',
+          '[block: k1]',
+          '</div>',
+          '</div>',
+          '</div>',
+        ].join(''),
+      )
+    })
+  })
+
+  test('Scenario: A node with the root block name in a container that declares no text block renders as a block object', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const {locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: noTextBlockSchemaDefinition,
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: calloutKey,
+          content: [
+            {
+              _type: 'block',
+              _key: blockKey,
+              children: [
+                {_type: 'span', _key: spanKey, text: 'foo', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ],
+      children: <NodePlugin nodes={[noTextBlockCalloutContainer]} />,
+    })
+
+    await vi.waitFor(() => {
+      expect(
+        normalizeInnerHTML(locator.getByTestId('callout').element().outerHTML),
+      ).toEqual(
+        [
+          '<div data-testid="callout" data-pt-block="container" data-pt-path="[_key==&quot;k0&quot;]">',
+          '<div',
+          ' data-pt-path="[_key==&quot;k0&quot;].content[_key==&quot;k1&quot;]"',
+          ' data-pt-block="object">',
+          '<div',
+          ' data-pt-spacer="true"',
+          ' style="height: 0px; color: transparent; outline: none; position: absolute;">',
+          '<span>',
+          '<span data-pt-marks="true">',
+          '<span data-pt-zero-width="true">',
+          '﻿',
+          '</span>',
+          '</span>',
+          '</span>',
+          '</div>',
+          '<div contenteditable="false" draggable="true">',
+          '[block: k1]',
+          '</div>',
           '</div>',
           '</div>',
         ].join(''),
