@@ -538,3 +538,50 @@ describe(`${getChildren.name} in a text block renamed by its container`, () => {
     ])
   })
 })
+
+describe(`${getChildren.name} with the root block name in a container field`, () => {
+  test('returns no children for a node with the root block name in a field that renames the text block', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const schema = compileSchema(
+      defineSchema({
+        blockObjects: [
+          {
+            name: 'callout',
+            fields: [
+              {
+                name: 'content',
+                type: 'array',
+                of: [{type: 'block', name: 'paragraph'}],
+              },
+            ],
+          },
+        ],
+      }),
+    )
+    const containers = resolveTestbedContainers(schema, [
+      defineContainer({type: 'callout', arrayField: 'content'}),
+    ])
+    const span = {_type: 'span', _key: spanKey, text: 'foo', marks: []}
+    const block = {
+      _type: 'block',
+      _key: blockKey,
+      children: [span],
+      markDefs: [],
+      style: 'normal',
+    }
+    const snapshot = createTestSnapshot({
+      context: {
+        schema,
+        containers,
+        value: [{_type: 'callout', _key: calloutKey, content: [block]}],
+      },
+    })
+
+    expect(
+      getChildren(snapshot, [{_key: calloutKey}, 'content', {_key: blockKey}]),
+    ).toEqual([])
+  })
+})

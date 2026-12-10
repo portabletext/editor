@@ -7,23 +7,35 @@ import {
 
 /**
  * Whether `type` names a text block in the array field whose `of` is given,
- * or at the root when `of` is `undefined`. The root block name is a text
- * block everywhere, and a field can add another name with a
- * `{type: 'block', name}` member, which applies in that field only.
+ * or at the root when `of` is `undefined`. The field decides: inside one,
+ * the text blocks are exactly the names its `{type: 'block'}` members
+ * resolve to (`name` when it has one, the root block name otherwise), so a
+ * field that renames the text block accepts only that name, and a field
+ * that declares no `{type: 'block'}` member holds no text blocks at all.
+ * At the root the text block is the root block name. This mirrors
+ * `getSubSchema`, which resolves a field's `block.name` the same way.
  */
 export function isTextBlockType(
   schema: Schema,
   of: ReadonlyArray<OfDefinition> | undefined,
   type: string,
 ): boolean {
-  return type === schema.block.name || isRenamedTextBlockType(of, type)
+  return of
+    ? of.some(
+        (member) =>
+          member.type === 'block' &&
+          (member.name ?? schema.block.name) === type,
+      )
+    : type === schema.block.name
 }
 
 /**
- * Whether the array field whose `of` is given accepts text blocks under the
- * name `type`. Container registrations never hold the root block name, so
- * the container resolvers, which have no schema, need only this half of
- * {@link isTextBlockType}.
+ * Whether the array field whose `of` is given renames a text block to
+ * `type`. The container resolvers have no schema, and need only this half
+ * of {@link isTextBlockType}: the one name it cannot see, the root block
+ * name an unnamed `{type: 'block'}` member resolves to, is never a
+ * container registration, since {@link isTextBlockType} already rejects it
+ * at the root.
  */
 export function isRenamedTextBlockType(
   of: ReadonlyArray<OfDefinition> | undefined,
