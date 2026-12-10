@@ -11856,3 +11856,42 @@ describe('normalization', () => {
     )
   })
 })
+
+test('Scenario: a text block with null children gets its children before its markDefs are cleaned', async () => {
+  const patches: Array<Patch> = []
+  const keyGenerator = createTestKeyGenerator()
+  const blockKey = keyGenerator()
+  const linkKey = keyGenerator()
+
+  await createTestEditor({
+    keyGenerator,
+    initialValue: [
+      {
+        _type: 'block',
+        _key: blockKey,
+        children: null!,
+        markDefs: [{_type: 'link', _key: linkKey, href: 'foo'}, null!],
+        style: 'normal',
+      },
+    ],
+    children: (
+      <EventListenerPlugin
+        on={(event) => {
+          if (event.type === 'change' && event.origin === 'local') {
+            for (const changePatch of event.patches) {
+              const {origin: _, ...patch} = changePatch
+              patches.push(patch)
+            }
+          }
+        }}
+      />
+    ),
+  })
+
+  await vi.waitFor(() => {
+    expect(patches.slice(0, 2)).toEqual([
+      {type: 'set', path: [{_key: blockKey}, 'children'], value: []},
+      {type: 'unset', path: [{_key: blockKey}, 'markDefs', 1]},
+    ])
+  })
+})
