@@ -18,6 +18,7 @@ import {commonPath} from '../engine/path/common-path'
 import {parentPath} from '../engine/path/parent-path'
 import {rangeEdges} from '../engine/range/range-edges'
 import type {TextDirection, TextUnit} from '../engine/types/types'
+import {acceptsTextBlock} from '../schema/accepts-text-block'
 import {getEnclosingContainer} from '../schema/get-enclosing-container'
 import {resolveContainerByPath} from '../schema/resolve-container-by-path'
 import type {PortableTextEditorEngine} from '../types/editor-engine'
@@ -522,11 +523,8 @@ function clearContainerContents(
   }
 
   const fieldName = container.field.name
-  const fieldAcceptsTextBlock = container.field.of.some(
-    (member) => member.type === editor.snapshot.context.schema.block.name,
-  )
 
-  if (fieldAcceptsTextBlock) {
+  if (acceptsTextBlock(editor.snapshot.context.schema, container.field.of)) {
     let firstChild = getFirstChild(editor.snapshot, containerPath)
     while (firstChild) {
       removeNodeAt(editor, firstChild.path)
@@ -580,12 +578,9 @@ function parentAcceptsTextBlock(
   editor: PortableTextEditorEngine,
   path: Path,
 ): boolean {
-  const enclosing = getEnclosingContainer(editor.snapshot, path)
-  if (!enclosing) {
-    return true
-  }
-  return enclosing.of.some(
-    (member) => member.type === editor.snapshot.context.schema.block.name,
+  return acceptsTextBlock(
+    editor.snapshot.context.schema,
+    getEnclosingContainer(editor.snapshot, path)?.of,
   )
 }
 

@@ -7,6 +7,7 @@ import {
   getSibling,
 } from '@portabletext/traversal'
 import {defaultKeyboardShortcuts} from '../editor/default-keyboard-shortcuts'
+import {acceptsTextBlock as fieldAcceptsTextBlock} from '../schema/accepts-text-block'
 import {getEnclosingContainer} from '../schema/get-enclosing-container'
 import {getFocusBlockObject} from '../selectors/selector.get-focus-block-object'
 import {getFocusTextBlock} from '../selectors/selector.get-focus-text-block'
@@ -260,19 +261,16 @@ const clickingBelowLonelyBlockObject = defineBehavior({
 
 /**
  * Whether the position at `path` accepts a text block: the enclosing
- * container's `of` declares the schema's block type, or the path sits at
- * the document root, which always does.
+ * container's field holds text blocks, or the path sits at the document
+ * root, which always does.
  */
 function acceptsTextBlock(
   snapshot: Parameters<typeof getEnclosingContainer>[0],
   path: Parameters<typeof getEnclosingContainer>[1],
 ): boolean {
-  const enclosing = getEnclosingContainer(snapshot, path)
-  return (
-    !enclosing ||
-    enclosing.of.some(
-      (member) => member.type === snapshot.context.schema.block.name,
-    )
+  return fieldAcceptsTextBlock(
+    snapshot.context.schema,
+    getEnclosingContainer(snapshot, path)?.of,
   )
 }
 
