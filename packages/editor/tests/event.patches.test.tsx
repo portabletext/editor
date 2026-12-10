@@ -4416,7 +4416,43 @@ describe('event.patches', () => {
       })
     })
 
-    test('Scenario: Setting block object property where existing value is null is a noop', async () => {
+    test('Scenario: Setting block object property where existing value is an empty string is a noop', async () => {
+      const keyGenerator = createTestKeyGenerator()
+      const imageKey = keyGenerator()
+      const image = {
+        _key: imageKey,
+        _type: 'image',
+        asset: {src: ''},
+      }
+
+      const {editor} = await createTestEditor({
+        keyGenerator,
+        initialValue: [image],
+        schemaDefinition: defineSchema({
+          blockObjects: [
+            {name: 'image', fields: [{name: 'asset', type: 'object'}]},
+          ],
+        }),
+      })
+
+      editor.send({
+        type: 'apply',
+        patches: [
+          {
+            type: 'setIfMissing',
+            origin: 'remote',
+            path: [{_key: imageKey}, 'asset', 'src'],
+            value: 'https://example.com/image-a.png',
+          },
+        ],
+      })
+
+      await vi.waitFor(() => {
+        expect(editor.getSnapshot().context.value).toEqual([image])
+      })
+    })
+
+    test('Scenario: Setting block object property where existing value is null sets the value', async () => {
       const keyGenerator = createTestKeyGenerator()
       const imageKey = keyGenerator()
       const image = {
@@ -4448,7 +4484,13 @@ describe('event.patches', () => {
       })
 
       await vi.waitFor(() => {
-        expect(editor.getSnapshot().context.value).toEqual([image])
+        expect(editor.getSnapshot().context.value).toEqual([
+          {
+            _key: imageKey,
+            _type: 'image',
+            asset: {src: 'https://example.com/image-a.png'},
+          },
+        ])
       })
     })
 
