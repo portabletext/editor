@@ -11,6 +11,7 @@ import {isAfterPoint} from '../engine/point/is-after-point'
 import {isBeforePoint} from '../engine/point/is-before-point'
 import {pointEquals} from '../engine/point/point-equals'
 import {rangeEdges} from '../engine/range/range-edges'
+import {acceptsTextBlock} from '../schema/accepts-text-block'
 import type {PortableTextEditorEngine} from '../types/editor-engine'
 
 /**
@@ -113,7 +114,5 @@ function fieldAcceptsTextBlock(
   if (!container) {
     return false
   }
-  return container.field.of.some(
-    (member) => member.type === editor.snapshot.context.schema.block.name,
-  )
+  return acceptsTextBlock(editor.snapshot.context.schema, container.field.of)
 }
