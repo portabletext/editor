@@ -19,6 +19,7 @@ import {
   type DeclarationScope,
 } from './declarations-in-scope'
 import {entryType} from './entry-type'
+import {isRenamedTextBlockType} from './is-text-block-type'
 
 /**
  * Input shape required for rich positional resolution: the engine's rich
@@ -54,10 +55,11 @@ function schemaDeclarationFieldsAt(
  * the resolved rich {@link ContainerConfig} at each step so positional
  * registrations (nested only in a parent's `of`) are recognized.
  *
- * Returns the immediate parent's rich config and its path,
- * `undefined` when the chain is broken (an ancestor is unregistered
- * or the parent is the editor root), or `'invalid'` when the path
- * cannot address anything.
+ * Returns the immediate parent's rich config and its path, `'root'`
+ * when the node sits in the editor's own value array, and `undefined`
+ * when nothing applies at `path`: an ancestor is not a registered
+ * container (the chain is broken), or the path cannot address
+ * anything.
  */
 function richDescentToParent(
   input: RichResolutionInput,
@@ -68,7 +70,7 @@ function richDescentToParent(
       parentPath: Path
       ancestors: Array<{type: string; field: string}>
     }
-  | 'invalid'
+  | 'root'
   | undefined {
   const walk = walkPath<ContainerConfig>(input.snapshot, path, {
     childField: (node) => {
@@ -84,23 +86,32 @@ function richDescentToParent(
   })
 
   if (walk.status === 'invalid') {
-    return 'invalid'
+    return undefined
   }
 
-  // The target is the node at the last keyed segment; its ancestors are the
-  // walked nodes above it, each of which must be a registered container.
-  const targetSegmentIndex = path.findLastIndex(isKeyedSegment)
+  // The target is the node at the last node segment, and its ancestors are
+  // the walked nodes above it, each of which must be a registered container.
+  const targetSegmentIndex = path.findLastIndex(
+    (segment) => isKeyedSegment(segment) || typeof segment === 'number',
+  )
   const targetNodeIndex = walk.nodes.findIndex(
     (node) => node.segmentIndex === targetSegmentIndex,
   )
-  const ancestorNodes =
-    targetNodeIndex === -1 ? [] : walk.nodes.slice(0, targetNodeIndex)
+
+  if (targetNodeIndex === -1) {
+    // The walk stopped above the target, so an ancestor holds it in
+    // something other than its own child array.
+    return undefined
+  }
+
+  const ancestorNodes = walk.nodes.slice(0, targetNodeIndex)
   const parentNode = ancestorNodes.at(-1)
 
-  if (
-    !parentNode ||
-    ancestorNodes.some((node) => node.children === undefined)
-  ) {
+  if (!parentNode) {
+    return 'root'
+  }
+
+  if (ancestorNodes.some((node) => node.children === undefined)) {
     return undefined
   }
 
@@ -130,6 +141,9 @@ function resolveRichEntry(
   | TextBlockConfig
   | undefined {
   if (!isNonArrayObject(node)) {
+    return undefined
+  }
+  if (isRenamedTextBlockType(parent?.field.of, node._type)) {
     return undefined
   }
   if (parent?.of) {
@@ -182,11 +196,15 @@ export function resolveContainerByPath(
   | undefined {
   const descent = richDescentToParent(input, path)
 
-  if (descent === 'invalid') {
+  if (descent === undefined) {
     return undefined
   }
 
-  const parent = descent?.parent
+  const parent = descent === 'root' ? undefined : descent.parent
+
+  if (isRenamedTextBlockType(parent?.field.of, node._type)) {
+    return undefined
+  }
 
   if (parent?.of) {
     for (const entry of parent.of) {
@@ -204,7 +222,7 @@ export function resolveContainerByPath(
   const positionFields = schemaDeclarationFieldsAt(
     schema,
     parent?.field,
-    collectDeclarations(schema, descent?.ancestors ?? []),
+    collectDeclarations(schema, descent === 'root' ? [] : descent.ancestors),
     node._type,
   )
   if (!positionFields) {

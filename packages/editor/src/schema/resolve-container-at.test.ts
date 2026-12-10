@@ -335,3 +335,57 @@ describe(isEditableContainer.name, () => {
     })
   })
 })
+
+test('a renamed text block does not activate a container registration of its name', () => {
+  const schema = compileSchema(
+    defineSchema({
+      blockObjects: [
+        {
+          name: 'callout',
+          fields: [
+            {
+              name: 'content',
+              type: 'array',
+              of: [{type: 'block', name: 'paragraph'}],
+            },
+          ],
+        },
+        {
+          name: 'paragraph',
+          fields: [{name: 'body', type: 'array', of: [{type: 'block'}]}],
+        },
+      ],
+    }),
+  )
+  const containers = resolveTestbedContainers(schema, [
+    defineContainer({type: 'callout', arrayField: 'content'}),
+    defineContainer({type: 'paragraph', arrayField: 'body'}),
+  ])
+  const keyGenerator = createTestKeyGenerator()
+  const calloutKey = keyGenerator()
+  const paragraphKey = keyGenerator()
+  const value = [
+    {
+      _type: 'callout',
+      _key: calloutKey,
+      content: [
+        {
+          _type: 'paragraph',
+          _key: paragraphKey,
+          children: [
+            {_type: 'span', _key: keyGenerator(), text: 'foo', marks: []},
+          ],
+          markDefs: [],
+          body: [],
+        },
+      ],
+    },
+  ]
+
+  expect(
+    resolveContainerAt(
+      createTestSnapshot({context: {schema, containers, value}}),
+      [{_key: calloutKey}, 'content', {_key: paragraphKey}],
+    ),
+  ).toEqual(undefined)
+})

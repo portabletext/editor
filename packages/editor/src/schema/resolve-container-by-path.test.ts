@@ -214,3 +214,154 @@ test('a data path through a renamed text block does not resolve a root container
     ),
   ).toEqual(undefined)
 })
+
+test('a data path through a renamed text block does not resolve a container the renamed text block declares', () => {
+  const schema = compileSchema(
+    defineSchema({
+      blockObjects: [
+        {
+          name: 'callout',
+          fields: [
+            {
+              name: 'content',
+              type: 'array',
+              of: [{type: 'block', name: 'paragraph'}, {type: 'callout'}],
+            },
+          ],
+        },
+        {
+          name: 'paragraph',
+          fields: [
+            {
+              name: 'body',
+              type: 'array',
+              of: [{type: 'block'}, {type: 'callout'}],
+            },
+          ],
+        },
+      ],
+    }),
+  )
+  const containers = resolveContainersRich(schema, [
+    defineContainer({type: 'callout', arrayField: 'content'}),
+    defineContainer({type: 'paragraph', arrayField: 'body'}),
+  ])
+  const keyGenerator = createTestKeyGenerator()
+  const outerKey = keyGenerator()
+  const paragraphKey = keyGenerator()
+  const node = {_type: 'callout', _key: keyGenerator(), content: []}
+  const value = [
+    {
+      _type: 'callout',
+      _key: outerKey,
+      content: [
+        {
+          _type: 'paragraph',
+          _key: paragraphKey,
+          children: [],
+          markDefs: [],
+          body: [node],
+        },
+      ],
+    },
+  ]
+
+  expect(
+    resolveContainerByPath(
+      {containers, snapshot: createTestSnapshot({context: {schema, value}})},
+      [
+        {_key: outerKey},
+        'content',
+        {_key: paragraphKey},
+        'body',
+        {_key: node._key},
+      ],
+      node,
+    ),
+  ).toEqual(undefined)
+  expect(
+    resolveContainerByPath(
+      {containers, snapshot: createTestSnapshot({context: {schema, value}})},
+      [{_key: outerKey}, 'content', {_key: paragraphKey}, 'body', 0],
+      node,
+    ),
+  ).toEqual(undefined)
+})
+
+test('a node below an unregistered ancestor does not fall back to the global registration', () => {
+  const schema = compileSchema(
+    defineSchema({
+      blockObjects: [
+        {
+          name: 'wrapper',
+          fields: [{name: 'items', type: 'array', of: [{type: 'callout'}]}],
+        },
+        {
+          name: 'callout',
+          fields: [{name: 'content', type: 'array', of: [{type: 'block'}]}],
+        },
+      ],
+    }),
+  )
+  const containers = resolveContainersRich(schema, [
+    defineContainer({type: 'callout', arrayField: 'content'}),
+  ])
+  const keyGenerator = createTestKeyGenerator()
+  const wrapperKey = keyGenerator()
+  const node = {_type: 'callout', _key: keyGenerator(), content: []}
+  const value = [{_type: 'wrapper', _key: wrapperKey, items: [node]}]
+
+  expect(
+    resolveContainerByPath(
+      {containers, snapshot: createTestSnapshot({context: {schema, value}})},
+      [{_key: wrapperKey}, 'items', {_key: node._key}],
+      node,
+    ),
+  ).toEqual(undefined)
+})
+
+test('a renamed text block does not resolve a positional container registration of its name', () => {
+  const schema = compileSchema(
+    defineSchema({
+      blockObjects: [
+        {
+          name: 'callout',
+          fields: [
+            {
+              name: 'content',
+              type: 'array',
+              of: [{type: 'block', name: 'paragraph'}],
+            },
+          ],
+        },
+        {
+          name: 'paragraph',
+          fields: [{name: 'body', type: 'array', of: [{type: 'block'}]}],
+        },
+      ],
+    }),
+  )
+  const containers = resolveContainersRich(schema, [
+    defineContainer({
+      type: 'callout',
+      arrayField: 'content',
+      of: [defineContainer({type: 'paragraph', arrayField: 'body'})],
+    }),
+  ])
+  const node = {
+    _type: 'paragraph',
+    _key: 'p0',
+    children: [{_type: 'span', _key: 's0', text: 'foo', marks: []}],
+    markDefs: [],
+    body: [],
+  }
+  const value = [{_type: 'callout', _key: 'c0', content: [node]}]
+
+  expect(
+    resolveContainerByPath(
+      {containers, snapshot: createTestSnapshot({context: {schema, value}})},
+      [{_key: 'c0'}, 'content', {_key: 'p0'}],
+      node,
+    ),
+  ).toEqual(undefined)
+})
