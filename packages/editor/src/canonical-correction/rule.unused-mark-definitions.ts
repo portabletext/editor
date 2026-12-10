@@ -1,14 +1,18 @@
-import {isSpan, isTextBlock} from '@portabletext/schema'
-import type {CorrectionEntry} from '../caret-correction/correction-entry'
+import {isSpan} from '@portabletext/schema'
+import {hasChildren, isTextBlockAt} from '../caret-correction/node-kinds'
 import {isEqualMarkDefs} from '../internal-utils/equality'
 import {setNodePropertyCorrection} from './set-node-property'
-import type {CanonicalContext, CanonicalCorrection} from './types'
+import type {
+  CanonicalContext,
+  CanonicalCorrection,
+  CanonicalNodeEntry,
+} from './types'
 
 export function getUnusedMarkDefinitionsCorrection(
   context: CanonicalContext,
-  entry: CorrectionEntry,
+  entry: CanonicalNodeEntry,
 ): CanonicalCorrection | undefined {
-  if (!isTextBlock({schema: context.schema}, entry.node)) {
+  if (!isTextBlockAt(entry.kind, entry.node) || !hasChildren(entry.node)) {
     return undefined
   }
 

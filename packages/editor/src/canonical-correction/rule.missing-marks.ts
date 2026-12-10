@@ -1,13 +1,17 @@
 import {isSpan} from '@portabletext/schema'
-import type {CorrectionEntry} from '../caret-correction/correction-entry'
 import {setNodePropertyCorrection} from './set-node-property'
-import type {CanonicalContext, CanonicalCorrection} from './types'
+import type {
+  CanonicalContext,
+  CanonicalCorrection,
+  CanonicalNodeEntry,
+} from './types'
 
 export function getMissingMarksCorrection(
   context: CanonicalContext,
-  entry: CorrectionEntry,
+  entry: CanonicalNodeEntry,
 ): CanonicalCorrection | undefined {
   if (
+    entry.kind !== 'span' ||
     !isSpan({schema: context.schema}, entry.node) ||
     Array.isArray(entry.node.marks)
   ) {

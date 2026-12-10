@@ -1,13 +1,17 @@
-import {isSpan, isTextBlock} from '@portabletext/schema'
-import type {CorrectionEntry} from '../caret-correction/correction-entry'
+import {isSpan} from '@portabletext/schema'
+import {hasChildren, isTextBlockAt} from '../caret-correction/node-kinds'
 import {isEqualProps} from '../internal-utils/equality'
-import type {CanonicalContext, CanonicalCorrection} from './types'
+import type {
+  CanonicalContext,
+  CanonicalCorrection,
+  CanonicalNodeEntry,
+} from './types'
 
 export function getMergeSpansSameMarksCorrection(
   context: CanonicalContext,
-  entry: CorrectionEntry,
+  entry: CanonicalNodeEntry,
 ): CanonicalCorrection | undefined {
-  if (!isTextBlock({schema: context.schema}, entry.node)) {
+  if (!isTextBlockAt(entry.kind, entry.node) || !hasChildren(entry.node)) {
     return undefined
   }
 

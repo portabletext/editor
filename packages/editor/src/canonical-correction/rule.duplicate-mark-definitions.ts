@@ -1,13 +1,17 @@
-import {isTextBlock, type PortableTextObject} from '@portabletext/schema'
-import type {CorrectionEntry} from '../caret-correction/correction-entry'
+import type {PortableTextObject} from '@portabletext/schema'
+import {isTextBlockAt} from '../caret-correction/node-kinds'
 import {setNodePropertyCorrection} from './set-node-property'
-import type {CanonicalContext, CanonicalCorrection} from './types'
+import type {
+  CanonicalContext,
+  CanonicalCorrection,
+  CanonicalNodeEntry,
+} from './types'
 
 export function getDuplicateMarkDefinitionsCorrection(
-  context: CanonicalContext,
-  entry: CorrectionEntry,
+  _context: CanonicalContext,
+  entry: CanonicalNodeEntry,
 ): CanonicalCorrection | undefined {
-  if (!isTextBlock({schema: context.schema}, entry.node)) {
+  if (!isTextBlockAt(entry.kind, entry.node)) {
     return undefined
   }
 

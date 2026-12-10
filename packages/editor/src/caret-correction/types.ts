@@ -6,6 +6,7 @@ import type {
   PortableTextTextBlock,
   Schema,
 } from '@portabletext/schema'
+import type {NodeKind} from '@portabletext/traversal'
 import type {Path} from '../types/paths'
 import type {CorrectionEntry} from './correction-entry'
 
@@ -34,10 +35,9 @@ export type CaretRule =
   | 'empty-children'
   | 'inline-object-bracketing'
 
-// Keep `kind` and `childKind` in sync with `NodeKind` from `@portabletext/traversal`.
 export type CaretEntry = CorrectionEntry & {
-  kind: 'text block' | 'span' | 'object' | undefined
-  childKind: (node: unknown) => 'text block' | 'span' | 'object' | undefined
+  kind: NodeKind | undefined
+  childKind: (node: unknown) => NodeKind | undefined
   container: () =>
     | {field: CaretContainerField; placeholderStyle: () => string}
     | undefined
