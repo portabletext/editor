@@ -11,6 +11,7 @@ import {
   getParent,
   isBlock,
   isLeafObject,
+  pathEquals,
 } from '@portabletext/traversal'
 import React, {
   forwardRef,
@@ -69,7 +70,6 @@ import type {Editor} from '../../interfaces/editor'
 import type {NodeEntry} from '../../interfaces/node'
 import type {Path} from '../../interfaces/path'
 import type {DecoratedRange, LeafPosition} from '../../interfaces/text'
-import {pathEquals} from '../../path/path-equals'
 import {isBackwardRange} from '../../range/is-backward-range'
 import {isCollapsedRange} from '../../range/is-collapsed-range'
 import {isExpandedRange} from '../../range/is-expanded-range'

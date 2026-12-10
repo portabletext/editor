@@ -1,7 +1,7 @@
+import {pathEquals} from '@portabletext/traversal'
 import {isKeyedSegment} from '../../utils/util.is-keyed-segment'
 import type {Path} from '../interfaces/path'
 import {parentPath} from './parent-path'
-import {pathEquals} from './path-equals'
 
 export function isSiblingPath(path: Path, another: Path): boolean {
   if (path.length !== another.length || path.length === 0) {

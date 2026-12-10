@@ -6,11 +6,11 @@ import {
   getParent,
   isBlock,
   isInline,
+  pathEquals,
 } from '@portabletext/traversal'
 import {range as editorRange} from '../engine/editor/range'
 import {unhangRange} from '../engine/editor/unhang-range'
 import {commonPath} from '../engine/path/common-path'
-import {pathEquals} from '../engine/path/path-equals'
 import {isCollapsedRange} from '../engine/range/is-collapsed-range'
 import {rangeEdges} from '../engine/range/range-edges'
 import {resolveSelection} from '../internal-utils/apply-selection'

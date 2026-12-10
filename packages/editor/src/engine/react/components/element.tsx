@@ -2,7 +2,7 @@ import type {
   PortableTextObject,
   PortableTextTextBlock,
 } from '@portabletext/schema'
-import {isInline as isInlinePath} from '@portabletext/traversal'
+import {isInline as isInlinePath, pathEquals} from '@portabletext/traversal'
 import React, {type JSX} from 'react'
 import {useParentContainer} from '../../../editor/parent-container-context'
 import {serializePath} from '../../../paths/serialize-path'
@@ -11,7 +11,6 @@ import {getTextBlockSpanText} from '../../../utils/util.get-text-block-span-text
 import {isElementDecorationsEqual} from '../../dom/utils/range-list'
 import type {Path} from '../../interfaces/path'
 import type {DecoratedRange} from '../../interfaces/text'
-import {pathEquals} from '../../path/path-equals'
 import useChildren from '../hooks/use-children-impl'
 import {useDecorations} from '../hooks/use-decorations'
 import {useEngineStatic} from '../hooks/use-engine-static'

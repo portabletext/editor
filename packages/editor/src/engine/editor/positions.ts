@@ -1,16 +1,16 @@
 import {isSpan, isTextBlockNode} from '@portabletext/schema'
 import {
+  getNodes,
   isBlock,
   isInline,
   isLeafObject,
-  getNodes,
+  pathEquals,
 } from '@portabletext/traversal'
 import {isEditableContainer} from '../../schema/is-editable-container'
 import type {Editor} from '../interfaces/editor'
 import type {Location} from '../interfaces/location'
 import type {Point} from '../interfaces/point'
 import {isAncestorPath} from '../path/is-ancestor-path'
-import {pathEquals} from '../path/path-equals'
 import {rangeEdges} from '../range/range-edges'
 import type {TextUnitAdjustment} from '../types/types'
 import {

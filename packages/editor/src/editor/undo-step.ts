@@ -1,9 +1,9 @@
+import {pathEquals} from '@portabletext/traversal'
 import type {
   EngineOperation,
   InsertOperation,
 } from '../engine/interfaces/operation'
 import type {Range} from '../engine/interfaces/range'
-import {pathEquals} from '../engine/path/path-equals'
 
 export type HistoryOperation =
   | Exclude<EngineOperation, InsertOperation>

@@ -5,7 +5,7 @@ import {
   type PortableTextSpan,
   type PortableTextTextBlock,
 } from '@portabletext/schema'
-import {getNodes} from '@portabletext/traversal'
+import {getNodes, pathEquals} from '@portabletext/traversal'
 import {forwardRef, memo, useRef, useState} from 'react'
 import {IS_ANDROID, IS_IOS} from '../../dom/utils/environment'
 import {end as editorEnd} from '../../editor/end'
@@ -13,7 +13,6 @@ import {start as editorStart} from '../../editor/start'
 import type {Editor} from '../../interfaces/editor'
 import type {Path} from '../../interfaces/path'
 import {parentPath as getParentPath} from '../../path/parent-path'
-import {pathEquals} from '../../path/path-equals'
 import {useEngineStatic} from '../hooks/use-engine-static'
 import {useIsomorphicLayoutEffect} from '../hooks/use-isomorphic-layout-effect'
 

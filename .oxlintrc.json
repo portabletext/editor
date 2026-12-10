@@ -261,7 +261,6 @@
       "files": [
         // Tier 1 = pure utilities (no hooks, no React, no module-level
         // mutation).
-        "packages/editor/src/engine/path/path-equals.ts",
         "packages/editor/src/engine/path/parent-path.ts",
         "packages/editor/src/engine/text/text-equals.ts",
         "packages/editor/src/engine/text/get-text-decorations.ts",

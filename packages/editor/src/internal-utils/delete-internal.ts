@@ -8,6 +8,7 @@ import {
   getSpan,
   getTextBlock,
   isLeafObject,
+  pathEquals,
 } from '@portabletext/traversal'
 import {pointRef} from '../engine/editor/point-ref'
 import type {Path} from '../engine/interfaces/path'
@@ -15,7 +16,6 @@ import type {Point} from '../engine/interfaces/point'
 import type {Range} from '../engine/interfaces/range'
 import {commonPath} from '../engine/path/common-path'
 import {parentPath} from '../engine/path/parent-path'
-import {pathEquals} from '../engine/path/path-equals'
 import {rangeEdges} from '../engine/range/range-edges'
 import type {TextDirection, TextUnit} from '../engine/types/types'
 import {getEnclosingContainer} from '../schema/get-enclosing-container'

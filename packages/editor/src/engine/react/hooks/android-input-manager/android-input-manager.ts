@@ -1,5 +1,11 @@
 import {isSpan} from '@portabletext/schema'
-import {getNode, getSpan, isLeafObject, getNodes} from '@portabletext/traversal'
+import {
+  getNode,
+  getNodes,
+  getSpan,
+  isLeafObject,
+  pathEquals,
+} from '@portabletext/traversal'
 import type {EditorActor} from '../../../../editor/editor-machine'
 import {getEntireSoftLineDeleteEvents} from '../../../../internal-utils/entire-soft-line-delete-event'
 import {getHardLineDeleteEvent} from '../../../../internal-utils/hard-line-delete-event'
@@ -25,7 +31,6 @@ import type {Editor} from '../../../interfaces/editor'
 import type {Path} from '../../../interfaces/path'
 import type {Point} from '../../../interfaces/point'
 import type {Range} from '../../../interfaces/range'
-import {pathEquals} from '../../../path/path-equals'
 import {isPoint} from '../../../point/is-point'
 import {isCollapsedRange} from '../../../range/is-collapsed-range'
 import {isExpandedRange} from '../../../range/is-expanded-range'
