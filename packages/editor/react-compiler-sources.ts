@@ -18,7 +18,6 @@
  * Kept in lock-step with `.oxlintrc.json` (the react-hooks ignores).
  */
 const TIER_1_PATHS = [
-  '/src/engine/path/path-equals.ts',
   '/src/engine/path/parent-path.ts',
   '/src/engine/text/text-equals.ts',
   '/src/engine/text/get-text-decorations.ts',

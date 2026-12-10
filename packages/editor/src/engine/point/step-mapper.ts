@@ -1,4 +1,4 @@
-import {pathContains} from '@portabletext/traversal'
+import {pathContains, pathEquals} from '@portabletext/traversal'
 import {
   childAtTextOffset,
   textOffsetOfChild,
@@ -6,7 +6,6 @@ import {
 import {isKeyedSegment} from '../../utils/util.is-keyed-segment'
 import type {Path} from '../interfaces/path'
 import type {Point, PointTransformOptions} from '../interfaces/point'
-import {pathEquals} from '../path/path-equals'
 
 export type InsertTextStep = {
   type: 'insert.text'

@@ -6,6 +6,7 @@ import {
   getSibling,
   getSpan,
   getTextBlock,
+  pathEquals,
 } from '@portabletext/traversal'
 import {end as editorEnd} from '../engine/editor/end'
 import {pathRef} from '../engine/editor/path-ref'
@@ -17,7 +18,6 @@ import type {Path} from '../engine/interfaces/path'
 import type {Point} from '../engine/interfaces/point'
 import type {Range} from '../engine/interfaces/range'
 import {parentPath} from '../engine/path/parent-path'
-import {pathEquals} from '../engine/path/path-equals'
 import {siblingPath} from '../engine/path/sibling-path'
 import {pointEquals} from '../engine/point/point-equals'
 import {isExpandedRange} from '../engine/range/is-expanded-range'

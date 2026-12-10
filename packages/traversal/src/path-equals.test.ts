@@ -199,6 +199,10 @@ describe(pathEquals.name, () => {
     ).toBe(true)
   })
 
+  test('index tuples with different bounds are not equal', () => {
+    expect(pathEquals([[0, '']], [[0, 1]])).toBe(false)
+  })
+
   test('an empty string and an omitted bound are the same open end', () => {
     const openRange = [undefined, undefined] as never
 

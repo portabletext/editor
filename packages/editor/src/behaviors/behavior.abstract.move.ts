@@ -3,9 +3,9 @@ import {
   getNode,
   getSibling,
   pathContains,
+  pathEquals,
 } from '@portabletext/traversal'
 import {parentPath} from '../engine/path/parent-path'
-import {pathEquals} from '../engine/path/path-equals'
 import {raise} from './behavior.types.action'
 import {defineBehavior} from './behavior.types.behavior'
 

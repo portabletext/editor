@@ -4,11 +4,11 @@ import {
   getEnclosingBlock,
   getLeaf,
   getSibling,
+  pathEquals,
   type TraversalSnapshot,
 } from '@portabletext/traversal'
 import {defaultKeyboardShortcuts} from '../editor/default-keyboard-shortcuts'
 import type {Path} from '../engine/interfaces/path'
-import {pathEquals} from '../engine/path/path-equals'
 import {createPlaceholderBlock} from '../internal-utils/create-placeholder-block'
 import {getEnclosingContainer} from '../schema/get-enclosing-container'
 import {isEditableContainer} from '../schema/is-editable-container'

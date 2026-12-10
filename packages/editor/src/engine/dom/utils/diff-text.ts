@@ -1,10 +1,11 @@
 import {isSpan, isTextBlock} from '@portabletext/schema'
 import {
+  getNodes,
   getParent,
   getSibling,
   getSpan,
   hasNode,
-  getNodes,
+  pathEquals,
 } from '@portabletext/traversal'
 import {after} from '../../editor/after'
 import type {Editor} from '../../interfaces/editor'
@@ -13,7 +14,6 @@ import type {Path} from '../../interfaces/path'
 import type {Point} from '../../interfaces/point'
 import type {Range} from '../../interfaces/range'
 import {isDescendantPath} from '../../path/is-descendant-path'
-import {pathEquals} from '../../path/path-equals'
 import {transformPath} from '../../path/transform-path'
 import {transformPoint} from '../../point/transform-point'
 import {isCollapsedRange} from '../../range/is-collapsed-range'
