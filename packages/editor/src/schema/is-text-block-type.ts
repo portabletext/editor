@@ -8,20 +8,26 @@ import {
 
 /**
  * Whether `type` names a text block in the array field whose `of` is given,
- * or at the root when `of` is `undefined`. The root block name is a text
- * block everywhere, and a field can add another name with a
- * `{type: 'block', name}` member, which applies in that field only.
+ * or at the root when `of` is `undefined`. The field decides: inside one,
+ * the text blocks are exactly the names its `{type: 'block'}` members
+ * resolve to (`name` when it has one, the root block name otherwise), so a
+ * field that renames the text block accepts only that name, and a field
+ * that declares no `{type: 'block'}` member holds no text blocks at all.
+ * At the root the text block is the root block name. This mirrors
+ * `getSubSchema`, which resolves a field's `block.name` the same way.
  */
 export function isTextBlockType(
   schema: Schema,
   of: ReadonlyArray<OfDefinition> | undefined,
   type: string,
 ): boolean {
-  return (
-    type === schema.block.name ||
-    (of?.some((member) => member.type === 'block' && member.name === type) ??
-      false)
-  )
+  return of
+    ? of.some(
+        (member) =>
+          member.type === 'block' &&
+          (member.name ?? schema.block.name) === type,
+      )
+    : type === schema.block.name
 }
 
 /**

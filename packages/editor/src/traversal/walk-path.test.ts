@@ -3836,3 +3836,270 @@ describe('walkPath with siblings that share a key', () => {
     ])
   })
 })
+
+describe('walkPath inside a field that renames the text block', () => {
+  test('a node with the renamed name walks as a text block, with its spans as children', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const schema = compileSchema({
+      blockObjects: [
+        {
+          name: 'callout',
+          fields: [
+            {
+              name: 'content',
+              type: 'array',
+              of: [{type: 'block', name: 'paragraph'}],
+            },
+          ],
+        },
+      ],
+    })
+    const containers = resolveContainers(schema, [
+      defineContainer({type: 'callout', arrayField: 'content'}),
+    ])
+    const span = {_key: spanKey, _type: 'span', text: 'foo'}
+    const block = {_key: blockKey, _type: 'paragraph', children: [span]}
+    const callout = {_key: calloutKey, _type: 'callout', content: [block]}
+    const value = [callout]
+    const indexMap = new IndexMap()
+    buildIndexMaps({schema, containers, value}, {indexMap})
+
+    const walk = walkPath({context: {schema, containers, value}, indexMap}, [
+      {_key: calloutKey},
+      'content',
+      {_key: blockKey},
+    ])
+
+    expect(walk.status).toEqual('found')
+    if (walk.status !== 'found') {
+      return
+    }
+    expect(
+      walk.nodes.map((node) => ({
+        node: node.node,
+        kind: node.kind,
+        path: node.path,
+        children: node.children,
+      })),
+    ).toEqual([
+      {
+        node: callout,
+        kind: 'object',
+        path: [{_key: 'k0'}],
+        children: {
+          children: [block],
+          fieldName: 'content',
+          parent: containers.get('callout'),
+        },
+      },
+      {
+        node: block,
+        kind: 'text block',
+        path: [{_key: 'k0'}, 'content', {_key: 'k1'}],
+        children: {
+          children: [span],
+          fieldName: 'children',
+          parent: undefined,
+        },
+      },
+    ])
+  })
+
+  test('a node with the root block name walks as an object, with no children', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const schema = compileSchema({
+      blockObjects: [
+        {
+          name: 'callout',
+          fields: [
+            {
+              name: 'content',
+              type: 'array',
+              of: [{type: 'block', name: 'paragraph'}],
+            },
+          ],
+        },
+      ],
+    })
+    const containers = resolveContainers(schema, [
+      defineContainer({type: 'callout', arrayField: 'content'}),
+    ])
+    const span = {_key: spanKey, _type: 'span', text: 'foo'}
+    const block = {_key: blockKey, _type: 'block', children: [span]}
+    const callout = {_key: calloutKey, _type: 'callout', content: [block]}
+    const value = [callout]
+    const indexMap = new IndexMap()
+    buildIndexMaps({schema, containers, value}, {indexMap})
+
+    const walk = walkPath({context: {schema, containers, value}, indexMap}, [
+      {_key: calloutKey},
+      'content',
+      {_key: blockKey},
+    ])
+
+    expect(walk.status).toEqual('found')
+    if (walk.status !== 'found') {
+      return
+    }
+    expect(
+      walk.nodes.map((node) => ({
+        node: node.node,
+        kind: node.kind,
+        path: node.path,
+        children: node.children,
+      })),
+    ).toEqual([
+      {
+        node: callout,
+        kind: 'object',
+        path: [{_key: 'k0'}],
+        children: {
+          children: [block],
+          fieldName: 'content',
+          parent: containers.get('callout'),
+        },
+      },
+      {
+        node: block,
+        kind: 'object',
+        path: [{_key: 'k0'}, 'content', {_key: 'k1'}],
+        children: undefined,
+      },
+    ])
+  })
+})
+
+describe('walkPath inside a field that declares no text block', () => {
+  test('a node with the root block name walks as an object, with no children', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const schema = compileSchema({
+      blockObjects: [
+        {
+          name: 'callout',
+          fields: [{name: 'content', type: 'array', of: [{type: 'image'}]}],
+        },
+        {name: 'image', fields: [{name: 'url', type: 'string'}]},
+      ],
+    })
+    const containers = resolveContainers(schema, [
+      defineContainer({type: 'callout', arrayField: 'content'}),
+    ])
+    const span = {_key: spanKey, _type: 'span', text: 'foo'}
+    const block = {_key: blockKey, _type: 'block', children: [span]}
+    const callout = {_key: calloutKey, _type: 'callout', content: [block]}
+    const value = [callout]
+    const indexMap = new IndexMap()
+    buildIndexMaps({schema, containers, value}, {indexMap})
+
+    const walk = walkPath({context: {schema, containers, value}, indexMap}, [
+      {_key: calloutKey},
+      'content',
+      {_key: blockKey},
+    ])
+
+    expect(walk.status).toEqual('found')
+    if (walk.status !== 'found') {
+      return
+    }
+    expect(
+      walk.nodes.map((node) => ({
+        node: node.node,
+        kind: node.kind,
+        path: node.path,
+        children: node.children,
+      })),
+    ).toEqual([
+      {
+        node: callout,
+        kind: 'object',
+        path: [{_key: 'k0'}],
+        children: {
+          children: [block],
+          fieldName: 'content',
+          parent: containers.get('callout'),
+        },
+      },
+      {
+        node: block,
+        kind: 'object',
+        path: [{_key: 'k0'}, 'content', {_key: 'k1'}],
+        children: undefined,
+      },
+    ])
+  })
+})
+
+describe('walkPath inside a field with a plain text block', () => {
+  test('a node with the root block name walks as a text block, with its spans as children', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const schema = compileSchema({
+      blockObjects: [
+        {
+          name: 'callout',
+          fields: [{name: 'content', type: 'array', of: [{type: 'block'}]}],
+        },
+      ],
+    })
+    const containers = resolveContainers(schema, [
+      defineContainer({type: 'callout', arrayField: 'content'}),
+    ])
+    const span = {_key: spanKey, _type: 'span', text: 'foo'}
+    const block = {_key: blockKey, _type: 'block', children: [span]}
+    const callout = {_key: calloutKey, _type: 'callout', content: [block]}
+    const value = [callout]
+    const indexMap = new IndexMap()
+    buildIndexMaps({schema, containers, value}, {indexMap})
+
+    const walk = walkPath({context: {schema, containers, value}, indexMap}, [
+      {_key: calloutKey},
+      'content',
+      {_key: blockKey},
+    ])
+
+    expect(walk.status).toEqual('found')
+    if (walk.status !== 'found') {
+      return
+    }
+    expect(
+      walk.nodes.map((node) => ({
+        node: node.node,
+        kind: node.kind,
+        path: node.path,
+        children: node.children,
+      })),
+    ).toEqual([
+      {
+        node: callout,
+        kind: 'object',
+        path: [{_key: 'k0'}],
+        children: {
+          children: [block],
+          fieldName: 'content',
+          parent: containers.get('callout'),
+        },
+      },
+      {
+        node: block,
+        kind: 'text block',
+        path: [{_key: 'k0'}, 'content', {_key: 'k1'}],
+        children: {
+          children: [span],
+          fieldName: 'children',
+          parent: undefined,
+        },
+      },
+    ])
+  })
+})
