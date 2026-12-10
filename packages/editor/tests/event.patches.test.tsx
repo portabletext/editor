@@ -3851,6 +3851,525 @@ describe('event.patches', () => {
     })
   })
 
+  describe('`insert` at the end slot', () => {
+    test('Scenario: Inserting at the end slot of the root', async () => {
+      const keyGenerator = createTestKeyGenerator()
+      const fooBlockKey = keyGenerator()
+      const fooSpanKey = keyGenerator()
+      const barBlockKey = keyGenerator()
+      const barSpanKey = keyGenerator()
+      const events: Array<EditorEmittedEvent> = []
+      let foreignValue: Array<PortableTextBlock> = [
+        {
+          _type: 'block',
+          _key: fooBlockKey,
+          children: [{_type: 'span', _key: fooSpanKey, text: 'foo', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+      ]
+
+      const {editor} = await createTestEditor({
+        keyGenerator,
+        schemaDefinition: defineSchema({}),
+        initialValue: foreignValue,
+        children: (
+          <EventListenerPlugin
+            on={(event) => {
+              if (event.type === 'change' && event.origin === 'local') {
+                events.push(event)
+                foreignValue = applyAll(
+                  foreignValue,
+                  event.patches.map(({origin: _origin, ...patch}) => patch),
+                )
+              }
+            }}
+          />
+        ),
+      })
+
+      editor.send({
+        type: 'insert',
+        at: [1],
+        position: 'before',
+        value: {
+          _type: 'block',
+          _key: barBlockKey,
+          children: [{_type: 'span', _key: barSpanKey, text: 'bar', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+      })
+
+      await vi.waitFor(() => {
+        expect(events).toEqual([
+          {
+            type: 'change',
+            origin: 'local',
+            operations: [
+              {
+                type: 'insert',
+                path: [1],
+                position: 'before',
+                node: {
+                  _type: 'block',
+                  _key: barBlockKey,
+                  children: [
+                    {_type: 'span', _key: barSpanKey, text: 'bar', marks: []},
+                  ],
+                  markDefs: [],
+                  style: 'normal',
+                },
+                inverse: {type: 'unset', path: [{_key: barBlockKey}]},
+              },
+            ],
+            patches: [
+              {
+                origin: 'local',
+                type: 'insert',
+                path: [{_key: fooBlockKey}],
+                position: 'after',
+                items: [
+                  {
+                    _type: 'block',
+                    _key: barBlockKey,
+                    children: [
+                      {_type: 'span', _key: barSpanKey, text: 'bar', marks: []},
+                    ],
+                    markDefs: [],
+                    style: 'normal',
+                  },
+                ],
+              },
+            ],
+          },
+        ])
+      })
+
+      expect(foreignValue).toEqual([
+        {
+          _type: 'block',
+          _key: fooBlockKey,
+          children: [{_type: 'span', _key: fooSpanKey, text: 'foo', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+        {
+          _type: 'block',
+          _key: barBlockKey,
+          children: [{_type: 'span', _key: barSpanKey, text: 'bar', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+      ])
+      expect(editor.getSnapshot().context.value).toEqual(foreignValue)
+    })
+
+    test('Scenario: Inserting at the end slot of a container field', async () => {
+      const keyGenerator = createTestKeyGenerator()
+      const calloutKey = keyGenerator()
+      const fooBlockKey = keyGenerator()
+      const fooSpanKey = keyGenerator()
+      const barBlockKey = keyGenerator()
+      const barSpanKey = keyGenerator()
+      const events: Array<EditorEmittedEvent> = []
+      let foreignValue: Array<PortableTextBlock> = [
+        {
+          _type: 'callout',
+          _key: calloutKey,
+          content: [
+            {
+              _type: 'block',
+              _key: fooBlockKey,
+              children: [
+                {_type: 'span', _key: fooSpanKey, text: 'foo', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ]
+
+      const {editor} = await createTestEditor({
+        keyGenerator,
+        schemaDefinition: textBlockDepthsSchemaDefinition,
+        initialValue: foreignValue,
+        children: (
+          <>
+            <NodePlugin nodes={textBlockDepthsContainers} />
+            <EventListenerPlugin
+              on={(event) => {
+                if (event.type === 'change' && event.origin === 'local') {
+                  events.push(event)
+                  foreignValue = applyAll(
+                    foreignValue,
+                    event.patches.map(({origin: _origin, ...patch}) => patch),
+                  )
+                }
+              }}
+            />
+          </>
+        ),
+      })
+
+      editor.send({
+        type: 'insert',
+        at: [{_key: calloutKey}, 'content', 1],
+        position: 'before',
+        value: {
+          _type: 'block',
+          _key: barBlockKey,
+          children: [{_type: 'span', _key: barSpanKey, text: 'bar', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+      })
+
+      await vi.waitFor(() => {
+        expect(events).toEqual([
+          {
+            type: 'change',
+            origin: 'local',
+            operations: [
+              {
+                type: 'insert',
+                path: [{_key: calloutKey}, 'content', 1],
+                position: 'before',
+                node: {
+                  _type: 'block',
+                  _key: barBlockKey,
+                  children: [
+                    {_type: 'span', _key: barSpanKey, text: 'bar', marks: []},
+                  ],
+                  markDefs: [],
+                  style: 'normal',
+                },
+                inverse: {
+                  type: 'unset',
+                  path: [{_key: calloutKey}, 'content', {_key: barBlockKey}],
+                },
+              },
+            ],
+            patches: [
+              {
+                origin: 'local',
+                type: 'setIfMissing',
+                path: [{_key: calloutKey}, 'content'],
+                value: [],
+              },
+              {
+                origin: 'local',
+                type: 'insert',
+                path: [{_key: calloutKey}, 'content', {_key: fooBlockKey}],
+                position: 'after',
+                items: [
+                  {
+                    _type: 'block',
+                    _key: barBlockKey,
+                    children: [
+                      {_type: 'span', _key: barSpanKey, text: 'bar', marks: []},
+                    ],
+                    markDefs: [],
+                    style: 'normal',
+                  },
+                ],
+              },
+            ],
+          },
+        ])
+      })
+
+      expect(foreignValue).toEqual([
+        {
+          _type: 'callout',
+          _key: calloutKey,
+          content: [
+            {
+              _type: 'block',
+              _key: fooBlockKey,
+              children: [
+                {_type: 'span', _key: fooSpanKey, text: 'foo', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+            {
+              _type: 'block',
+              _key: barBlockKey,
+              children: [
+                {_type: 'span', _key: barSpanKey, text: 'bar', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ])
+      expect(editor.getSnapshot().context.value).toEqual(foreignValue)
+    })
+
+    test('Scenario: Inserting at the end slot of `markDefs`', async () => {
+      const keyGenerator = createTestKeyGenerator()
+      const blockKey = keyGenerator()
+      const spanKey = keyGenerator()
+      const linkKey = keyGenerator()
+      const commentKey = keyGenerator()
+      const events: Array<EditorEmittedEvent> = []
+      let foreignValue: Array<PortableTextBlock> = [
+        {
+          _type: 'block',
+          _key: blockKey,
+          children: [
+            {_type: 'span', _key: spanKey, text: 'foo', marks: [linkKey]},
+          ],
+          markDefs: [{_type: 'link', _key: linkKey, href: 'https://foo.bar'}],
+          style: 'normal',
+        },
+      ]
+
+      const {editor} = await createTestEditor({
+        keyGenerator,
+        schemaDefinition: defineSchema({
+          annotations: [
+            {name: 'link', fields: [{name: 'href', type: 'string'}]},
+            {name: 'comment', fields: [{name: 'text', type: 'string'}]},
+          ],
+        }),
+        initialValue: foreignValue,
+        children: (
+          <EventListenerPlugin
+            on={(event) => {
+              if (event.type === 'change' && event.origin === 'local') {
+                events.push(event)
+                foreignValue = applyAll(
+                  foreignValue,
+                  event.patches.map(({origin: _origin, ...patch}) => patch),
+                )
+              }
+            }}
+          />
+        ),
+      })
+
+      editor.send({
+        type: 'insert',
+        at: [{_key: blockKey}, 'markDefs', 1],
+        position: 'before',
+        value: {_type: 'comment', _key: commentKey, text: 'bar'},
+      })
+
+      await vi.waitFor(() => {
+        expect(events).toEqual([
+          {
+            type: 'change',
+            origin: 'local',
+            operations: [
+              {
+                type: 'insert',
+                path: [{_key: blockKey}, 'markDefs', 1],
+                position: 'before',
+                node: {_type: 'comment', _key: commentKey, text: 'bar'},
+              },
+            ],
+            patches: [
+              {
+                origin: 'local',
+                type: 'setIfMissing',
+                path: [{_key: blockKey}, 'markDefs'],
+                value: [],
+              },
+              {
+                origin: 'local',
+                type: 'insert',
+                path: [{_key: blockKey}, 'markDefs', 1],
+                position: 'before',
+                items: [{_type: 'comment', _key: commentKey, text: 'bar'}],
+              },
+            ],
+          },
+        ])
+      })
+
+      expect(foreignValue).toEqual([
+        {
+          _type: 'block',
+          _key: blockKey,
+          children: [
+            {_type: 'span', _key: spanKey, text: 'foo', marks: [linkKey]},
+          ],
+          markDefs: [{_type: 'link', _key: linkKey, href: 'https://foo.bar'}],
+          style: 'normal',
+        },
+      ])
+      expect(editor.getSnapshot().context.value).toEqual(foreignValue)
+    })
+
+    test('Scenario: The peer receives a block inserted at the end slot', async () => {
+      const keyGenerator = createTestKeyGenerator()
+      const fooBlockKey = keyGenerator()
+      const fooSpanKey = keyGenerator()
+      const barBlockKey = keyGenerator()
+      const barSpanKey = keyGenerator()
+
+      const {editor, editorB, onEditorEvent} = await createTestEditors({
+        keyGenerator,
+        schemaDefinition: defineSchema({}),
+        initialValue: [
+          {
+            _type: 'block',
+            _key: fooBlockKey,
+            children: [
+              {_type: 'span', _key: fooSpanKey, text: 'foo', marks: []},
+            ],
+            markDefs: [],
+            style: 'normal',
+          },
+        ],
+      })
+
+      vi.mocked(onEditorEvent).mockClear()
+
+      editor.send({
+        type: 'insert',
+        at: [1],
+        position: 'before',
+        value: {
+          _type: 'block',
+          _key: barBlockKey,
+          children: [{_type: 'span', _key: barSpanKey, text: 'bar', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+      })
+
+      await vi.waitFor(() => {
+        expect(vi.mocked(onEditorEvent).mock.calls).toEqual([
+          [
+            {
+              type: 'operation',
+              origin: 'local',
+              operation: {
+                type: 'insert',
+                path: [1],
+                position: 'before',
+                node: {
+                  _type: 'block',
+                  _key: barBlockKey,
+                  children: [
+                    {_type: 'span', _key: barSpanKey, text: 'bar', marks: []},
+                  ],
+                  markDefs: [],
+                  style: 'normal',
+                },
+                inverse: {
+                  type: 'unset',
+                  path: [{_key: barBlockKey}],
+                },
+              },
+            },
+          ],
+          [
+            {
+              type: 'change',
+              origin: 'local',
+              operations: [
+                {
+                  type: 'insert',
+                  path: [1],
+                  position: 'before',
+                  node: {
+                    _type: 'block',
+                    _key: barBlockKey,
+                    children: [
+                      {_type: 'span', _key: barSpanKey, text: 'bar', marks: []},
+                    ],
+                    markDefs: [],
+                    style: 'normal',
+                  },
+                  inverse: {
+                    type: 'unset',
+                    path: [{_key: barBlockKey}],
+                  },
+                },
+              ],
+              patches: [
+                {
+                  origin: 'local',
+                  type: 'insert',
+                  path: [{_key: fooBlockKey}],
+                  position: 'after',
+                  items: [
+                    {
+                      _type: 'block',
+                      _key: barBlockKey,
+                      children: [
+                        {
+                          _type: 'span',
+                          _key: barSpanKey,
+                          text: 'bar',
+                          marks: [],
+                        },
+                      ],
+                      markDefs: [],
+                      style: 'normal',
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        ])
+      })
+
+      await vi.waitFor(
+        () => {
+          expect(editor.getSnapshot().context.value).toEqual([
+            {
+              _type: 'block',
+              _key: fooBlockKey,
+              children: [
+                {_type: 'span', _key: fooSpanKey, text: 'foo', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+            {
+              _type: 'block',
+              _key: barBlockKey,
+              children: [
+                {_type: 'span', _key: barSpanKey, text: 'bar', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ])
+          expect(editorB.getSnapshot().context.value).toEqual([
+            {
+              _type: 'block',
+              _key: fooBlockKey,
+              children: [
+                {_type: 'span', _key: fooSpanKey, text: 'foo', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+            {
+              _type: 'block',
+              _key: barBlockKey,
+              children: [
+                {_type: 'span', _key: barSpanKey, text: 'bar', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ])
+        },
+        {timeout: remoteSyncTimeout},
+      )
+    })
+  })
+
   describe('`setIfMissing`', () => {
     test('Scenario: Setting empty array on non-empty editor is a noop', async () => {
       const keyGenerator = createTestKeyGenerator()

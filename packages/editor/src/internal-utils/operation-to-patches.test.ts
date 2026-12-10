@@ -20,6 +20,8 @@ import {editorMachine} from '../editor/editor-machine'
 import {plugins} from '../engine-plugins/engine-plugins'
 import {createEditor} from '../engine/create-editor'
 import type {Node} from '../engine/interfaces/node'
+import {defineContainer} from '../renderers/renderer.types'
+import {resolveContainers} from '../schema/resolve-containers'
 import {defaultKeyGenerator} from '../utils/key-generator'
 import {buildIndexMaps} from './build-index-maps'
 import {IndexMap} from './index-map'
@@ -61,6 +63,37 @@ const editor = plugins(e, {
   editorActor,
 })
 
+const containerSchema = compileSchema(
+  defineSchema({
+    blockObjects: [
+      {
+        name: 'callout',
+        fields: [{name: 'content', type: 'array', of: [{type: 'block'}]}],
+      },
+      {
+        name: 'table',
+        fields: [
+          {
+            name: 'rows',
+            type: 'array',
+            of: [
+              {
+                type: 'object',
+                name: 'row',
+                fields: [{name: 'cells', type: 'array', of: [{type: 'block'}]}],
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  }),
+)
+const containers = resolveContainers(containerSchema, [
+  defineContainer({type: 'callout', arrayField: 'content'}),
+  defineContainer({type: 'table', arrayField: 'rows'}),
+])
+
 const createDefaultChildren = () =>
   [
     {
@@ -93,7 +126,7 @@ describe(insertNodePatch.name, () => {
             _type: 'image',
           },
         },
-        [],
+        {context: {schema, containers: new Map(), value: []}},
       ),
     ).toEqual([
       {
@@ -123,7 +156,13 @@ describe(insertNodePatch.name, () => {
             title: 'The Object',
           },
         },
-        createDefaultChildren(),
+        {
+          context: {
+            schema,
+            containers: new Map(),
+            value: createDefaultChildren(),
+          },
+        },
       ),
     ).toMatchInlineSnapshot(`
       [
@@ -161,7 +200,7 @@ describe(insertNodePatch.name, () => {
             _key: 'c130395c640c',
           },
         },
-        [],
+        {context: {schema, containers: new Map(), value: []}},
       ),
     ).toMatchInlineSnapshot(`
       [
@@ -184,6 +223,233 @@ describe(insertNodePatch.name, () => {
     `)
   })
 
+  test('an insert at the end slot of the root inserts after the last block', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const imageKey = keyGenerator()
+
+    expect(
+      insertNodePatch(
+        {
+          type: 'insert',
+          path: [1],
+          position: 'before',
+          node: {_key: imageKey, _type: 'image'},
+        },
+        {
+          context: {
+            schema,
+            containers: new Map(),
+            value: [
+              {
+                _type: 'block',
+                _key: blockKey,
+                children: [
+                  {_type: 'span', _key: spanKey, text: 'foo', marks: []},
+                ],
+                markDefs: [],
+                style: 'normal',
+              },
+            ],
+          },
+        },
+      ),
+    ).toEqual([
+      {
+        type: 'insert',
+        path: [{_key: blockKey}],
+        position: 'after',
+        items: [{_key: 'k2', _type: 'image'}],
+      },
+    ])
+  })
+
+  test('an insert at the end slot of a container field inserts after the last child', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const imageKey = keyGenerator()
+
+    expect(
+      insertNodePatch(
+        {
+          type: 'insert',
+          path: [{_key: calloutKey}, 'content', 1],
+          position: 'before',
+          node: {_key: imageKey, _type: 'image'},
+        },
+        {
+          context: {
+            schema: containerSchema,
+            containers,
+            value: [
+              {
+                _type: 'callout',
+                _key: calloutKey,
+                content: [
+                  {
+                    _type: 'block',
+                    _key: blockKey,
+                    children: [
+                      {_type: 'span', _key: spanKey, text: 'foo', marks: []},
+                    ],
+                    markDefs: [],
+                    style: 'normal',
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      ),
+    ).toEqual([
+      {
+        type: 'setIfMissing',
+        path: [{_key: calloutKey}, 'content'],
+        value: [],
+      },
+      {
+        type: 'insert',
+        path: [{_key: calloutKey}, 'content', {_key: blockKey}],
+        position: 'after',
+        items: [{_key: 'k3', _type: 'image'}],
+      },
+    ])
+  })
+
+  test('an insert at the end slot of an array of keyless items inserts after the last index', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const tableKey = keyGenerator()
+    const rowKey = keyGenerator()
+
+    expect(
+      insertNodePatch(
+        {
+          type: 'insert',
+          path: [{_key: tableKey}, 'rows', 2],
+          position: 'before',
+          node: {_key: rowKey, _type: 'row'},
+        },
+        {
+          context: {
+            schema: containerSchema,
+            containers,
+            value: [
+              {
+                _type: 'table',
+                _key: tableKey,
+                rows: [{_type: 'row'}, {_type: 'row'}],
+              } as unknown as PortableTextBlock,
+            ],
+          },
+        },
+      ),
+    ).toEqual([
+      {
+        type: 'setIfMissing',
+        path: [{_key: tableKey}, 'rows'],
+        value: [],
+      },
+      {
+        type: 'insert',
+        path: [{_key: tableKey}, 'rows', 1],
+        position: 'after',
+        items: [{_key: 'k1', _type: 'row'}],
+      },
+    ])
+  })
+
+  test('an insert into an empty array stays at index 0', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const imageKey = keyGenerator()
+
+    expect(
+      insertNodePatch(
+        {
+          type: 'insert',
+          path: [{_key: calloutKey}, 'content', 0],
+          position: 'before',
+          node: {_key: imageKey, _type: 'image'},
+        },
+        {
+          context: {
+            schema: containerSchema,
+            containers,
+            value: [{_type: 'callout', _key: calloutKey, content: []}],
+          },
+        },
+      ),
+    ).toEqual([
+      {
+        type: 'setIfMissing',
+        path: [{_key: calloutKey}, 'content'],
+        value: [],
+      },
+      {
+        type: 'insert',
+        path: [{_key: calloutKey}, 'content', 0],
+        position: 'before',
+        items: [{_key: 'k1', _type: 'image'}],
+      },
+    ])
+  })
+
+  test('an insert past the end slot of a data array keeps its index', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const linkKey = keyGenerator()
+    const commentKey = keyGenerator()
+
+    expect(
+      insertNodePatch(
+        {
+          type: 'insert',
+          path: [{_key: blockKey}, 'markDefs', 1],
+          position: 'before',
+          node: {_key: commentKey, _type: 'comment'},
+        },
+        {
+          context: {
+            schema,
+            containers: new Map(),
+            value: [
+              {
+                _type: 'block',
+                _key: blockKey,
+                children: [
+                  {
+                    _type: 'span',
+                    _key: spanKey,
+                    text: 'foo',
+                    marks: [linkKey],
+                  },
+                ],
+                markDefs: [{_type: 'link', _key: linkKey}],
+                style: 'normal',
+              },
+            ],
+          },
+        },
+      ),
+    ).toEqual([
+      {
+        type: 'setIfMissing',
+        path: [{_key: blockKey}, 'markDefs'],
+        value: [],
+      },
+      {
+        type: 'insert',
+        path: [{_key: blockKey}, 'markDefs', 1],
+        position: 'before',
+        items: [{_key: 'k3', _type: 'comment'}],
+      },
+    ])
+  })
+
   test('produce correct insert child patch', () => {
     expect(
       insertNodePatch(
@@ -197,7 +463,13 @@ describe(insertNodePatch.name, () => {
             title: 'The Object',
           },
         },
-        createDefaultChildren(),
+        {
+          context: {
+            schema,
+            containers: new Map(),
+            value: createDefaultChildren(),
+          },
+        },
       ),
     ).toEqual([
       {
@@ -382,7 +654,13 @@ describe('defensive setIfMissing patches', () => {
             marks: [],
           },
         },
-        createDefaultChildren(),
+        {
+          context: {
+            schema,
+            containers: new Map(),
+            value: createDefaultChildren(),
+          },
+        },
       )
 
       expect(patches).toEqual([
@@ -412,7 +690,13 @@ describe('defensive setIfMissing patches', () => {
             title: 'New Object',
           },
         },
-        createDefaultChildren(),
+        {
+          context: {
+            schema,
+            containers: new Map(),
+            value: createDefaultChildren(),
+          },
+        },
       )
 
       expect(patches).toEqual([

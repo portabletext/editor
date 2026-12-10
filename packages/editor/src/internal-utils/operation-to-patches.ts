@@ -7,7 +7,11 @@ import {
   type Patch,
 } from '@portabletext/patches'
 import type {PortableTextBlock} from '@portabletext/schema'
-import {getSpan, type TraversalSnapshot} from '@portabletext/traversal'
+import {
+  getSpan,
+  walkPath,
+  type TraversalSnapshot,
+} from '@portabletext/traversal'
 import type {Node} from '../engine/interfaces/node'
 import type {
   EngineOperation,
@@ -35,7 +39,13 @@ export function operationToPatches(
     case 'remove.text':
       return textPatch(afterSnapshot, operation, beforeValue)
     case 'insert':
-      return insertNodePatch(operation, beforeValue)
+      return insertNodePatch(operation, {
+        context: {
+          schema: afterSnapshot.context.schema,
+          containers: afterSnapshot.context.containers,
+          value: beforeValue as Array<Node>,
+        },
+      })
     case 'set':
       return [
         set(operation.value, toKeyedPatchPath(beforeValue, operation.path)),
@@ -74,19 +84,64 @@ export function textPatch(
 
 export function insertNodePatch(
   operation: InsertOperation,
-  beforeValue: Array<PortableTextBlock>,
+  beforeSnapshot: TraversalSnapshot,
 ): Array<Patch> {
-  const path = toKeyedPatchPath(beforeValue, operation.path)
-  const arrayFieldPath = path.slice(0, -1)
+  const anchor = toInsertAnchor(operation, beforeSnapshot)
+  const arrayFieldPath = anchor.path.slice(0, -1)
 
   if (arrayFieldPath.length === 0) {
-    return [insert([operation.node], operation.position, path)]
+    return [insert([operation.node], anchor.position, anchor.path)]
   }
 
   return [
     setIfMissing([], arrayFieldPath),
-    insert([operation.node], operation.position, path),
+    insert([operation.node], anchor.position, anchor.path),
   ]
+}
+
+/**
+ * The sibling the inserted node is patched in next to. The engine names the
+ * end of a structural child array by an index equal to the array's length,
+ * which addresses no item, and a patch anchored there leaves the stored
+ * array unchanged. Anchoring on the last existing sibling appends the node
+ * instead. An empty array keeps its index, which is inserted into as is.
+ *
+ * Only `resolveOperationTarget`'s structural end slot qualifies, since an
+ * index past the end of a data array (`markDefs`, `marks`) addresses no
+ * item for the engine either: `applyAll` leaves it unchanged locally, so
+ * rewriting its anchor would add the item to the host value alone.
+ */
+function toInsertAnchor(
+  operation: InsertOperation,
+  beforeSnapshot: TraversalSnapshot,
+): {path: Path; position: 'before' | 'after'} {
+  const beforeValue = beforeSnapshot.context.value
+  const path = toKeyedPatchPath(beforeValue, operation.path)
+  const lastSegment = operation.path.at(-1)
+  const walk = walkPath(beforeSnapshot, operation.path)
+
+  if (
+    walk.status !== 'missing' ||
+    walk.segmentIndex !== operation.path.length - 1 ||
+    lastSegment !== walk.siblings.length ||
+    walk.siblings.length === 0
+  ) {
+    return {path, position: operation.position}
+  }
+
+  const lastIndex = walk.siblings.length - 1
+  const lastSiblingKey = walk.siblings[lastIndex]?._key
+
+  return {
+    path: [
+      ...path.slice(0, -1),
+      hasUsableKey(lastSiblingKey) &&
+      isAddressableByKey(walk.siblings, lastSiblingKey)
+        ? {_key: lastSiblingKey}
+        : lastIndex,
+    ],
+    position: 'after',
+  }
 }
 
 export function toKeyedPatchPath(value: unknown, path: Path): Path {
