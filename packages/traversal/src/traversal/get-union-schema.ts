@@ -1,6 +1,5 @@
 // Keep in sync with `packages/editor/src/traversal/get-union-schema.ts`.
 import {getSubSchema, type Schema} from '@portabletext/schema'
-import {isTextBlockType} from '../schema/is-text-block-type'
 import type {
   RegisteredContainer,
   RegisteredPositional,
@@ -48,7 +47,7 @@ export function getUnionSchema(snapshot: TraversalSnapshot): Schema {
   const inlineObjects = mergeByName(schema.inlineObjects, [])
   const blockObjects = mergeByName(schema.blockObjects, [])
 
-  for (const field of getTextBlockFields(schema, containers.values())) {
+  for (const field of getTextBlockFields(containers.values())) {
     const sub = getSubSchema(schema, field.of)
     mergeByName(sub.decorators, decorators)
     mergeByName(sub.annotations, annotations)
@@ -70,7 +69,6 @@ export function getUnionSchema(snapshot: TraversalSnapshot): Schema {
 }
 
 function* getTextBlockFields(
-  schema: Schema,
   containers: Iterable<RegisteredContainer>,
 ): Generator<RegisteredContainer['field']> {
   let level: Array<RegisteredContainer | RegisteredPositional> =
@@ -81,7 +79,7 @@ function* getTextBlockFields(
       if (!('field' in entry)) {
         continue
       }
-      if (acceptsTextBlock(schema, entry.field.of)) {
+      if (acceptsTextBlock(entry.field.of)) {
         yield entry.field
       }
       if (entry.of) {
@@ -92,15 +90,8 @@ function* getTextBlockFields(
   }
 }
 
-function acceptsTextBlock(
-  schema: Schema,
-  of: RegisteredContainer['field']['of'],
-): boolean {
-  return of.some(
-    (member) =>
-      member.type === 'block' ||
-      isTextBlockType(schema, undefined, member.type),
-  )
+function acceptsTextBlock(of: RegisteredContainer['field']['of']): boolean {
+  return of.some((member) => member.type === 'block')
 }
 
 function mergeByName<T extends {name: string}>(
