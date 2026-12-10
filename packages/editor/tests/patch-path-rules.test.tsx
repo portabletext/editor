@@ -18,8 +18,6 @@ import type {Operation} from '../src/types/operation'
 import {isRecord} from '../src/utils/asserters'
 
 const knownDifferences = new Set<PatchPathRule['id']>([
-  'present-null-setIfMissing',
-  'primitive-null-deep-setIfMissing',
   'path-number-explicit-unset',
   'path-object-explicit-unset',
   // Sanity leaves two items carrying the same `_key` behind; the editor
