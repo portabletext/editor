@@ -1,4 +1,5 @@
 import type {Schema} from '@portabletext/schema'
+import type {NodeKind} from '@portabletext/traversal'
 import type {CorrectionEntry} from '../caret-correction/correction-entry'
 import type {Path} from '../types/paths'
 
@@ -22,7 +23,19 @@ export type CanonicalRule =
   | 'unused-mark-definitions'
   | 'adjacent-spans'
 
-export type CanonicalEntry = CorrectionEntry & {
+/**
+ * A node to canonicalize. `kind` is resolved for the node's position, so a
+ * text block a container field renames is a `text block` here even though
+ * the root-schema predicates reject it.
+ *
+ * A span's own `_type` is the schema's span name wherever it sits — no
+ * field renames it — so the rules still judge children with `isSpan`.
+ */
+export type CanonicalNodeEntry = CorrectionEntry & {
+  kind: NodeKind | undefined
+}
+
+export type CanonicalEntry = CanonicalNodeEntry & {
   defaultStyle: () => string | undefined
 }
 

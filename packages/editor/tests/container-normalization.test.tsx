@@ -4510,3 +4510,893 @@ describe('non-object entries in a text block the container field renames', () =>
     })
   })
 })
+
+const renamedFieldSchemaDefinition = defineSchema({
+  annotations: [{name: 'link'}],
+  decorators: [{name: 'strong'}],
+  blockObjects: [
+    {
+      name: 'callout',
+      fields: [
+        {
+          name: 'content',
+          type: 'array',
+          of: [{type: 'block', name: 'paragraph'}],
+        },
+      ],
+    },
+  ],
+})
+
+const renamedFieldContainers = [
+  defineContainer({
+    type: 'callout',
+    arrayField: 'content',
+    of: [defineTextBlock({type: 'paragraph'})],
+    render: ({children}) => <>{children}</>,
+  }),
+]
+
+const renamedRootSchemaDefinition = defineSchema({
+  block: {name: 'text'},
+  blockObjects: [
+    {
+      name: 'callout',
+      fields: [{name: 'content', type: 'array', of: [{type: 'block'}]}],
+    },
+  ],
+})
+
+const renamedRootContainers = [
+  defineContainer({
+    type: 'callout',
+    arrayField: 'content',
+    of: [defineTextBlock({type: 'text'})],
+    render: ({children}) => <>{children}</>,
+  }),
+]
+
+const bothRenamedSchemaDefinition = defineSchema({
+  block: {name: 'text'},
+  blockObjects: [
+    {
+      name: 'callout',
+      fields: [
+        {
+          name: 'content',
+          type: 'array',
+          of: [{type: 'block', name: 'paragraph'}],
+        },
+      ],
+    },
+  ],
+})
+
+describe('canonical corrections inside a container', () => {
+  test('Scenario: A local edit fills in `style` and `markDefs` on a text block the field renames', async () => {
+    const patches: Array<Patch> = []
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: renamedFieldSchemaDefinition,
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: calloutKey,
+          content: [
+            {
+              _type: 'paragraph',
+              _key: blockKey,
+              children: [
+                {_type: 'span', _key: spanKey, text: 'foo', marks: []},
+              ],
+            },
+          ],
+        },
+      ],
+      children: (
+        <>
+          <EventListenerPlugin
+            on={(event) => {
+              if (event.type === 'change' && event.origin === 'local') {
+                for (const changePatch of event.patches) {
+                  const {origin: _, ...patch} = changePatch
+                  patches.push(patch)
+                }
+              }
+            }}
+          />
+          <NodePlugin nodes={renamedFieldContainers} />
+        </>
+      ),
+    })
+
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {
+          path: [
+            {_key: calloutKey},
+            'content',
+            {_key: blockKey},
+            'children',
+            {_key: spanKey},
+          ],
+          offset: 3,
+        },
+        focus: {
+          path: [
+            {_key: calloutKey},
+            'content',
+            {_key: blockKey},
+            'children',
+            {_key: spanKey},
+          ],
+          offset: 3,
+        },
+      },
+    })
+    editor.send({type: 'insert.text', text: '!'})
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: calloutKey,
+          content: [
+            {
+              _type: 'paragraph',
+              _key: blockKey,
+              children: [
+                {_type: 'span', _key: spanKey, text: 'foo!', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ])
+      expect(patches).toEqual([
+        {
+          type: 'diffMatchPatch',
+          path: [
+            {_key: calloutKey},
+            'content',
+            {_key: blockKey},
+            'children',
+            {_key: spanKey},
+            'text',
+          ],
+          value: '@@ -1,3 +1,4 @@\n foo\n+!\n',
+        },
+        {
+          type: 'set',
+          path: [{_key: calloutKey}, 'content', {_key: blockKey}, 'markDefs'],
+          value: [],
+        },
+        {
+          type: 'set',
+          path: [{_key: calloutKey}, 'content', {_key: blockKey}, 'style'],
+          value: 'normal',
+        },
+      ])
+    })
+  })
+
+  test('Scenario: A local edit fills in `style` and `markDefs` on a text block in a plain field when the root block is renamed', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: renamedRootSchemaDefinition,
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: calloutKey,
+          content: [
+            {
+              _type: 'text',
+              _key: blockKey,
+              children: [
+                {_type: 'span', _key: spanKey, text: 'foo', marks: []},
+              ],
+            },
+          ],
+        },
+      ],
+      children: <NodePlugin nodes={renamedRootContainers} />,
+    })
+
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {
+          path: [
+            {_key: calloutKey},
+            'content',
+            {_key: blockKey},
+            'children',
+            {_key: spanKey},
+          ],
+          offset: 3,
+        },
+        focus: {
+          path: [
+            {_key: calloutKey},
+            'content',
+            {_key: blockKey},
+            'children',
+            {_key: spanKey},
+          ],
+          offset: 3,
+        },
+      },
+    })
+    editor.send({type: 'insert.text', text: '!'})
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: calloutKey,
+          content: [
+            {
+              _type: 'text',
+              _key: blockKey,
+              children: [
+                {_type: 'span', _key: spanKey, text: 'foo!', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ])
+    })
+  })
+
+  test('Scenario: A local edit fills in `style` and `markDefs` on a text block the field renames when the root block is renamed too', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: bothRenamedSchemaDefinition,
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: calloutKey,
+          content: [
+            {
+              _type: 'paragraph',
+              _key: blockKey,
+              children: [
+                {_type: 'span', _key: spanKey, text: 'foo', marks: []},
+              ],
+            },
+          ],
+        },
+      ],
+      children: <NodePlugin nodes={renamedFieldContainers} />,
+    })
+
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {
+          path: [
+            {_key: calloutKey},
+            'content',
+            {_key: blockKey},
+            'children',
+            {_key: spanKey},
+          ],
+          offset: 3,
+        },
+        focus: {
+          path: [
+            {_key: calloutKey},
+            'content',
+            {_key: blockKey},
+            'children',
+            {_key: spanKey},
+          ],
+          offset: 3,
+        },
+      },
+    })
+    editor.send({type: 'insert.text', text: '!'})
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: calloutKey,
+          content: [
+            {
+              _type: 'paragraph',
+              _key: blockKey,
+              children: [
+                {_type: 'span', _key: spanKey, text: 'foo!', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ])
+    })
+  })
+
+  test('Scenario: A local edit merges adjacent same-mark spans in a text block the field renames', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const blockKey = keyGenerator()
+    const fooKey = keyGenerator()
+    const barKey = keyGenerator()
+    const bazKey = keyGenerator()
+
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: renamedFieldSchemaDefinition,
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: calloutKey,
+          content: [
+            {
+              _type: 'paragraph',
+              _key: blockKey,
+              children: [
+                {_type: 'span', _key: fooKey, text: 'foo', marks: ['strong']},
+                {_type: 'span', _key: barKey, text: 'bar', marks: ['strong']},
+                {_type: 'span', _key: bazKey, text: 'baz', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ],
+      children: <NodePlugin nodes={renamedFieldContainers} />,
+    })
+
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {
+          path: [
+            {_key: calloutKey},
+            'content',
+            {_key: blockKey},
+            'children',
+            {_key: bazKey},
+          ],
+          offset: 3,
+        },
+        focus: {
+          path: [
+            {_key: calloutKey},
+            'content',
+            {_key: blockKey},
+            'children',
+            {_key: bazKey},
+          ],
+          offset: 3,
+        },
+      },
+    })
+    editor.send({type: 'insert.text', text: '!'})
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: calloutKey,
+          content: [
+            {
+              _type: 'paragraph',
+              _key: blockKey,
+              children: [
+                {
+                  _type: 'span',
+                  _key: fooKey,
+                  text: 'foobar',
+                  marks: ['strong'],
+                },
+                {_type: 'span', _key: bazKey, text: 'baz!', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ])
+    })
+  })
+
+  test('Scenario: A local edit tidies the markDefs of a text block the field renames', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const blockKey = keyGenerator()
+    const fooKey = keyGenerator()
+    const emptyKey = keyGenerator()
+    const annotationKey = keyGenerator()
+
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: renamedFieldSchemaDefinition,
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: calloutKey,
+          content: [
+            {
+              _type: 'paragraph',
+              _key: blockKey,
+              children: [
+                {_type: 'span', _key: fooKey, text: 'foo', marks: []},
+                {
+                  _type: 'span',
+                  _key: emptyKey,
+                  text: '',
+                  marks: [annotationKey],
+                },
+              ],
+              markDefs: [
+                {_key: annotationKey, _type: 'link'},
+                {_key: annotationKey, _type: 'link'},
+              ],
+              style: 'normal',
+            },
+          ],
+        },
+      ],
+      children: <NodePlugin nodes={renamedFieldContainers} />,
+    })
+
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {
+          path: [
+            {_key: calloutKey},
+            'content',
+            {_key: blockKey},
+            'children',
+            {_key: fooKey},
+          ],
+          offset: 3,
+        },
+        focus: {
+          path: [
+            {_key: calloutKey},
+            'content',
+            {_key: blockKey},
+            'children',
+            {_key: fooKey},
+          ],
+          offset: 3,
+        },
+      },
+    })
+    editor.send({type: 'insert.text', text: '!'})
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: calloutKey,
+          content: [
+            {
+              _type: 'paragraph',
+              _key: blockKey,
+              children: [
+                {_type: 'span', _key: fooKey, text: 'foo!', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ])
+    })
+  })
+
+  test('Scenario: A local edit clears the annotation of the sole, now-empty span of a text block the field renames', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const annotationKey = keyGenerator()
+
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: renamedFieldSchemaDefinition,
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: calloutKey,
+          content: [
+            {
+              _type: 'paragraph',
+              _key: blockKey,
+              children: [
+                {
+                  _type: 'span',
+                  _key: spanKey,
+                  text: 'foo',
+                  marks: [annotationKey],
+                },
+              ],
+              markDefs: [{_key: annotationKey, _type: 'link'}],
+              style: 'normal',
+            },
+          ],
+        },
+      ],
+      children: <NodePlugin nodes={renamedFieldContainers} />,
+    })
+
+    editor.send({
+      type: 'child.set',
+      at: [
+        {_key: calloutKey},
+        'content',
+        {_key: blockKey},
+        'children',
+        {_key: spanKey},
+      ],
+      props: {text: ''},
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: calloutKey,
+          content: [
+            {
+              _type: 'paragraph',
+              _key: blockKey,
+              children: [{_type: 'span', _key: spanKey, text: '', marks: []}],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ])
+    })
+  })
+
+  test('Scenario: A local edit leaves one of two duplicate markDefs a span still references in a text block the field renames', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const annotationKey = keyGenerator()
+
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: renamedFieldSchemaDefinition,
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: calloutKey,
+          content: [
+            {
+              _type: 'paragraph',
+              _key: blockKey,
+              children: [
+                {
+                  _type: 'span',
+                  _key: spanKey,
+                  text: 'foo',
+                  marks: [annotationKey],
+                },
+              ],
+              markDefs: [
+                {_key: annotationKey, _type: 'link'},
+                {_key: annotationKey, _type: 'link'},
+              ],
+              style: 'normal',
+            },
+          ],
+        },
+      ],
+      children: <NodePlugin nodes={renamedFieldContainers} />,
+    })
+
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {
+          path: [
+            {_key: calloutKey},
+            'content',
+            {_key: blockKey},
+            'children',
+            {_key: spanKey},
+          ],
+          offset: 1,
+        },
+        focus: {
+          path: [
+            {_key: calloutKey},
+            'content',
+            {_key: blockKey},
+            'children',
+            {_key: spanKey},
+          ],
+          offset: 1,
+        },
+      },
+    })
+    editor.send({type: 'insert.text', text: '!'})
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: calloutKey,
+          content: [
+            {
+              _type: 'paragraph',
+              _key: blockKey,
+              children: [
+                {
+                  _type: 'span',
+                  _key: spanKey,
+                  text: 'f!oo',
+                  marks: [annotationKey],
+                },
+              ],
+              markDefs: [{_key: annotationKey, _type: 'link'}],
+              style: 'normal',
+            },
+          ],
+        },
+      ])
+    })
+  })
+
+  test('Scenario: A local edit leaves a root-named block alone inside a field that renames the text block', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const paragraphKey = keyGenerator()
+    const paragraphSpanKey = keyGenerator()
+    const blockKey = keyGenerator()
+    const blockSpanKey = keyGenerator()
+
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: renamedFieldSchemaDefinition,
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: calloutKey,
+          content: [
+            {
+              _type: 'paragraph',
+              _key: paragraphKey,
+              children: [
+                {_type: 'span', _key: paragraphSpanKey, text: 'foo', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+            {
+              _type: 'block',
+              _key: blockKey,
+              children: [
+                {_type: 'span', _key: blockSpanKey, text: 'bar', marks: []},
+              ],
+            },
+          ],
+        },
+      ],
+      children: <NodePlugin nodes={renamedFieldContainers} />,
+    })
+
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {
+          path: [
+            {_key: calloutKey},
+            'content',
+            {_key: paragraphKey},
+            'children',
+            {_key: paragraphSpanKey},
+          ],
+          offset: 3,
+        },
+        focus: {
+          path: [
+            {_key: calloutKey},
+            'content',
+            {_key: paragraphKey},
+            'children',
+            {_key: paragraphSpanKey},
+          ],
+          offset: 3,
+        },
+      },
+    })
+    editor.send({type: 'insert.text', text: '!'})
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: calloutKey,
+          content: [
+            {
+              _type: 'paragraph',
+              _key: paragraphKey,
+              children: [
+                {
+                  _type: 'span',
+                  _key: paragraphSpanKey,
+                  text: 'foo!',
+                  marks: [],
+                },
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+            {
+              _type: 'block',
+              _key: blockKey,
+              children: [
+                {_type: 'span', _key: blockSpanKey, text: 'bar', marks: []},
+              ],
+            },
+          ],
+        },
+      ])
+    })
+  })
+})
+
+describe('canonical corrections with a key-only mark definition', () => {
+  test('Scenario: A local edit clears a key-only annotation off an emptied span in a root block', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const annotationKey = keyGenerator()
+
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: defineSchema({annotations: [{name: 'link'}]}),
+      initialValue: [
+        {
+          _type: 'block',
+          _key: blockKey,
+          children: [
+            {_type: 'span', _key: spanKey, text: 'f', marks: [annotationKey]},
+          ],
+          markDefs: [{_key: annotationKey}],
+          style: 'normal',
+        },
+      ],
+    })
+
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {
+          path: [{_key: blockKey}, 'children', {_key: spanKey}],
+          offset: 1,
+        },
+        focus: {
+          path: [{_key: blockKey}, 'children', {_key: spanKey}],
+          offset: 1,
+        },
+      },
+    })
+    editor.send({type: 'delete.backward', unit: 'character'})
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'block',
+          _key: blockKey,
+          children: [{_type: 'span', _key: spanKey, text: '', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+      ])
+    })
+  })
+
+  test('Scenario: A local edit clears a key-only annotation off an emptied span in a plain `block` field', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const annotationKey = keyGenerator()
+
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition,
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: calloutKey,
+          content: [
+            {
+              _type: 'block',
+              _key: blockKey,
+              children: [
+                {
+                  _type: 'span',
+                  _key: spanKey,
+                  text: 'f',
+                  marks: [annotationKey],
+                },
+              ],
+              markDefs: [{_key: annotationKey}],
+              style: 'normal',
+            },
+          ],
+        },
+      ],
+      children: <NodePlugin nodes={calloutContainers} />,
+    })
+
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {
+          path: [
+            {_key: calloutKey},
+            'content',
+            {_key: blockKey},
+            'children',
+            {_key: spanKey},
+          ],
+          offset: 1,
+        },
+        focus: {
+          path: [
+            {_key: calloutKey},
+            'content',
+            {_key: blockKey},
+            'children',
+            {_key: spanKey},
+          ],
+          offset: 1,
+        },
+      },
+    })
+    editor.send({type: 'delete.backward', unit: 'character'})
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: calloutKey,
+          content: [
+            {
+              _type: 'block',
+              _key: blockKey,
+              children: [{_type: 'span', _key: spanKey, text: '', marks: []}],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ])
+    })
+  })
+})

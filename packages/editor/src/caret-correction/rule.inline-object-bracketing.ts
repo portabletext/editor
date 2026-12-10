@@ -1,5 +1,5 @@
 import {createSpan} from './create-nodes'
-import {hasChildren} from './has-children'
+import {hasChildren} from './node-kinds'
 import type {CaretContext, CaretCorrection, CaretEntry} from './types'
 
 /**

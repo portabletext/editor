@@ -1,23 +1,25 @@
-import {isSpan, isTextBlock} from '@portabletext/schema'
-import type {CorrectionEntry} from '../caret-correction/correction-entry'
+import {isSpan, type PortableTextTextBlock} from '@portabletext/schema'
 import {setNodePropertyCorrection} from './set-node-property'
-import type {CanonicalContext, CanonicalCorrection} from './types'
+import type {
+  CanonicalContext,
+  CanonicalCorrection,
+  CanonicalNodeEntry,
+} from './types'
 
 export function getEmptySpanAnnotationsCorrection(
   context: CanonicalContext,
-  entry: CorrectionEntry,
+  entry: CanonicalNodeEntry,
 ): CanonicalCorrection | undefined {
-  if (
-    !isSpan({schema: context.schema}, entry.node) ||
-    !isTextBlock({schema: context.schema}, entry.parent?.node)
-  ) {
+  // Only a text block's children are spans, so the kind vouches for the
+  // parent as well as the node.
+  if (entry.kind !== 'span' || !isSpan({schema: context.schema}, entry.node)) {
     return undefined
   }
 
-  const block = entry.parent.node
+  const block = entry.parent?.node as PortableTextTextBlock | undefined
   // An unresolved mark might be a decorator in a collaborator's schema.
   const annotations = entry.node.marks?.filter((mark) =>
-    block.markDefs?.some((markDef) => markDef._key === mark),
+    block?.markDefs?.some((markDef) => markDef._key === mark),
   )
   if (entry.node.text !== '' || !annotations || annotations.length === 0) {
     return undefined

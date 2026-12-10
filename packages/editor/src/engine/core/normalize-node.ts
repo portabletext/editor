@@ -188,6 +188,7 @@ export const normalizeNode: WithEditorFirstArg<Editor['normalizeNode']> = (
           node,
           path,
           parent,
+          kind,
           defaultStyle: () =>
             getPathSubSchema(editor.snapshot, path)?.styles.at(0)?.name,
         }))
@@ -212,6 +213,7 @@ export const normalizeNode: WithEditorFirstArg<Editor['normalizeNode']> = (
           node: block.node,
           path,
           parent,
+          kind,
         })
       }
       return

@@ -1,19 +1,24 @@
-import {isSpan, isTextBlock, type PortableTextSpan} from '@portabletext/schema'
-import type {CorrectionEntry} from '../caret-correction/correction-entry'
+import {isSpan, type PortableTextSpan} from '@portabletext/schema'
+import {hasChildren, isTextBlockAt} from '../caret-correction/node-kinds'
 import {isDeepEqual} from '../internal-utils/equality'
-import type {CanonicalContext, CanonicalCorrection} from './types'
+import type {
+  CanonicalContext,
+  CanonicalCorrection,
+  CanonicalNodeEntry,
+} from './types'
 
 export function getAdjacentSpansCorrection(
   context: CanonicalContext,
-  entry: CorrectionEntry,
+  entry: CanonicalNodeEntry,
 ): CanonicalCorrection | undefined {
-  if (!isTextBlock({schema: context.schema}, entry.node)) {
+  if (!isTextBlockAt(entry.kind, entry.node) || !hasChildren(entry.node)) {
     return undefined
   }
 
-  for (let index = 1; index < entry.node.children.length; index++) {
-    const child = entry.node.children[index]!
-    const previous = entry.node.children[index - 1]!
+  const children = entry.node.children
+  for (let index = 1; index < children.length; index++) {
+    const child = children[index]!
+    const previous = children[index - 1]!
     if (
       !isSpan({schema: context.schema}, child) ||
       !isSpan({schema: context.schema}, previous)

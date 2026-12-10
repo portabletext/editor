@@ -1,15 +1,18 @@
-import {isTextBlockNode} from '@portabletext/schema'
-import type {CorrectionEntry} from '../caret-correction/correction-entry'
+import {isTextBlockAt} from '../caret-correction/node-kinds'
 import {setNodePropertyCorrection} from './set-node-property'
-import type {CanonicalContext, CanonicalCorrection} from './types'
+import type {
+  CanonicalContext,
+  CanonicalCorrection,
+  CanonicalNodeEntry,
+} from './types'
 
 export function getMissingMarkDefinitionsCorrection(
-  context: CanonicalContext,
-  entry: CorrectionEntry,
+  _context: CanonicalContext,
+  entry: CanonicalNodeEntry,
 ): CanonicalCorrection | undefined {
   if (
-    !isTextBlockNode({schema: context.schema}, entry.node) ||
-    Array.isArray((entry.node as Record<string, unknown>)['markDefs'])
+    !isTextBlockAt(entry.kind, entry.node) ||
+    Array.isArray(entry.node.markDefs)
   ) {
     return undefined
   }

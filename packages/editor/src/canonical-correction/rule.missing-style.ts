@@ -1,4 +1,4 @@
-import {isTextBlockNode} from '@portabletext/schema'
+import {isTextBlockAt} from '../caret-correction/node-kinds'
 import {setNodePropertyCorrection} from './set-node-property'
 import type {
   CanonicalContext,
@@ -7,12 +7,12 @@ import type {
 } from './types'
 
 export function getMissingStyleCorrection(
-  context: CanonicalContext,
+  _context: CanonicalContext,
   entry: CanonicalEntry,
 ): CanonicalCorrection | undefined {
   if (
-    !isTextBlockNode({schema: context.schema}, entry.node) ||
-    typeof (entry.node as Record<string, unknown>)['style'] !== 'undefined'
+    !isTextBlockAt(entry.kind, entry.node) ||
+    typeof entry.node.style !== 'undefined'
   ) {
     return undefined
   }
