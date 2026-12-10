@@ -83,6 +83,40 @@ const calloutContainers = [
   }),
 ]
 
+const renamedTextBlockSchemaDefinition = defineSchema({
+  blockObjects: [
+    {
+      name: 'callout',
+      fields: [
+        {
+          name: 'content',
+          type: 'array',
+          of: [{type: 'block', name: 'paragraph'}, {type: 'callout'}],
+        },
+      ],
+    },
+    {
+      name: 'paragraph',
+      fields: [
+        {name: 'body', type: 'array', of: [{type: 'block'}, {type: 'callout'}]},
+      ],
+    },
+  ],
+})
+
+const renamedTextBlockContainers = [
+  defineContainer({
+    type: 'callout',
+    arrayField: 'content',
+    render: ({children}) => <>{children}</>,
+  }),
+  defineContainer({
+    type: 'paragraph',
+    arrayField: 'body',
+    render: ({children}) => <>{children}</>,
+  }),
+]
+
 describe('container normalization', () => {
   test('Scenario: A top-level registration stays inert where the schema declares the type without the registered arrayField', async () => {
     // Registration is type-keyed; activation is position-gated.
@@ -4165,5 +4199,111 @@ describe('container normalization', () => {
         {type: 'set', path: [{_key: blockKey}, 'style'], value: 'h1'},
       ])
     })
+  })
+
+  test("Scenario: A container registered under a renamed text block's name does not normalize the text block's own array field", async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const paragraphKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const patches: Array<Patch> = []
+
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: renamedTextBlockSchemaDefinition,
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: calloutKey,
+          content: [
+            {
+              _type: 'paragraph',
+              _key: paragraphKey,
+              children: [
+                {_type: 'span', _key: spanKey, text: 'foo', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+              body: [{_type: 'callout', content: []}],
+            },
+          ],
+        },
+      ],
+      children: (
+        <>
+          <EventListenerPlugin
+            on={(event) => {
+              if (event.type === 'change' && event.origin === 'local') {
+                for (const changePatch of event.patches) {
+                  const {origin: _, ...patch} = changePatch
+                  patches.push(patch)
+                }
+              }
+            }}
+          />
+          <NodePlugin nodes={renamedTextBlockContainers} />
+        </>
+      ),
+    })
+
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {
+          path: [
+            {_key: calloutKey},
+            'content',
+            {_key: paragraphKey},
+            'children',
+            {_key: spanKey},
+          ],
+          offset: 3,
+        },
+        focus: {
+          path: [
+            {_key: calloutKey},
+            'content',
+            {_key: paragraphKey},
+            'children',
+            {_key: spanKey},
+          ],
+          offset: 3,
+        },
+      },
+    })
+    editor.send({type: 'insert.text', text: ' '})
+
+    await vi.waitFor(() => {
+      expect(patches).toEqual([
+        {
+          type: 'diffMatchPatch',
+          path: [
+            {_key: calloutKey},
+            'content',
+            {_key: paragraphKey},
+            'children',
+            {_key: spanKey},
+            'text',
+          ],
+          value: '@@ -1,3 +1,4 @@\n foo\n+ \n',
+        },
+      ])
+    })
+    expect(editor.getSnapshot().context.value).toEqual([
+      {
+        _type: 'callout',
+        _key: calloutKey,
+        content: [
+          {
+            _type: 'paragraph',
+            _key: paragraphKey,
+            children: [{_type: 'span', _key: spanKey, text: 'foo ', marks: []}],
+            markDefs: [],
+            style: 'normal',
+            body: [{_type: 'callout', content: []}],
+          },
+        ],
+      },
+    ])
   })
 })

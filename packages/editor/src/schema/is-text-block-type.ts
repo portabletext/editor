@@ -31,6 +31,24 @@ export function isTextBlockType(
 }
 
 /**
+ * Whether the array field whose `of` is given renames a text block to
+ * `type`. The container resolvers have no schema, and need only this half
+ * of {@link isTextBlockType}: the one name it cannot see, the root block
+ * name an unnamed `{type: 'block'}` member resolves to, is never a
+ * container registration, since {@link isTextBlockType} already rejects it
+ * at the root.
+ */
+export function isRenamedTextBlockType(
+  of: ReadonlyArray<OfDefinition> | undefined,
+  type: string,
+): boolean {
+  return (
+    of?.some((member) => member.type === 'block' && member.name === type) ??
+    false
+  )
+}
+
+/**
  * Whether `node` is a text block, with a `children` array, in the array
  * field whose `of` is given, or at the root when `of` is `undefined`.
  */
