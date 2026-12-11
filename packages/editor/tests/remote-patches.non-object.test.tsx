@@ -843,9 +843,9 @@ test('Scenario: a shifted keyless block gets the same key with and without a non
         {type: 'insert', path: [{_key: 'k0'}], node: null!, position: 'after'},
         {
           type: 'insert',
-          path: [2],
+          path: [1],
           node: block('k3', 'k4', 'baz'),
-          position: 'before',
+          position: 'after',
         },
       ],
     },
@@ -1000,25 +1000,25 @@ test('Scenario: a remote batch of keyless blocks keys every block and span', asy
         },
         {
           type: 'insert',
-          path: [2],
+          path: [1],
           node: {
             _type: 'block',
             style: 'normal',
             markDefs: [],
             children: [{_type: 'span', text: 'baz', marks: []}],
           },
-          position: 'before',
+          position: 'after',
         },
         {
           type: 'insert',
-          path: [3],
+          path: [2],
           node: {
             _type: 'block',
             style: 'normal',
             markDefs: [],
             children: [{_type: 'span', text: 'foo', marks: []}],
           },
-          position: 'before',
+          position: 'after',
         },
       ],
     },
@@ -1120,6 +1120,130 @@ test('Scenario: a remote batch of 100 keyless blocks keys every block', async ()
       block(`k${index + 4}`, `k${index + 104}`, 'bar'),
     ),
   ])
+})
+
+test('Scenario: a remote batch of keyless blocks before a negative anchor keeps the batch order', async () => {
+  const keyGenerator = createTestKeyGenerator()
+  const blockKey = keyGenerator()
+  const spanKey = keyGenerator()
+  const secondBlockKey = keyGenerator()
+  const secondSpanKey = keyGenerator()
+  let replica = [
+    block(blockKey, spanKey, 'foo'),
+    block(secondBlockKey, secondSpanKey, 'bar'),
+  ]
+  const {editor} = await createTestEditor({
+    keyGenerator,
+    initialValue: replica,
+    children: (
+      <EventListenerPlugin
+        on={(event) => {
+          if (event.type === 'change' && 'patches' in event) {
+            replica = applyAll(replica, event.patches)
+          }
+        }}
+      />
+    ),
+  })
+  const patches = [
+    {
+      type: 'insert',
+      path: [-1],
+      position: 'before',
+      items: [
+        {
+          _type: 'block',
+          style: 'normal',
+          markDefs: [],
+          children: [{_type: 'span', text: 'baz', marks: []}],
+        },
+        {
+          _type: 'block',
+          style: 'normal',
+          markDefs: [],
+          children: [{_type: 'span', text: 'foo', marks: []}],
+        },
+      ],
+    },
+  ] satisfies Patch[]
+  replica = applyAll(replica, patches)
+  editor.send({type: 'apply', patches})
+  expect(editor.getSnapshot().context.value).toEqual([
+    block('k0', 'k1', 'foo'),
+    block('k6', 'k8', 'baz'),
+    block('k7', 'k9', 'foo'),
+    block('k2', 'k3', 'bar'),
+  ])
+  await vi.waitFor(() =>
+    expect(replica).toEqual([
+      block('k0', 'k1', 'foo'),
+      block('k6', 'k8', 'baz'),
+      block('k7', 'k9', 'foo'),
+      block('k2', 'k3', 'bar'),
+    ]),
+  )
+})
+
+test('Scenario: a remote batch of keyless blocks after a keyed anchor past the first keeps the batch order', async () => {
+  const keyGenerator = createTestKeyGenerator()
+  const blockKey = keyGenerator()
+  const spanKey = keyGenerator()
+  const secondBlockKey = keyGenerator()
+  const secondSpanKey = keyGenerator()
+  let replica = [
+    block(blockKey, spanKey, 'foo'),
+    block(secondBlockKey, secondSpanKey, 'bar'),
+  ]
+  const {editor} = await createTestEditor({
+    keyGenerator,
+    initialValue: replica,
+    children: (
+      <EventListenerPlugin
+        on={(event) => {
+          if (event.type === 'change' && 'patches' in event) {
+            replica = applyAll(replica, event.patches)
+          }
+        }}
+      />
+    ),
+  })
+  const patches = [
+    {
+      type: 'insert',
+      path: [{_key: secondBlockKey}],
+      position: 'after',
+      items: [
+        {
+          _type: 'block',
+          style: 'normal',
+          markDefs: [],
+          children: [{_type: 'span', text: 'baz', marks: []}],
+        },
+        {
+          _type: 'block',
+          style: 'normal',
+          markDefs: [],
+          children: [{_type: 'span', text: 'foo', marks: []}],
+        },
+      ],
+    },
+  ] satisfies Patch[]
+  replica = applyAll(replica, patches)
+  editor.send({type: 'apply', patches})
+  expect(editor.getSnapshot().context.value).toEqual([
+    block('k0', 'k1', 'foo'),
+    block('k2', 'k3', 'bar'),
+    block('k6', 'k8', 'baz'),
+    block('k7', 'k9', 'foo'),
+  ])
+  await vi.waitFor(() =>
+    expect(replica).toEqual([
+      block('k0', 'k1', 'foo'),
+      block('k2', 'k3', 'bar'),
+      block('k6', 'k8', 'baz'),
+      block('k7', 'k9', 'foo'),
+    ]),
+  )
 })
 
 test('Scenario: removing the caret block matches a remote unset', async () => {

@@ -170,12 +170,15 @@ export type SyntheticBehaviorEvent =
        *
        * Primitive: insert a node into an array.
        *
-       * The last segment of `at` resolves the insertion point:
-       * - A keyed `{_key}` segment inserts relative to that sibling.
-       * - A numeric index inserts relative to that slot.
+       * The last segment of `at` names the sibling to insert relative to,
+       * either as a keyed `{_key}` segment or as a numeric index. It has to
+       * name an item that is there, with one exception: `[0]` with
+       * `position: 'before'` names the item an insert into an empty array
+       * puts there. An `at` that names nothing changes nothing.
        *
-       * `position` ('before' or 'after') is always meaningful: `before: [2]`
-       * inserts at index 2, `after: [2]` inserts at index 3.
+       * `position` ('before' or 'after') is always meaningful: on an array
+       * of three, `before` at `[2]` inserts at index 2, `after` at `[2]`
+       * appends at index 3.
        *
        * @example
        * ```ts nocheck

@@ -177,7 +177,7 @@ type Operation =
   | {type: 'unset'; path: Path}
 ```
 
-For `set`, the path is `[...nodePath, propertyName]`. For `unset`, the path either ends in a property name, which removes that property, or in a keyed segment, which removes that node from its parent. `insert`, `set` and `unset` can also carry an optional `inverse`, whose presence is not a stable contract. Operation objects are passed by reference, so treat them as read-only.
+For `insert`, the path ends in the sibling the node goes before or after, named either by a keyed segment or by its index; the one index that may name no sibling is `[0]` with `position: 'before'`, which inserts into an empty array. For `set`, the path is `[...nodePath, propertyName]`. For `unset`, the path either ends in a property name, which removes that property, or in a keyed segment, which removes that node from its parent. `insert`, `set` and `unset` can also carry an optional `inverse`, whose presence is not a stable contract. Operation objects are passed by reference, so treat them as read-only.
 
 ### `AddedAnnotationPaths`
 

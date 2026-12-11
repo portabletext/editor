@@ -279,6 +279,7 @@ function insertPatch(
     position === 'replace'
       ? getReplacedItemSegment(editor.snapshot.context.value, patch)
       : undefined
+  const firstItemIndex = getFirstItemIndex(editor.snapshot.context.value, patch)
 
   let changed = false
 
@@ -311,17 +312,18 @@ function insertPatch(
             node: items[index] as Node,
             position: 'after',
           }) || changed
-      } else {
-        const lastSegment = patch.path.at(-1)!
-        const baseIndex = typeof lastSegment === 'number' ? lastSegment : 0
-        const offset = position === 'after' ? 1 : 0
-        const numericIndex = baseIndex + offset + index
+      } else if (firstItemIndex !== undefined) {
+        // An item with no `_key` to anchor the next one on sits where the
+        // previous round put it, one slot per item from the first item's
+        // index, so the next item goes `after` it. The slot past it names
+        // no sibling, and an insert there would be dropped.
+        const previousIndex = firstItemIndex + index - 1
         changed =
           editor.apply({
             type: 'insert',
-            path: [...arrayFieldPath, numericIndex],
+            path: [...arrayFieldPath, previousIndex],
             node: items[index] as Node,
-            position: 'before',
+            position: 'after',
           }) || changed
       }
     }
@@ -351,6 +353,46 @@ function insertPatch(
   }
 
   return changed
+}
+
+/**
+ * The index the first item of `patch` lands at, read from the value before
+ * the insert. Items with no `_key` are anchored on the item before them by
+ * index, which only names that item when it is counted from where the first
+ * item went, not from the patch's own anchor: the anchor is negative or
+ * keyed as often as it is the destination index. `undefined` when the
+ * anchor addresses nothing, where the first insert is dropped anyway.
+ */
+function getFirstItemIndex(
+  value: Array<PortableTextBlock>,
+  patch: InsertPatch,
+): number | undefined {
+  const siblings = getValue(value, patch.path.slice(0, -1))
+  const lastSegment = patch.path.at(-1)
+
+  if (!Array.isArray(siblings)) {
+    return undefined
+  }
+
+  const index =
+    typeof lastSegment === 'number'
+      ? lastSegment < 0
+        ? siblings.length + lastSegment
+        : lastSegment
+      : isKeyedSegment(lastSegment)
+        ? siblings.findIndex(
+            (sibling) =>
+              isRecord(sibling) && sibling['_key'] === lastSegment._key,
+          )
+        : -1
+
+  if (index < 0 || index >= Math.max(siblings.length, 1)) {
+    // `[0]` into an empty array is the one anchor that names no item and
+    // still inserts, putting the first item at index `0`.
+    return undefined
+  }
+
+  return patch.position === 'after' ? index + 1 : index
 }
 
 /**
