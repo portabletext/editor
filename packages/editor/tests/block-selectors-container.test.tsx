@@ -1,14 +1,16 @@
-import {defineSchema} from '@portabletext/schema'
+import {compileSchema, defineSchema} from '@portabletext/schema'
 import {createTestKeyGenerator} from '@portabletext/test'
 import {describe, expect, test} from 'vitest'
 import {userEvent} from 'vitest/browser'
 import {NodePlugin} from '../src/plugins/plugin.node'
 import {defineContainer} from '../src/renderers/renderer.types'
+import {resolveContainers} from '../src/schema/resolve-containers'
 import {getAnchorBlock} from '../src/selectors/selector.get-anchor-block'
 import {getAnchorTextBlock} from '../src/selectors/selector.get-anchor-text-block'
 import {getFirstBlock} from '../src/selectors/selector.get-first-block'
 import {getFocusBlock} from '../src/selectors/selector.get-focus-block'
 import {getFocusBlockObject} from '../src/selectors/selector.get-focus-block-object'
+import {getFocusListBlock} from '../src/selectors/selector.get-focus-list-block'
 import {getFocusTextBlock} from '../src/selectors/selector.get-focus-text-block'
 import {getLastBlock} from '../src/selectors/selector.get-last-block'
 import {getNextBlock} from '../src/selectors/selector.get-next-block'
@@ -16,6 +18,7 @@ import {getPreviousBlock} from '../src/selectors/selector.get-previous-block'
 import {getSelectionEndBlock} from '../src/selectors/selector.get-selection-end-block'
 import {getSelectionStartBlock} from '../src/selectors/selector.get-selection-start-block'
 import {createTestEditor} from '../src/test/vitest'
+import {createTestSnapshot} from '../test-utils/create-test-snapshot'
 
 const schemaDefinition = defineSchema({
   blockObjects: [
@@ -472,5 +475,116 @@ describe('block selectors (container awareness)', () => {
     const last = getLastBlock(snapshot)
     expect(last?.node._key).toEqual(block2Key)
     expect(last?.path).toEqual([{_key: block2Key}])
+  })
+})
+
+describe('block selectors at a field point', () => {
+  test('Scenario: At a root field point every block selector returns `undefined`', () => {
+    const schema = compileSchema(schemaDefinition)
+    const snapshot = createTestSnapshot({
+      context: {
+        schema,
+        containers: resolveContainers(schema, [codeBlockContainer]),
+        value: [],
+        selection: {
+          anchor: {path: [], offset: 0},
+          focus: {path: [], offset: 0},
+          backward: false,
+        },
+      },
+    })
+
+    expect({
+      focusBlock: getFocusBlock(snapshot),
+      focusTextBlock: getFocusTextBlock(snapshot),
+      focusBlockObject: getFocusBlockObject(snapshot),
+      focusListBlock: getFocusListBlock(snapshot),
+      anchorBlock: getAnchorBlock(snapshot),
+      anchorTextBlock: getAnchorTextBlock(snapshot),
+      firstBlock: getFirstBlock(snapshot),
+      lastBlock: getLastBlock(snapshot),
+      nextBlock: getNextBlock(snapshot),
+      previousBlock: getPreviousBlock(snapshot),
+      selectionStartBlock: getSelectionStartBlock(snapshot),
+      selectionEndBlock: getSelectionEndBlock(snapshot),
+    }).toEqual({
+      focusBlock: undefined,
+      focusTextBlock: undefined,
+      focusBlockObject: undefined,
+      focusListBlock: undefined,
+      anchorBlock: undefined,
+      anchorTextBlock: undefined,
+      firstBlock: undefined,
+      lastBlock: undefined,
+      nextBlock: undefined,
+      previousBlock: undefined,
+      selectionStartBlock: undefined,
+      selectionEndBlock: undefined,
+    })
+  })
+
+  test('Scenario: At a container field point the block selectors resolve the container that owns the field', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const codeBlockKey = keyGenerator()
+    const schema = compileSchema(schemaDefinition)
+    const snapshot = createTestSnapshot({
+      context: {
+        keyGenerator,
+        schema,
+        containers: resolveContainers(schema, [codeBlockContainer]),
+        value: [{_type: 'code-block', _key: codeBlockKey, lines: []}],
+        selection: {
+          anchor: {path: [{_key: codeBlockKey}, 'lines'], offset: 0},
+          focus: {path: [{_key: codeBlockKey}, 'lines'], offset: 0},
+          backward: false,
+        },
+      },
+    })
+
+    expect({
+      focusBlock: getFocusBlock(snapshot),
+      focusTextBlock: getFocusTextBlock(snapshot),
+      focusBlockObject: getFocusBlockObject(snapshot),
+      focusListBlock: getFocusListBlock(snapshot),
+      anchorBlock: getAnchorBlock(snapshot),
+      anchorTextBlock: getAnchorTextBlock(snapshot),
+      firstBlock: getFirstBlock(snapshot),
+      lastBlock: getLastBlock(snapshot),
+      nextBlock: getNextBlock(snapshot),
+      previousBlock: getPreviousBlock(snapshot),
+      selectionStartBlock: getSelectionStartBlock(snapshot),
+      selectionEndBlock: getSelectionEndBlock(snapshot),
+    }).toEqual({
+      focusBlock: {
+        node: {_type: 'code-block', _key: 'k0', lines: []},
+        path: [{_key: 'k0'}],
+      },
+      focusTextBlock: undefined,
+      focusBlockObject: undefined,
+      focusListBlock: undefined,
+      anchorBlock: {
+        node: {_type: 'code-block', _key: 'k0', lines: []},
+        path: [{_key: 'k0'}],
+      },
+      anchorTextBlock: undefined,
+      firstBlock: {
+        node: {_type: 'code-block', _key: 'k0', lines: []},
+        path: [{_key: 'k0'}],
+      },
+      lastBlock: {
+        node: {_type: 'code-block', _key: 'k0', lines: []},
+        path: [{_key: 'k0'}],
+      },
+      nextBlock: undefined,
+      previousBlock: undefined,
+      selectionStartBlock: {
+        node: {_type: 'code-block', _key: 'k0', lines: []},
+        path: [{_key: 'k0'}],
+      },
+      selectionEndBlock: {
+        node: {_type: 'code-block', _key: 'k0', lines: []},
+        path: [{_key: 'k0'}],
+      },
+    })
   })
 })

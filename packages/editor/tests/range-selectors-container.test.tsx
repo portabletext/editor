@@ -1,4 +1,4 @@
-import {defineSchema} from '@portabletext/schema'
+import {compileSchema, defineSchema} from '@portabletext/schema'
 import {createTestKeyGenerator} from '@portabletext/test'
 import {describe, expect, test, vi} from 'vitest'
 import {userEvent} from 'vitest/browser'
@@ -7,12 +7,18 @@ import {defineBehavior} from '../src/behaviors/behavior.types.behavior'
 import {BehaviorPlugin} from '../src/plugins/plugin.behavior'
 import {NodePlugin} from '../src/plugins/plugin.node'
 import {defineContainer} from '../src/renderers/renderer.types'
+import {resolveContainers} from '../src/schema/resolve-containers'
+import {getFragment} from '../src/selectors/selector.get-fragment'
 import {getSelectedBlocks} from '../src/selectors/selector.get-selected-blocks'
 import {getSelectedChildren} from '../src/selectors/selector.get-selected-children'
 import {getSelectedSpans} from '../src/selectors/selector.get-selected-spans'
 import {getSelectedTextBlocks} from '../src/selectors/selector.get-selected-text-blocks'
 import {getSelectedValue} from '../src/selectors/selector.get-selected-value'
+import {getSelectionEndPoint} from '../src/selectors/selector.get-selection-end-point'
+import {getSelectionStartPoint} from '../src/selectors/selector.get-selection-start-point'
+import {getSelectionText} from '../src/selectors/selector.get-selection-text'
 import {createTestEditor} from '../src/test/vitest'
+import {createTestSnapshot} from '../test-utils/create-test-snapshot'
 
 const schemaDefinition = defineSchema({
   blockObjects: [
@@ -352,6 +358,97 @@ describe('range selectors (container awareness)', () => {
           },
         ],
       ])
+    })
+  })
+})
+
+describe('range selectors at a field point', () => {
+  test('Scenario: At a root field point every range selector is empty', () => {
+    const schema = compileSchema(schemaDefinition)
+    const snapshot = createTestSnapshot({
+      context: {
+        schema,
+        containers: resolveContainers(schema, [codeBlockContainer]),
+        value: [],
+        selection: {
+          anchor: {path: [], offset: 0},
+          focus: {path: [], offset: 0},
+          backward: false,
+        },
+      },
+    })
+
+    expect({
+      selectedBlocks: getSelectedBlocks(snapshot),
+      selectedChildren: getSelectedChildren()(snapshot),
+      selectedSpans: getSelectedSpans(snapshot),
+      selectedTextBlocks: getSelectedTextBlocks(snapshot),
+      selectedValue: getSelectedValue(snapshot),
+      fragment: getFragment(snapshot),
+      selectionText: getSelectionText(snapshot),
+      selectionStartPoint: getSelectionStartPoint(snapshot),
+      selectionEndPoint: getSelectionEndPoint(snapshot),
+    }).toEqual({
+      selectedBlocks: [],
+      selectedChildren: [],
+      selectedSpans: [],
+      selectedTextBlocks: [],
+      selectedValue: [],
+      fragment: [],
+      selectionText: '',
+      selectionStartPoint: {path: [], offset: 0},
+      selectionEndPoint: {path: [], offset: 0},
+    })
+  })
+
+  test('Scenario: At a container field point the range selectors cover the container that owns the field', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const codeBlockKey = keyGenerator()
+    const schema = compileSchema(schemaDefinition)
+    const snapshot = createTestSnapshot({
+      context: {
+        keyGenerator,
+        schema,
+        containers: resolveContainers(schema, [codeBlockContainer]),
+        value: [{_type: 'code-block', _key: codeBlockKey, lines: []}],
+        selection: {
+          anchor: {path: [{_key: codeBlockKey}, 'lines'], offset: 0},
+          focus: {path: [{_key: codeBlockKey}, 'lines'], offset: 0},
+          backward: false,
+        },
+      },
+    })
+
+    expect({
+      selectedBlocks: getSelectedBlocks(snapshot),
+      selectedChildren: getSelectedChildren()(snapshot),
+      selectedSpans: getSelectedSpans(snapshot),
+      selectedTextBlocks: getSelectedTextBlocks(snapshot),
+      selectedValue: getSelectedValue(snapshot),
+      fragment: getFragment(snapshot),
+      selectionText: getSelectionText(snapshot),
+      selectionStartPoint: getSelectionStartPoint(snapshot),
+      selectionEndPoint: getSelectionEndPoint(snapshot),
+    }).toEqual({
+      selectedBlocks: [
+        {
+          node: {_type: 'code-block', _key: 'k0', lines: []},
+          path: [{_key: 'k0'}],
+        },
+      ],
+      selectedChildren: [],
+      selectedSpans: [],
+      selectedTextBlocks: [],
+      selectedValue: [{_type: 'code-block', _key: 'k0', lines: []}],
+      fragment: [
+        {
+          node: {_type: 'code-block', _key: 'k0', lines: []},
+          path: [{_key: 'k0'}],
+        },
+      ],
+      selectionText: '',
+      selectionStartPoint: {path: [{_key: 'k0'}, 'lines'], offset: 0},
+      selectionEndPoint: {path: [{_key: 'k0'}, 'lines'], offset: 0},
     })
   })
 })
