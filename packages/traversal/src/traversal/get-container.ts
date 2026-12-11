@@ -14,6 +14,10 @@ export function getContainer(
   snapshot: TraversalSnapshot,
   path: Path,
 ): {node: Node; path: Path} | undefined {
+  if (snapshot.context.containers.size === 0) {
+    return undefined
+  }
+
   const entry = getNode(snapshot, path)
 
   if (!entry) {
