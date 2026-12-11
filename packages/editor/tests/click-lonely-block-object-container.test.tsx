@@ -386,3 +386,187 @@ describe('click above/below lonely block object in a container that renames its 
     })
   })
 })
+
+describe('click above/below a renamed text block at a container edge', () => {
+  test('Scenario: clicking below a renamed text block inside a renaming container inserts nothing', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const paragraphKey = keyGenerator()
+    const spanKey = keyGenerator()
+
+    const {locator, editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: renamedSchemaDefinition,
+      initialValue: [
+        {
+          _key: calloutKey,
+          _type: 'callout',
+          content: [
+            {
+              _key: paragraphKey,
+              _type: 'paragraph',
+              children: [
+                {_key: spanKey, _type: 'span', marks: [], text: 'foo'},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ],
+      children: <NodePlugin nodes={[renamedCalloutContainer]} />,
+    })
+
+    await userEvent.click(locator)
+
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {
+          path: [
+            {_key: calloutKey},
+            'content',
+            {_key: paragraphKey},
+            'children',
+            {_key: spanKey},
+          ],
+          offset: 0,
+        },
+        focus: {
+          path: [
+            {_key: calloutKey},
+            'content',
+            {_key: paragraphKey},
+            'children',
+            {_key: spanKey},
+          ],
+          offset: 0,
+        },
+      },
+    })
+
+    editor.send({
+      type: 'mouse.click',
+      position: {
+        block: 'end',
+        isEditor: false,
+        isContainer: true,
+        selection: {
+          anchor: {path: [{_key: calloutKey}], offset: 0},
+          focus: {path: [{_key: calloutKey}], offset: 0},
+        },
+      },
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _key: calloutKey,
+          _type: 'callout',
+          content: [
+            {
+              _key: paragraphKey,
+              _type: 'paragraph',
+              children: [
+                {_key: spanKey, _type: 'span', marks: [], text: 'foo'},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ])
+    })
+  })
+
+  test('Scenario: clicking above a renamed text block inside a renaming container inserts nothing', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const paragraphKey = keyGenerator()
+    const spanKey = keyGenerator()
+
+    const {locator, editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: renamedSchemaDefinition,
+      initialValue: [
+        {
+          _key: calloutKey,
+          _type: 'callout',
+          content: [
+            {
+              _key: paragraphKey,
+              _type: 'paragraph',
+              children: [
+                {_key: spanKey, _type: 'span', marks: [], text: 'foo'},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ],
+      children: <NodePlugin nodes={[renamedCalloutContainer]} />,
+    })
+
+    await userEvent.click(locator)
+
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {
+          path: [
+            {_key: calloutKey},
+            'content',
+            {_key: paragraphKey},
+            'children',
+            {_key: spanKey},
+          ],
+          offset: 0,
+        },
+        focus: {
+          path: [
+            {_key: calloutKey},
+            'content',
+            {_key: paragraphKey},
+            'children',
+            {_key: spanKey},
+          ],
+          offset: 0,
+        },
+      },
+    })
+
+    editor.send({
+      type: 'mouse.click',
+      position: {
+        block: 'start',
+        isEditor: false,
+        isContainer: true,
+        selection: {
+          anchor: {path: [{_key: calloutKey}], offset: 0},
+          focus: {path: [{_key: calloutKey}], offset: 0},
+        },
+      },
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _key: calloutKey,
+          _type: 'callout',
+          content: [
+            {
+              _key: paragraphKey,
+              _type: 'paragraph',
+              children: [
+                {_key: spanKey, _type: 'span', marks: [], text: 'foo'},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ])
+    })
+  })
+})

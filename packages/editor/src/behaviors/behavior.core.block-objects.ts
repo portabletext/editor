@@ -148,7 +148,10 @@ const clickingAboveLonelyBlockObject = defineBehavior({
         ? getFirstChild(snapshot, focusPath)
         : undefined
 
-    if (!focusBlock || isTextBlockNode(snapshot.context, focusBlock.node)) {
+    if (
+      !focusBlock ||
+      focusBlock.node._type === textBlockNameAt(snapshot, focusBlock.path)
+    ) {
       return false
     }
 
@@ -218,7 +221,10 @@ const clickingBelowLonelyBlockObject = defineBehavior({
         ? getLastChild(snapshot, focusPath)
         : undefined
 
-    if (!focusBlock || isTextBlockNode(snapshot.context, focusBlock.node)) {
+    if (
+      !focusBlock ||
+      focusBlock.node._type === textBlockNameAt(snapshot, focusBlock.path)
+    ) {
       return false
     }
 
