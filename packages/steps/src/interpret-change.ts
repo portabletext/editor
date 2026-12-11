@@ -1403,7 +1403,7 @@ function isSpanArray(value: unknown, path: Path, schema: Schema): boolean {
   )
 }
 
-// A copy of the caret rule in `moveSelectionOutOfNode` (`packages/editor/src/engine/core/apply-operation.ts` on `next`) with `findNearestSpans`, `commonPath` and `isSiblingPath`, kept in sync by hand.
+// A copy of the caret rule in `moveSelectionOutOfNode` (`packages/editor/src/engine/core/apply-operation.ts` on `next`) with `getNearestSpan` from `@portabletext/traversal`, `commonPath` and `isSiblingPath`, kept in sync by hand.
 function nearestPoint(
   value: unknown,
   removedPath: StepPath,

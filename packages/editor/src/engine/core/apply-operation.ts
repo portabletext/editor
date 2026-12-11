@@ -5,11 +5,8 @@ import {
   type JSONValue,
   type Patch,
 } from '@portabletext/patches'
-import type {PortableTextBlock} from '@portabletext/schema'
-import {
-  findNearestSpans,
-  firstSpanIn,
-} from '../../internal-utils/find-nearest-spans'
+import {isSpan, type PortableTextBlock} from '@portabletext/schema'
+import {getNearestSpan, getNodes} from '@portabletext/traversal'
 import {getValue} from '../../internal-utils/get-value'
 import {toKeyedPatchPath} from '../../internal-utils/operation-to-patches'
 import {safeStringify} from '../../internal-utils/safe-json'
@@ -307,7 +304,7 @@ export function applyOperation(
       if (target.propertyPath.length === 0) {
         const removedNode = target.nodes.at(-1)!
         // Transform the selection BEFORE removing the node from the tree.
-        // `findNearestSpans` anchors on the removed node's position, so the
+        // `getNearestSpan` anchors on the removed node's position, so the
         // node must still be in the tree (and in `indexMap`) to resolve
         // document order for keyed segments.
         moveSelectionOutOfNode(editor, path)
@@ -630,10 +627,12 @@ function moveSelectionOutOfNode(editor: Editor, path: Path): void {
         // The point sat inside the removed subtree; move it to
         // the span nearest to the removed node in document
         // order.
-        const {previousSpan, nextSpan} = findNearestSpans(
-          editor.snapshot,
-          removedPath,
-        )
+        const previousSpan = getNearestSpan(editor.snapshot, removedPath, {
+          direction: 'backward',
+        })
+        const nextSpan = getNearestSpan(editor.snapshot, removedPath, {
+          direction: 'forward',
+        })
 
         const preferNext =
           nextSpan !== undefined &&
@@ -650,7 +649,11 @@ function moveSelectionOutOfNode(editor: Editor, path: Path): void {
             offset: previousSpan.node.text.length,
           }
         } else {
-          const ownSpan = firstSpanIn(editor.snapshot, removedPath)
+          const [ownSpan] = getNodes(editor.snapshot, {
+            at: removedPath,
+            match: (node) =>
+              isSpan({schema: editor.snapshot.context.schema}, node),
+          })
 
           if (!ownSpan) {
             selection = null
