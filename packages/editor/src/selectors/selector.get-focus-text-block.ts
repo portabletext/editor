@@ -1,4 +1,5 @@
-import {isTextBlock, type PortableTextTextBlock} from '@portabletext/schema'
+import type {PortableTextTextBlock} from '@portabletext/schema'
+import {getTextBlock} from '@portabletext/traversal'
 import type {EditorSelector} from '../editor/editor-selector'
 import type {BlockPath} from '../types/paths'
 import {getFocusBlock} from './selector.get-focus-block'
@@ -17,7 +18,5 @@ export const getFocusTextBlock: EditorSelector<
 > = (snapshot) => {
   const focusBlock = getFocusBlock(snapshot)
 
-  return focusBlock && isTextBlock(snapshot.context, focusBlock.node)
-    ? {node: focusBlock.node, path: focusBlock.path}
-    : undefined
+  return focusBlock ? getTextBlock(snapshot, focusBlock.path) : undefined
 }
