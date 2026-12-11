@@ -1,4 +1,9 @@
-import {getEnclosingBlock, getNode, isLeafObject} from '@portabletext/traversal'
+import {
+  getContainer,
+  getEnclosingBlock,
+  getNode,
+  isLeafObject,
+} from '@portabletext/traversal'
 import {getDomNode} from '../dom-traversal/get-dom-node'
 import {getDomNodePath} from '../dom-traversal/get-dom-node-path'
 import type {EditorActor} from '../editor/editor-machine'
@@ -8,7 +13,6 @@ import {isEditor} from '../engine/editor/is-editor'
 import type {Node} from '../engine/interfaces/node'
 import type {Path} from '../engine/interfaces/path'
 import {isAncestorPath} from '../engine/path/is-ancestor-path'
-import {isEditableContainer} from '../schema/is-editable-container'
 import type {EditorSelection} from '../types/editor'
 import type {PortableTextEditorEngine} from '../types/editor-engine'
 import {getBlockEndPoint} from '../utils/util.get-block-end-point'
@@ -92,7 +96,7 @@ export function getEventPosition({
   if (
     eventPositionBlock &&
     !isEditor(eventNode) &&
-    isEditableContainer(editorEngine.snapshot, eventPath) &&
+    getContainer(editorEngine.snapshot, eventPath) !== undefined &&
     (isDragEvent(event) || event.type === 'click')
   ) {
     // Point the selection at the container so downstream consumers resolve
@@ -192,7 +196,7 @@ export function getEventPosition({
     isEditor: isEditor(eventNode),
     isContainer: isEditor(eventNode)
       ? false
-      : isEditableContainer(editorEngine.snapshot, eventPath),
+      : getContainer(editorEngine.snapshot, eventPath) !== undefined,
     selection: eventSelection,
   }
 }
@@ -317,5 +321,5 @@ function isEventContainer(
   if (isEditor(eventNode)) {
     return true
   }
-  return isEditableContainer(editorEngine.snapshot, eventPath)
+  return getContainer(editorEngine.snapshot, eventPath) !== undefined
 }

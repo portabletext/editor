@@ -1,13 +1,13 @@
 import {isTextBlockNode} from '@portabletext/schema'
 import {
   getAncestors,
+  getContainer,
   isBlock,
   getNodes,
   type TraversalSnapshot,
 } from '@portabletext/traversal'
 import type {Path} from '../engine/interfaces/path'
 import {serializePath} from '../paths/serialize-path'
-import {isEditableContainer} from '../schema/is-editable-container'
 
 export type SelectionState = {
   /**
@@ -80,7 +80,7 @@ export function getSelectionState(
 
     if (
       (isBlock(snapshot, path) && isTextBlockNode(snapshot.context, node)) ||
-      isEditableContainer(snapshot, path)
+      getContainer(snapshot, path) !== undefined
     ) {
       selectedContainerPaths.add(serialized)
     } else {
