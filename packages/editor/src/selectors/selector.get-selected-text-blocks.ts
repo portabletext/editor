@@ -1,5 +1,10 @@
-import {isTextBlock, type PortableTextTextBlock} from '@portabletext/schema'
-import {getEnclosingBlock, isBlock, getNodes} from '@portabletext/traversal'
+import type {PortableTextTextBlock} from '@portabletext/schema'
+import {
+  getEnclosingBlock,
+  getNodes,
+  getTextBlock,
+  pathEquals,
+} from '@portabletext/traversal'
 import type {EditorSelector} from '../editor/editor-selector'
 import type {Path} from '../engine/interfaces/path'
 import {getSelectionEndPoint} from '../utils/util.get-selection-end-point'
@@ -37,13 +42,12 @@ export const getSelectedTextBlocks: EditorSelector<
   // O(tree) work and gets very expensive in deeply nested containers.
   const startBlock = getEnclosingBlock(snapshot, startPoint.path)
   const endBlock = getEnclosingBlock(snapshot, endPoint.path)
-  if (
-    startBlock &&
-    endBlock &&
-    startBlock.node._key === endBlock.node._key &&
-    isTextBlock(snapshot.context, startBlock.node)
-  ) {
-    return [{node: startBlock.node, path: startBlock.path}]
+  if (startBlock && endBlock && pathEquals(startBlock.path, endBlock.path)) {
+    const textBlock = getTextBlock(snapshot, startBlock.path)
+
+    if (textBlock) {
+      return [textBlock]
+    }
   }
 
   const result: Array<{node: PortableTextTextBlock; path: Path}> = []
@@ -51,11 +55,14 @@ export const getSelectedTextBlocks: EditorSelector<
   for (const entry of getNodes(snapshot, {
     from: startPoint.path,
     to: endPoint.path,
-    match: (node, path) =>
-      isTextBlock(snapshot.context, node) && isBlock(snapshot, path),
+    // `getTextBlock` requires a `children` array, so this only skips spans
+    // and other leaves before their path is walked.
+    match: (node) => 'children' in node && Array.isArray(node.children),
   })) {
-    if (isTextBlock(snapshot.context, entry.node)) {
-      result.push({node: entry.node, path: entry.path})
+    const textBlock = getTextBlock(snapshot, entry.path)
+
+    if (textBlock) {
+      result.push(textBlock)
     }
   }
 
