@@ -24,7 +24,6 @@ export type ArrayKeyCache = WeakMap<ReadonlyArray<unknown>, ArrayKeys>
 
 type ArrayKeys = {
   firstIndices: Map<unknown, number>
-  counts: Map<unknown, number>
   segments: Array<number | KeyedSegment>
 }
 
@@ -36,28 +35,25 @@ export function getArrayKeys(
   if (cached) {
     return cached
   }
-  const itemKeys: unknown[] = []
   const firstIndices = new Map<unknown, number>()
-  const counts = new Map<unknown, number>()
+  const segments: Array<number | KeyedSegment> = []
   for (let index = 0; index < value.length; index++) {
     const item = value[index]
     if (!isRecord(item)) {
-      itemKeys.push(undefined)
+      segments.push(index)
       continue
     }
     const key = item['_key']
-    itemKeys.push(key)
     if (!firstIndices.has(key)) {
       firstIndices.set(key, index)
+      segments.push(
+        typeof key === 'string' && key !== '' ? {_key: key} : index,
+      )
+    } else {
+      segments.push(index)
     }
-    counts.set(key, (counts.get(key) ?? 0) + 1)
   }
-  const segments = itemKeys.map((key, index) =>
-    typeof key === 'string' && key !== '' && counts.get(key) === 1
-      ? {_key: key}
-      : index,
-  )
-  const keys = {firstIndices, counts, segments}
+  const keys = {firstIndices, segments}
   cache.set(value, keys)
   return keys
 }
