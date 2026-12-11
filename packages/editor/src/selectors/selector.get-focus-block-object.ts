@@ -1,6 +1,5 @@
-import {isTextBlockNode} from '@portabletext/schema'
 import type {PortableTextObject} from '@portabletext/schema'
-import {getContainer} from '@portabletext/traversal'
+import {getContainer, getTextBlock, walkPath} from '@portabletext/traversal'
 import type {EditorSelector} from '../editor/editor-selector'
 import type {BlockPath} from '../types/paths'
 import {getFocusBlock} from './selector.get-focus-block'
@@ -23,7 +22,12 @@ export const getFocusBlockObject: EditorSelector<
     return undefined
   }
 
-  if (isTextBlockNode(snapshot.context, focusBlock.node)) {
+  if (getTextBlock(snapshot, focusBlock.path)) {
+    return undefined
+  }
+
+  const walk = walkPath(snapshot, focusBlock.path)
+  if (walk.status === 'found' && walk.nodes.at(-1)?.kind === 'text block') {
     return undefined
   }
 
@@ -31,5 +35,8 @@ export const getFocusBlockObject: EditorSelector<
     return undefined
   }
 
-  return {node: focusBlock.node, path: focusBlock.path}
+  return {
+    node: focusBlock.node as PortableTextObject,
+    path: focusBlock.path,
+  }
 }

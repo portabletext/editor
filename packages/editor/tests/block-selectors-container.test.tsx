@@ -3,7 +3,7 @@ import {createTestKeyGenerator} from '@portabletext/test'
 import {describe, expect, test} from 'vitest'
 import {userEvent} from 'vitest/browser'
 import {NodePlugin} from '../src/plugins/plugin.node'
-import {defineContainer} from '../src/renderers/renderer.types'
+import {defineContainer, defineTextBlock} from '../src/renderers/renderer.types'
 import {resolveContainers} from '../src/schema/resolve-containers'
 import {getAnchorBlock} from '../src/selectors/selector.get-anchor-block'
 import {getAnchorTextBlock} from '../src/selectors/selector.get-anchor-text-block'
@@ -584,6 +584,417 @@ describe('block selectors at a field point', () => {
       selectionEndBlock: {
         node: {_type: 'code-block', _key: 'k0', lines: []},
         path: [{_key: 'k0'}],
+      },
+    })
+  })
+})
+
+describe('text block selectors in a container that renames its text block', () => {
+  test('Scenario: `getFocusTextBlock` and `getAnchorTextBlock` resolve a text block renamed by the field', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: defineSchema({
+        blockObjects: [
+          {
+            name: 'callout',
+            fields: [
+              {
+                name: 'content',
+                type: 'array',
+                of: [{type: 'block', name: 'paragraph'}],
+              },
+            ],
+          },
+        ],
+      }),
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: calloutKey,
+          content: [
+            {
+              _type: 'paragraph',
+              _key: blockKey,
+              children: [
+                {_type: 'span', _key: spanKey, text: 'foo', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ],
+      children: (
+        <NodePlugin
+          nodes={[
+            defineContainer({
+              type: 'callout',
+              arrayField: 'content',
+              of: [defineTextBlock({type: 'paragraph'})],
+              render: ({attributes, children}) => (
+                <div {...attributes}>{children}</div>
+              ),
+            }),
+          ]}
+        />
+      ),
+    })
+
+    await userEvent.click(locator)
+
+    const point = {
+      path: [
+        {_key: calloutKey},
+        'content',
+        {_key: blockKey},
+        'children',
+        {_key: spanKey},
+      ],
+      offset: 1,
+    }
+
+    editor.send({
+      type: 'select',
+      at: {anchor: point, focus: point},
+    })
+
+    const snapshot = editor.getSnapshot()
+
+    expect({
+      focusTextBlock: getFocusTextBlock(snapshot),
+      anchorTextBlock: getAnchorTextBlock(snapshot),
+      focusBlockObject: getFocusBlockObject(snapshot),
+    }).toEqual({
+      focusTextBlock: {
+        node: {
+          _type: 'paragraph',
+          _key: 'k1',
+          children: [{_type: 'span', _key: 'k2', text: 'foo', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+        path: [{_key: 'k0'}, 'content', {_key: 'k1'}],
+      },
+      anchorTextBlock: {
+        node: {
+          _type: 'paragraph',
+          _key: 'k1',
+          children: [{_type: 'span', _key: 'k2', text: 'foo', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+        path: [{_key: 'k0'}, 'content', {_key: 'k1'}],
+      },
+      focusBlockObject: undefined,
+    })
+  })
+
+  test('Scenario: `getFocusTextBlock` and `getAnchorTextBlock` resolve an unrenamed text block in a container', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: defineSchema({
+        blockObjects: [
+          {
+            name: 'callout',
+            fields: [{name: 'content', type: 'array', of: [{type: 'block'}]}],
+          },
+        ],
+      }),
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: calloutKey,
+          content: [
+            {
+              _type: 'block',
+              _key: blockKey,
+              children: [
+                {_type: 'span', _key: spanKey, text: 'foo', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ],
+      children: (
+        <NodePlugin
+          nodes={[
+            defineContainer({
+              type: 'callout',
+              arrayField: 'content',
+              render: ({attributes, children}) => (
+                <div {...attributes}>{children}</div>
+              ),
+            }),
+          ]}
+        />
+      ),
+    })
+
+    await userEvent.click(locator)
+
+    const point = {
+      path: [
+        {_key: calloutKey},
+        'content',
+        {_key: blockKey},
+        'children',
+        {_key: spanKey},
+      ],
+      offset: 1,
+    }
+
+    editor.send({
+      type: 'select',
+      at: {anchor: point, focus: point},
+    })
+
+    const snapshot = editor.getSnapshot()
+
+    expect({
+      focusTextBlock: getFocusTextBlock(snapshot),
+      anchorTextBlock: getAnchorTextBlock(snapshot),
+      focusBlockObject: getFocusBlockObject(snapshot),
+    }).toEqual({
+      focusTextBlock: {
+        node: {
+          _type: 'block',
+          _key: 'k1',
+          children: [{_type: 'span', _key: 'k2', text: 'foo', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+        path: [{_key: 'k0'}, 'content', {_key: 'k1'}],
+      },
+      anchorTextBlock: {
+        node: {
+          _type: 'block',
+          _key: 'k1',
+          children: [{_type: 'span', _key: 'k2', text: 'foo', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+        path: [{_key: 'k0'}, 'content', {_key: 'k1'}],
+      },
+      focusBlockObject: undefined,
+    })
+  })
+
+  test('Scenario: `getFocusTextBlock` and `getAnchorTextBlock` resolve a text block the root renames in a container whose field does not rename it', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: defineSchema({
+        block: {name: 'text'},
+        blockObjects: [
+          {
+            name: 'callout',
+            fields: [{name: 'content', type: 'array', of: [{type: 'block'}]}],
+          },
+        ],
+      }),
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: calloutKey,
+          content: [
+            {
+              _type: 'text',
+              _key: blockKey,
+              children: [
+                {_type: 'span', _key: spanKey, text: 'foo', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ],
+      children: (
+        <NodePlugin
+          nodes={[
+            defineContainer({
+              type: 'callout',
+              arrayField: 'content',
+              render: ({attributes, children}) => (
+                <div {...attributes}>{children}</div>
+              ),
+            }),
+          ]}
+        />
+      ),
+    })
+
+    await userEvent.click(locator)
+
+    const point = {
+      path: [
+        {_key: calloutKey},
+        'content',
+        {_key: blockKey},
+        'children',
+        {_key: spanKey},
+      ],
+      offset: 1,
+    }
+
+    editor.send({
+      type: 'select',
+      at: {anchor: point, focus: point},
+    })
+
+    const snapshot = editor.getSnapshot()
+
+    expect({
+      focusTextBlock: getFocusTextBlock(snapshot),
+      anchorTextBlock: getAnchorTextBlock(snapshot),
+      focusBlockObject: getFocusBlockObject(snapshot),
+    }).toEqual({
+      focusTextBlock: {
+        node: {
+          _type: 'text',
+          _key: 'k1',
+          children: [{_type: 'span', _key: 'k2', text: 'foo', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+        path: [{_key: 'k0'}, 'content', {_key: 'k1'}],
+      },
+      anchorTextBlock: {
+        node: {
+          _type: 'text',
+          _key: 'k1',
+          children: [{_type: 'span', _key: 'k2', text: 'foo', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+        path: [{_key: 'k0'}, 'content', {_key: 'k1'}],
+      },
+      focusBlockObject: undefined,
+    })
+  })
+
+  test('Scenario: `getFocusBlockObject` ignores a malformed root text block without `children` and returns a root `block` in a paragraph-only field', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const malformedRootBlockKey = keyGenerator()
+    const calloutKey = keyGenerator()
+    const malformedNestedBlockKey = keyGenerator()
+    const misplacedBlockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const schema = compileSchema(
+      defineSchema({
+        blockObjects: [
+          {
+            name: 'callout',
+            fields: [
+              {
+                name: 'content',
+                type: 'array',
+                of: [{type: 'block', name: 'paragraph'}],
+              },
+            ],
+          },
+        ],
+      }),
+    )
+    const containers = resolveContainers(schema, [
+      defineContainer({type: 'callout', arrayField: 'content'}),
+    ])
+    const value = [
+      {
+        _type: 'block',
+        _key: malformedRootBlockKey,
+        markDefs: [],
+        style: 'normal',
+      },
+      {
+        _type: 'callout',
+        _key: calloutKey,
+        content: [
+          {
+            _type: 'paragraph',
+            _key: malformedNestedBlockKey,
+            markDefs: [],
+            style: 'normal',
+          },
+          {
+            _type: 'block',
+            _key: misplacedBlockKey,
+            children: [{_type: 'span', _key: spanKey, text: 'foo', marks: []}],
+            markDefs: [],
+            style: 'normal',
+          },
+        ],
+      },
+    ]
+
+    const malformedRootPoint = {
+      path: [{_key: malformedRootBlockKey}],
+      offset: 0,
+    }
+    const malformedRootSnapshot = createTestSnapshot({
+      context: {
+        schema,
+        containers,
+        value,
+        selection: {anchor: malformedRootPoint, focus: malformedRootPoint},
+      },
+    })
+
+    const malformedNestedPoint = {
+      path: [{_key: calloutKey}, 'content', {_key: malformedNestedBlockKey}],
+      offset: 0,
+    }
+    const malformedNestedSnapshot = createTestSnapshot({
+      context: {
+        schema,
+        containers,
+        value,
+        selection: {anchor: malformedNestedPoint, focus: malformedNestedPoint},
+      },
+    })
+
+    const misplacedPoint = {
+      path: [{_key: calloutKey}, 'content', {_key: misplacedBlockKey}],
+      offset: 0,
+    }
+    const misplacedSnapshot = createTestSnapshot({
+      context: {
+        schema,
+        containers,
+        value,
+        selection: {anchor: misplacedPoint, focus: misplacedPoint},
+      },
+    })
+
+    expect({
+      malformedRoot: getFocusBlockObject(malformedRootSnapshot),
+      malformedNested: getFocusBlockObject(malformedNestedSnapshot),
+      misplaced: getFocusBlockObject(misplacedSnapshot),
+    }).toEqual({
+      malformedRoot: undefined,
+      malformedNested: undefined,
+      misplaced: {
+        node: {
+          _type: 'block',
+          _key: 'k3',
+          children: [{_type: 'span', _key: 'k4', text: 'foo', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+        path: [{_key: 'k1'}, 'content', {_key: 'k3'}],
       },
     })
   })

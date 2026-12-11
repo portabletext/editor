@@ -293,4 +293,406 @@ describe(getSelectedTextBlocks.name, () => {
       },
     ])
   })
+
+  test('returns a text block a container field renames when the selection is inside it', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const schema = compileSchema(
+      defineSchema({
+        blockObjects: [
+          {
+            name: 'callout',
+            fields: [
+              {
+                name: 'content',
+                type: 'array',
+                of: [{type: 'block', name: 'paragraph'}],
+              },
+            ],
+          },
+        ],
+      }),
+    )
+    const containers = resolveContainers(schema, [
+      defineContainer({type: 'callout', arrayField: 'content'}),
+    ])
+    const value: Array<PortableTextBlock> = [
+      {
+        _type: 'callout',
+        _key: calloutKey,
+        content: [
+          {
+            _type: 'paragraph',
+            _key: blockKey,
+            children: [{_type: 'span', _key: spanKey, text: 'foo', marks: []}],
+            markDefs: [],
+            style: 'normal',
+          },
+        ],
+      },
+    ]
+    const selection = {
+      anchor: {
+        path: [
+          {_key: calloutKey},
+          'content',
+          {_key: blockKey},
+          'children',
+          {_key: spanKey},
+        ],
+        offset: 1,
+      },
+      focus: {
+        path: [
+          {_key: calloutKey},
+          'content',
+          {_key: blockKey},
+          'children',
+          {_key: spanKey},
+        ],
+        offset: 2,
+      },
+    }
+
+    expect(
+      getSelectedTextBlocks(
+        createTestSnapshot({context: {schema, value, selection, containers}}),
+      ),
+    ).toEqual([
+      {
+        node: {
+          _type: 'paragraph',
+          _key: 'k1',
+          children: [{_type: 'span', _key: 'k2', text: 'foo', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+        path: [{_key: 'k0'}, 'content', {_key: 'k1'}],
+      },
+    ])
+  })
+
+  test('returns every text block a container field renames when the selection spans them', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const firstBlockKey = keyGenerator()
+    const firstSpanKey = keyGenerator()
+    const secondBlockKey = keyGenerator()
+    const secondSpanKey = keyGenerator()
+    const schema = compileSchema(
+      defineSchema({
+        blockObjects: [
+          {
+            name: 'callout',
+            fields: [
+              {
+                name: 'content',
+                type: 'array',
+                of: [{type: 'block', name: 'paragraph'}],
+              },
+            ],
+          },
+        ],
+      }),
+    )
+    const containers = resolveContainers(schema, [
+      defineContainer({type: 'callout', arrayField: 'content'}),
+    ])
+    const value: Array<PortableTextBlock> = [
+      {
+        _type: 'callout',
+        _key: calloutKey,
+        content: [
+          {
+            _type: 'paragraph',
+            _key: firstBlockKey,
+            children: [
+              {_type: 'span', _key: firstSpanKey, text: 'foo', marks: []},
+            ],
+            markDefs: [],
+            style: 'normal',
+          },
+          {
+            _type: 'paragraph',
+            _key: secondBlockKey,
+            children: [
+              {_type: 'span', _key: secondSpanKey, text: 'bar', marks: []},
+            ],
+            markDefs: [],
+            style: 'normal',
+          },
+        ],
+      },
+    ]
+    const selection = {
+      anchor: {
+        path: [
+          {_key: calloutKey},
+          'content',
+          {_key: firstBlockKey},
+          'children',
+          {_key: firstSpanKey},
+        ],
+        offset: 1,
+      },
+      focus: {
+        path: [
+          {_key: calloutKey},
+          'content',
+          {_key: secondBlockKey},
+          'children',
+          {_key: secondSpanKey},
+        ],
+        offset: 2,
+      },
+    }
+
+    expect(
+      getSelectedTextBlocks(
+        createTestSnapshot({context: {schema, value, selection, containers}}),
+      ),
+    ).toEqual([
+      {
+        node: {
+          _type: 'paragraph',
+          _key: 'k1',
+          children: [{_type: 'span', _key: 'k2', text: 'foo', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+        path: [{_key: 'k0'}, 'content', {_key: 'k1'}],
+      },
+      {
+        node: {
+          _type: 'paragraph',
+          _key: 'k3',
+          children: [{_type: 'span', _key: 'k4', text: 'bar', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+        path: [{_key: 'k0'}, 'content', {_key: 'k3'}],
+      },
+    ])
+  })
+
+  test('returns text blocks the root renames inside a container whose field does not rename them', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const firstBlockKey = keyGenerator()
+    const firstSpanKey = keyGenerator()
+    const secondBlockKey = keyGenerator()
+    const secondSpanKey = keyGenerator()
+    const schema = compileSchema(
+      defineSchema({
+        block: {name: 'text'},
+        blockObjects: [
+          {
+            name: 'callout',
+            fields: [{name: 'content', type: 'array', of: [{type: 'block'}]}],
+          },
+        ],
+      }),
+    )
+    const containers = resolveContainers(schema, [
+      defineContainer({type: 'callout', arrayField: 'content'}),
+    ])
+    const value: Array<PortableTextBlock> = [
+      {
+        _type: 'callout',
+        _key: calloutKey,
+        content: [
+          {
+            _type: 'text',
+            _key: firstBlockKey,
+            children: [
+              {_type: 'span', _key: firstSpanKey, text: 'foo', marks: []},
+            ],
+            markDefs: [],
+            style: 'normal',
+          },
+          {
+            _type: 'text',
+            _key: secondBlockKey,
+            children: [
+              {_type: 'span', _key: secondSpanKey, text: 'bar', marks: []},
+            ],
+            markDefs: [],
+            style: 'normal',
+          },
+        ],
+      },
+    ]
+    const selection = {
+      anchor: {
+        path: [
+          {_key: calloutKey},
+          'content',
+          {_key: firstBlockKey},
+          'children',
+          {_key: firstSpanKey},
+        ],
+        offset: 1,
+      },
+      focus: {
+        path: [
+          {_key: calloutKey},
+          'content',
+          {_key: secondBlockKey},
+          'children',
+          {_key: secondSpanKey},
+        ],
+        offset: 2,
+      },
+    }
+
+    expect(
+      getSelectedTextBlocks(
+        createTestSnapshot({context: {schema, value, selection, containers}}),
+      ),
+    ).toEqual([
+      {
+        node: {
+          _type: 'text',
+          _key: 'k1',
+          children: [{_type: 'span', _key: 'k2', text: 'foo', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+        path: [{_key: 'k0'}, 'content', {_key: 'k1'}],
+      },
+      {
+        node: {
+          _type: 'text',
+          _key: 'k3',
+          children: [{_type: 'span', _key: 'k4', text: 'bar', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+        path: [{_key: 'k0'}, 'content', {_key: 'k3'}],
+      },
+    ])
+  })
+
+  test('skips a root text block without `children` in the range', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const firstBlockKey = keyGenerator()
+    const firstSpanKey = keyGenerator()
+    const malformedBlockKey = keyGenerator()
+    const thirdBlockKey = keyGenerator()
+    const thirdSpanKey = keyGenerator()
+    const schema = compileSchema(defineSchema({}))
+    const value: Array<PortableTextBlock> = [
+      {
+        _type: 'block',
+        _key: firstBlockKey,
+        children: [{_type: 'span', _key: firstSpanKey, text: 'foo', marks: []}],
+        markDefs: [],
+        style: 'normal',
+      },
+      {_type: 'block', _key: malformedBlockKey, markDefs: [], style: 'normal'},
+      {
+        _type: 'block',
+        _key: thirdBlockKey,
+        children: [{_type: 'span', _key: thirdSpanKey, text: 'bar', marks: []}],
+        markDefs: [],
+        style: 'normal',
+      },
+    ]
+    const selection = {
+      anchor: {
+        path: [{_key: firstBlockKey}, 'children', {_key: firstSpanKey}],
+        offset: 1,
+      },
+      focus: {
+        path: [{_key: thirdBlockKey}, 'children', {_key: thirdSpanKey}],
+        offset: 2,
+      },
+    }
+
+    expect(
+      getSelectedTextBlocks(
+        createTestSnapshot({context: {schema, value, selection}}),
+      ),
+    ).toEqual([
+      {
+        node: {
+          _type: 'block',
+          _key: 'k0',
+          children: [{_type: 'span', _key: 'k1', text: 'foo', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+        path: [{_key: 'k0'}],
+      },
+      {
+        node: {
+          _type: 'block',
+          _key: 'k3',
+          children: [{_type: 'span', _key: 'k4', text: 'bar', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+        path: [{_key: 'k3'}],
+      },
+    ])
+  })
+
+  test('returns no text block for a root text block in a container field that only accepts a renamed one', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const schema = compileSchema(
+      defineSchema({
+        blockObjects: [
+          {
+            name: 'callout',
+            fields: [
+              {
+                name: 'content',
+                type: 'array',
+                of: [{type: 'block', name: 'paragraph'}],
+              },
+            ],
+          },
+        ],
+      }),
+    )
+    const containers = resolveContainers(schema, [
+      defineContainer({type: 'callout', arrayField: 'content'}),
+    ])
+    const value: Array<PortableTextBlock> = [
+      {
+        _type: 'callout',
+        _key: calloutKey,
+        content: [
+          {
+            _type: 'block',
+            _key: blockKey,
+            children: [{_type: 'span', _key: spanKey, text: 'foo', marks: []}],
+            markDefs: [],
+            style: 'normal',
+          },
+        ],
+      },
+    ]
+    const selection = {
+      anchor: {
+        path: [{_key: calloutKey}, 'content', {_key: blockKey}],
+        offset: 0,
+      },
+      focus: {
+        path: [{_key: calloutKey}, 'content', {_key: blockKey}],
+        offset: 0,
+      },
+    }
+
+    expect(
+      getSelectedTextBlocks(
+        createTestSnapshot({context: {schema, value, selection, containers}}),
+      ),
+    ).toEqual([])
+  })
 })

@@ -1,4 +1,5 @@
-import {isTextBlock, type PortableTextTextBlock} from '@portabletext/schema'
+import type {PortableTextTextBlock} from '@portabletext/schema'
+import {getTextBlock} from '@portabletext/traversal'
 import type {EditorSelector} from '../editor/editor-selector'
 import type {BlockPath} from '../types/paths'
 import {getAnchorBlock} from './selector.get-anchor-block'
@@ -14,7 +15,5 @@ export const getAnchorTextBlock: EditorSelector<
 > = (snapshot) => {
   const anchorBlock = getAnchorBlock(snapshot)
 
-  return anchorBlock && isTextBlock(snapshot.context, anchorBlock.node)
-    ? {node: anchorBlock.node, path: anchorBlock.path}
-    : undefined
+  return anchorBlock ? getTextBlock(snapshot, anchorBlock.path) : undefined
 }
