@@ -1446,6 +1446,295 @@ describe('change validation', () => {
     ])
     expect(mapPoint(change, {path, offset: 1})).toEqual({path, offset: 2})
   })
+  test('addresses the first duplicate-key sibling by key and later duplicates by index', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const duplicateKey = keyGenerator()
+    const firstBlockKey = keyGenerator()
+    const firstSpanKey = keyGenerator()
+    const secondBlockKey = keyGenerator()
+    const secondSpanKey = keyGenerator()
+
+    const removeBeforeDuplicates = interpretChange(
+      {
+        value: [
+          {
+            _key: firstBlockKey,
+            _type: 'block',
+            children: [
+              {_key: firstSpanKey, _type: 'span', marks: [], text: 'foo'},
+            ],
+            markDefs: [],
+            style: 'normal',
+          },
+          {
+            _key: secondBlockKey,
+            _type: 'block',
+            children: [
+              {_key: duplicateKey, _type: 'span', marks: [], text: 'bar'},
+              {_key: duplicateKey, _type: 'span', marks: [], text: 'baz'},
+            ],
+            markDefs: [],
+            style: 'normal',
+          },
+        ],
+      },
+      [{type: 'unset', path: [{_key: firstBlockKey}]}],
+    )
+
+    expect(removeBeforeDuplicates).toEqual([
+      {
+        type: 'remove.node',
+        path: [{_key: firstBlockKey}],
+        nearest: {
+          path: [{_key: secondBlockKey}, 'children', {_key: duplicateKey}],
+          offset: 0,
+        },
+      },
+    ])
+    expect(
+      mapPoint(removeBeforeDuplicates, {
+        path: [{_key: firstBlockKey}, 'children', {_key: firstSpanKey}],
+        offset: 1,
+      }),
+    ).toEqual({
+      path: [{_key: secondBlockKey}, 'children', {_key: duplicateKey}],
+      offset: 0,
+    })
+    expect(
+      mapPoint(removeBeforeDuplicates, {
+        path: [{_key: secondBlockKey}, 'children', {_key: duplicateKey}],
+        offset: 2,
+      }),
+    ).toEqual({
+      path: [{_key: secondBlockKey}, 'children', {_key: duplicateKey}],
+      offset: 2,
+    })
+
+    const removeAfterDuplicates = interpretChange(
+      {
+        value: [
+          {
+            _key: firstBlockKey,
+            _type: 'block',
+            children: [
+              {_key: duplicateKey, _type: 'span', marks: [], text: 'foo'},
+              {_key: duplicateKey, _type: 'span', marks: [], text: 'bar'},
+            ],
+            markDefs: [],
+            style: 'normal',
+          },
+          {
+            _key: secondBlockKey,
+            _type: 'block',
+            children: [
+              {_key: secondSpanKey, _type: 'span', marks: [], text: 'baz'},
+            ],
+            markDefs: [],
+            style: 'normal',
+          },
+        ],
+      },
+      [{type: 'unset', path: [{_key: secondBlockKey}]}],
+    )
+
+    expect(removeAfterDuplicates).toEqual([
+      {
+        type: 'remove.node',
+        path: [{_key: secondBlockKey}],
+        nearest: {
+          path: [{_key: firstBlockKey}, 'children', 1],
+          offset: 3,
+        },
+      },
+    ])
+
+    const calloutSchema = compileSchema({
+      blockObjects: [
+        {
+          name: 'callout',
+          fields: [
+            {
+              name: 'content',
+              type: 'array',
+              of: [{type: 'block'}],
+            },
+          ],
+        },
+      ],
+    })
+    const calloutKey = keyGenerator()
+    const targetBlockKey = keyGenerator()
+    const targetSpanKey = keyGenerator()
+
+    const removeBeforeDuplicateContainer = interpretChange(
+      {
+        schema: calloutSchema,
+        value: [
+          {
+            _key: targetBlockKey,
+            _type: 'block',
+            children: [
+              {_key: targetSpanKey, _type: 'span', marks: [], text: 'foo'},
+            ],
+            markDefs: [],
+            style: 'normal',
+          },
+          {
+            _key: calloutKey,
+            _type: 'callout',
+            content: [
+              {
+                _key: duplicateKey,
+                _type: 'block',
+                children: [
+                  {_key: firstSpanKey, _type: 'span', marks: [], text: 'bar'},
+                ],
+                markDefs: [],
+                style: 'normal',
+              },
+              {
+                _key: duplicateKey,
+                _type: 'block',
+                children: [
+                  {_key: secondSpanKey, _type: 'span', marks: [], text: 'baz'},
+                ],
+                markDefs: [],
+                style: 'normal',
+              },
+            ],
+          },
+        ],
+      },
+      [{type: 'unset', path: [{_key: targetBlockKey}]}],
+    )
+    expect(removeBeforeDuplicateContainer).toEqual([
+      {
+        type: 'remove.node',
+        path: [{_key: targetBlockKey}],
+        nearest: {
+          path: [
+            {_key: calloutKey},
+            'content',
+            {_key: duplicateKey},
+            'children',
+            {_key: firstSpanKey},
+          ],
+          offset: 0,
+        },
+      },
+    ])
+    expect(
+      mapPoint(removeBeforeDuplicateContainer, {
+        path: [
+          {_key: calloutKey},
+          'content',
+          {_key: duplicateKey},
+          'children',
+          {_key: firstSpanKey},
+        ],
+        offset: 1,
+      }),
+    ).toEqual({
+      path: [
+        {_key: calloutKey},
+        'content',
+        {_key: duplicateKey},
+        'children',
+        {_key: firstSpanKey},
+      ],
+      offset: 1,
+    })
+
+    const removeAfterDuplicateContainer = interpretChange(
+      {
+        schema: calloutSchema,
+        value: [
+          {
+            _key: calloutKey,
+            _type: 'callout',
+            content: [
+              {
+                _key: duplicateKey,
+                _type: 'block',
+                children: [
+                  {_key: firstSpanKey, _type: 'span', marks: [], text: 'foo'},
+                ],
+                markDefs: [],
+                style: 'normal',
+              },
+              {
+                _key: duplicateKey,
+                _type: 'block',
+                children: [
+                  {_key: secondSpanKey, _type: 'span', marks: [], text: 'bar'},
+                ],
+                markDefs: [],
+                style: 'normal',
+              },
+            ],
+          },
+          {
+            _key: targetBlockKey,
+            _type: 'block',
+            children: [
+              {_key: targetSpanKey, _type: 'span', marks: [], text: 'baz'},
+            ],
+            markDefs: [],
+            style: 'normal',
+          },
+        ],
+      },
+      [{type: 'unset', path: [{_key: targetBlockKey}]}],
+    )
+    expect(removeAfterDuplicateContainer).toEqual([
+      {
+        type: 'remove.node',
+        path: [{_key: targetBlockKey}],
+        nearest: {
+          path: [
+            {_key: calloutKey},
+            'content',
+            1,
+            'children',
+            {_key: secondSpanKey},
+          ],
+          offset: 3,
+        },
+      },
+    ])
+  })
+
+  test('rejects duplicate sibling keys in a touched block', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const duplicateKey = keyGenerator()
+
+    expect(
+      interpretChange(
+        {
+          value: [
+            {
+              _key: blockKey,
+              _type: 'block',
+              children: [
+                {_key: duplicateKey, _type: 'span', marks: [], text: 'foo'},
+                {_key: duplicateKey, _type: 'span', marks: [], text: 'bar'},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+        [
+          {
+            type: 'diffMatchPatch',
+            path: [{_key: blockKey}, 'children', {_key: duplicateKey}, 'text'],
+            value: regressionDiff('foo', 'foXo'),
+          },
+        ],
+      ),
+    ).toEqual(undefined)
+  })
 })
 
 describe('Unicode text diffs', () => {
