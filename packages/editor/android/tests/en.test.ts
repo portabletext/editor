@@ -1,4 +1,4 @@
-// thumbjar-test-count: 6
+// thumbjar-test-count: 7
 import {runOnDevice} from 'thumbjar'
 import {expect, test} from 'vitest'
 

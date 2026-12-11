@@ -83,8 +83,8 @@ describe('the workflow', () => {
       {
         lang: 'en',
         file: 'tests/en.test.ts',
-        runMinutes: 90,
-        actionMinutes: 199,
+        runMinutes: 101,
+        actionMinutes: 221,
       },
       {
         lang: 'ja',
