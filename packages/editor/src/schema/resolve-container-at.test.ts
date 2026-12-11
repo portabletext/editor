@@ -3,17 +3,12 @@ import {createTestKeyGenerator} from '@portabletext/test'
 import {getContainer} from '@portabletext/traversal'
 import {describe, expect, test} from 'vitest'
 import {createTestSnapshot} from '../../test-utils/create-test-snapshot'
-import {
-  createNodeTraversalTestbed,
-  resolveTestbedContainers,
-  tableContainers,
-} from '../../test-utils/node-traversal-testbed'
+import {resolveTestbedContainers} from '../../test-utils/node-traversal-testbed'
 import {
   textBlockDepthsContainers,
   textBlockDepthsSchemaDefinition,
 } from '../../test-utils/text-block-depths'
 import {defineContainer} from '../renderers/renderer.types'
-import {isEditableContainer} from './is-editable-container'
 import {resolveContainerAt} from './resolve-container-at'
 
 describe(`${resolveContainerAt.name} with a compact path to a text block`, () => {
@@ -211,127 +206,6 @@ describe(`${getContainer.name} with a data path`, () => {
     ).toEqual({
       node: innerSection,
       path: [{_key: outerSection._key}, 'body', {_key: innerSection._key}],
-    })
-  })
-})
-
-describe(isEditableContainer.name, () => {
-  const testbed = createNodeTraversalTestbed()
-  const codeBlockNotRegistered = {
-    ...testbed.snapshot,
-    context: {
-      ...testbed.snapshot.context,
-      containers: resolveTestbedContainers(
-        testbed.context.schema,
-        tableContainers,
-      ),
-    },
-  }
-
-  test('a registered container is an editable container', () => {
-    expect(isEditableContainer(testbed.snapshot, [{_key: 'k26'}])).toEqual(true)
-    expect(
-      isEditableContainer(testbed.snapshot, [
-        {_key: 'k26'},
-        'rows',
-        {_key: 'k21'},
-      ]),
-    ).toEqual(true)
-  })
-
-  test('a text block or a block object is not an editable container', () => {
-    expect(isEditableContainer(testbed.snapshot, [{_key: 'k3'}])).toEqual(false)
-    expect(isEditableContainer(testbed.snapshot, [{_key: 'k4'}])).toEqual(false)
-  })
-
-  test('a data path is judged as the node that owns the data', () => {
-    expect(
-      isEditableContainer(testbed.snapshot, [{_key: 'k11'}, 'language']),
-    ).toEqual(true)
-    expect(
-      isEditableContainer(testbed.snapshot, [
-        {_key: 'k3'},
-        'markDefs',
-        {_key: 'mark1'},
-      ]),
-    ).toEqual(false)
-    expect(
-      isEditableContainer(codeBlockNotRegistered, [
-        {_key: 'k11'},
-        'code',
-        {_key: 'k8'},
-      ]),
-    ).toEqual(false)
-  })
-
-  test('a path that names no node is not an editable container', () => {
-    expect(isEditableContainer(testbed.snapshot, [{_key: 'missing'}])).toEqual(
-      false,
-    )
-    expect(isEditableContainer(testbed.snapshot, [5])).toEqual(false)
-    expect(isEditableContainer(testbed.snapshot, [-6])).toEqual(false)
-    expect(isEditableContainer(testbed.snapshot, [])).toEqual(false)
-  })
-
-  test('a negative index counts from the end', () => {
-    expect(isEditableContainer(testbed.snapshot, [-1])).toEqual(true)
-    expect(isEditableContainer(testbed.snapshot, [-2])).toEqual(true)
-    expect(isEditableContainer(testbed.snapshot, [-4])).toEqual(false)
-  })
-
-  describe("a sibling that repeats an earlier sibling's key", () => {
-    const keyGenerator = createTestKeyGenerator()
-    const duplicateKey = keyGenerator()
-    const image = {_type: 'image', _key: duplicateKey}
-    const box = {_type: 'box', _key: duplicateKey, content: []}
-    const context = {
-      schema: compileSchema(
-        defineSchema({
-          blockObjects: [
-            {name: 'image'},
-            {
-              name: 'box',
-              fields: [{name: 'content', type: 'array', of: [{type: 'block'}]}],
-            },
-          ],
-        }),
-      ),
-      containers: new Map([
-        [
-          'box',
-          {
-            kind: 'container' as const,
-            type: 'box',
-            field: {
-              name: 'content',
-              type: 'array' as const,
-              of: [{type: 'block'}],
-            },
-          },
-        ],
-      ]),
-    }
-    const imageThenBox = createTestSnapshot({
-      context: {...context, value: [image, box]},
-    })
-    const boxThenImage = createTestSnapshot({
-      context: {...context, value: [box, image]},
-    })
-
-    test('a container at an index is an editable container', () => {
-      expect(isEditableContainer(imageThenBox, [1])).toEqual(true)
-    })
-
-    test('a container at a negative index is an editable container', () => {
-      expect(isEditableContainer(imageThenBox, [-1])).toEqual(true)
-    })
-
-    test('a data path on a container at an index is an editable container', () => {
-      expect(isEditableContainer(imageThenBox, [1, 'caption'])).toEqual(true)
-    })
-
-    test('a block object at an index after a container is not an editable container', () => {
-      expect(isEditableContainer(boxThenImage, [1])).toEqual(false)
     })
   })
 })

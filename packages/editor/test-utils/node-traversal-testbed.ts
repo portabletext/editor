@@ -11,7 +11,7 @@ import {resolveContainerField} from '../src/schema/resolve-container-field'
  * Container definitions for the testbed's table structure
  * (`table` → `rows`, `row` → `cells`, `cell` → `content`).
  */
-export const tableContainers: ReadonlyArray<Container> = [
+const tableContainers: ReadonlyArray<Container> = [
   {kind: 'container', type: 'table', arrayField: 'rows'},
   {kind: 'container', type: 'row', arrayField: 'cells'},
   {kind: 'container', type: 'cell', arrayField: 'content'},

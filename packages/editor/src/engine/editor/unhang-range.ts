@@ -1,12 +1,12 @@
 import {isSpan, isTextBlock} from '@portabletext/schema'
 import {
+  getContainer,
   getParent,
   getSibling,
   isLeafObject,
   getNodes,
   type TraversalSnapshot,
 } from '@portabletext/traversal'
-import {isEditableContainer} from '../../schema/is-editable-container'
 import type {Range} from '../interfaces/range'
 import {isAncestorPath} from '../path/is-ancestor-path'
 import {isCollapsedRange} from '../range/is-collapsed-range'
@@ -59,7 +59,7 @@ export function unhangRange(snapshot: TraversalSnapshot, range: Range): Range {
     to: end.path,
     match: (_candidate, candidatePath) =>
       isLeafObject(snapshot, candidatePath) ||
-      isEditableContainer(snapshot, candidatePath),
+      getContainer(snapshot, candidatePath) !== undefined,
   })) {
     if (!isAncestorPath(path, start.path) && !isAncestorPath(path, end.path)) {
       return range

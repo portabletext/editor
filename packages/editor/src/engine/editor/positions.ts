@@ -1,12 +1,12 @@
 import {isSpan, isTextBlockNode} from '@portabletext/schema'
 import {
+  getContainer,
   getNodes,
   isBlock,
   isInline,
   isLeafObject,
   pathEquals,
 } from '@portabletext/traversal'
-import {isEditableContainer} from '../../schema/is-editable-container'
 import type {Editor} from '../interfaces/editor'
 import type {Location} from '../interfaces/location'
 import type {Point} from '../interfaces/point'
@@ -149,7 +149,7 @@ export function* positions(
       }
 
       // Editable containers aren't leaf positions — descend into them.
-      if (isEditableContainer(editor.snapshot, nodePath)) {
+      if (getContainer(editor.snapshot, nodePath) !== undefined) {
         continue
       }
       yield {path: nodePath, offset: 0}

@@ -2,6 +2,7 @@ import {isObjectNode, isTextBlock, isTextBlockNode} from '@portabletext/schema'
 import {
   getAncestor,
   getChildren,
+  getContainer,
   getNode,
   getParent,
   isBlock,
@@ -19,7 +20,6 @@ import {deleteRange} from '../internal-utils/delete-range'
 import {findCurrentLineRange} from '../internal-utils/find-current-line-range'
 import {unsetMatchedNodesInRange} from '../internal-utils/unset-matched-in-range'
 import {unwrapContainer} from '../internal-utils/unwrap-container'
-import {isEditableContainer} from '../schema/is-editable-container'
 import {isEmptyTextBlock} from '../utils/util.is-empty-text-block'
 import {isEqualSelectionPoints} from '../utils/util.is-equal-selection-points'
 import type {OperationImplementation} from './operation.types'
@@ -138,7 +138,7 @@ export const deleteOperationImplementation: OperationImplementation<
       {
         match: (node, path) =>
           isObjectNode(operation.editor.snapshot.context, node) &&
-          isEditableContainer(operation.editor.snapshot, path),
+          getContainer(operation.editor.snapshot, path) !== undefined,
       },
     )
     const enclosingContainerChildren = enclosingContainer

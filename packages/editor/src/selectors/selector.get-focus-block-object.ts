@@ -1,7 +1,7 @@
 import {isTextBlockNode} from '@portabletext/schema'
 import type {PortableTextObject} from '@portabletext/schema'
+import {getContainer} from '@portabletext/traversal'
 import type {EditorSelector} from '../editor/editor-selector'
-import {isEditableContainer} from '../schema/is-editable-container'
 import type {BlockPath} from '../types/paths'
 import {getFocusBlock} from './selector.get-focus-block'
 
@@ -27,7 +27,7 @@ export const getFocusBlockObject: EditorSelector<
     return undefined
   }
 
-  if (isEditableContainer(snapshot, focusBlock.path)) {
+  if (getContainer(snapshot, focusBlock.path) !== undefined) {
     return undefined
   }
 

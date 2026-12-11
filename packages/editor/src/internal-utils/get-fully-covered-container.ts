@@ -1,5 +1,5 @@
 import {isTextBlock} from '@portabletext/schema'
-import {getAncestor, getNode} from '@portabletext/traversal'
+import {getAncestor, getContainer, getNode} from '@portabletext/traversal'
 import {end as editorEnd} from '../engine/editor/end'
 import {start as editorStart} from '../engine/editor/start'
 import type {Node} from '../engine/interfaces/node'
@@ -11,7 +11,6 @@ import {isAfterPoint} from '../engine/point/is-after-point'
 import {isBeforePoint} from '../engine/point/is-before-point'
 import {pointEquals} from '../engine/point/point-equals'
 import {rangeEdges} from '../engine/range/range-edges'
-import {isEditableContainer} from '../schema/is-editable-container'
 import type {PortableTextEditorEngine} from '../types/editor-engine'
 
 /**
@@ -54,7 +53,7 @@ function isFullyCovered(
   rangeEnd: Point,
 ): boolean {
   if (
-    !isEditableContainer(editor.snapshot, path) ||
+    getContainer(editor.snapshot, path) === undefined ||
     isTextBlock({schema: editor.snapshot.context.schema}, node)
   ) {
     return false
