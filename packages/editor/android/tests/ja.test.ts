@@ -37,7 +37,7 @@ test('Scenario: Typing kyou twice into a plain contenteditable', async (context)
 test('Scenario: Typing kyou twice into an empty block', async (context) => {
   const run = await runOnDevice(context, {
     keyboard: 'ja',
-    url: 'http://localhost:8765/editor.html',
+    url: 'http://localhost:8765/editor.html?trace=1',
     prefix: '',
     steps: [
       {type: 'compose', letters: 'kyou', commit: {candidate: '今日'}},
@@ -71,7 +71,7 @@ test('Scenario: Typing kyou twice into an empty block', async (context) => {
 test('Scenario: Typing kyou twice into an empty editor with an in-flow placeholder', async (context) => {
   const run = await runOnDevice(context, {
     keyboard: 'ja',
-    url: 'http://localhost:8765/editor.html?empty=1&placeholder=Write',
+    url: 'http://localhost:8765/editor.html?empty=1&placeholder=Write&trace=1',
     prefix: '',
     steps: [
       {type: 'compose', letters: 'kyou', commit: {candidate: '今日'}},
@@ -105,7 +105,7 @@ test('Scenario: Typing kyou twice into an empty editor with an in-flow placehold
 test('Scenario: Typing kyou twice into an empty editor with no placeholder', async (context) => {
   const run = await runOnDevice(context, {
     keyboard: 'ja',
-    url: 'http://localhost:8765/editor.html?empty=1',
+    url: 'http://localhost:8765/editor.html?empty=1&trace=1',
     prefix: '',
     steps: [
       {type: 'compose', letters: 'kyou', commit: {candidate: '今日'}},
