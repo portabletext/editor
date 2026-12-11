@@ -1249,6 +1249,218 @@ describe(`${apply.name} with a segment whose \`_key\` is not a string`, () => {
   })
 })
 
+describe(`${apply.name} at an index with no item at it`, () => {
+  test("an `insert` 'before' the root array's length is dropped", () => {
+    const keyGenerator = createTestKeyGenerator()
+    const fooKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const barKey = keyGenerator()
+    const barSpanKey = keyGenerator()
+    const editor = createBareEditor([
+      {
+        _type: 'block',
+        _key: fooKey,
+        children: [{_type: 'span', _key: fooSpanKey, text: 'foo', marks: []}],
+        markDefs: [],
+        style: 'normal',
+      },
+    ])
+
+    inTestChange(editor, () =>
+      apply(editor, {
+        type: 'insert',
+        path: [1],
+        node: {
+          _type: 'block',
+          _key: barKey,
+          children: [{_type: 'span', _key: barSpanKey, text: 'bar', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+        position: 'before',
+      }),
+    )
+
+    expect(editor.snapshot.context.value).toEqual([
+      {
+        _type: 'block',
+        _key: 'k0',
+        children: [{_type: 'span', _key: 'k1', text: 'foo', marks: []}],
+        markDefs: [],
+        style: 'normal',
+      },
+    ])
+    expect(editor.operations).toEqual([])
+  })
+
+  test("an `insert` 'before' a container field's length is dropped", () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const fooKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const barKey = keyGenerator()
+    const barSpanKey = keyGenerator()
+    const editor = createBareEditor([
+      {
+        _type: 'callout',
+        _key: calloutKey,
+        content: [
+          {
+            _type: 'block',
+            _key: fooKey,
+            children: [
+              {_type: 'span', _key: fooSpanKey, text: 'foo', marks: []},
+            ],
+            markDefs: [],
+            style: 'normal',
+          },
+        ],
+      },
+    ])
+
+    inTestChange(editor, () =>
+      apply(editor, {
+        type: 'insert',
+        path: [{_key: calloutKey}, 'content', 1],
+        node: {
+          _type: 'block',
+          _key: barKey,
+          children: [{_type: 'span', _key: barSpanKey, text: 'bar', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+        position: 'before',
+      }),
+    )
+
+    expect(editor.snapshot.context.value).toEqual([
+      {
+        _type: 'callout',
+        _key: 'k0',
+        content: [
+          {
+            _type: 'block',
+            _key: 'k1',
+            children: [{_type: 'span', _key: 'k2', text: 'foo', marks: []}],
+            markDefs: [],
+            style: 'normal',
+          },
+        ],
+      },
+    ])
+    expect(editor.operations).toEqual([])
+  })
+})
+
+describe(`${apply.name} at index 0 of an empty array`, () => {
+  test("an `insert` 'before' `[0]` of the empty root inserts the node", () => {
+    const keyGenerator = createTestKeyGenerator()
+    const fooKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const editor = createBareEditor([])
+
+    inTestChange(editor, () =>
+      apply(editor, {
+        type: 'insert',
+        path: [0],
+        node: {
+          _type: 'block',
+          _key: fooKey,
+          children: [{_type: 'span', _key: fooSpanKey, text: 'foo', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+        position: 'before',
+      }),
+    )
+
+    expect(editor.snapshot.context.value).toEqual([
+      {
+        _type: 'block',
+        _key: 'k0',
+        children: [{_type: 'span', _key: 'k1', text: 'foo', marks: []}],
+        markDefs: [],
+        style: 'normal',
+      },
+    ])
+    expect(editor.operations).toEqual([
+      {
+        type: 'insert',
+        path: [0],
+        node: {
+          _type: 'block',
+          _key: 'k0',
+          children: [{_type: 'span', _key: 'k1', text: 'foo', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+        position: 'before',
+        inverse: {type: 'unset', path: [{_key: 'k0'}]},
+      },
+    ])
+  })
+
+  test("an `insert` 'before' `[0]` of an empty container field inserts the node", () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const fooKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const editor = createBareEditor([
+      {
+        _type: 'callout',
+        _key: calloutKey,
+        content: [],
+      },
+    ])
+
+    inTestChange(editor, () =>
+      apply(editor, {
+        type: 'insert',
+        path: [{_key: calloutKey}, 'content', 0],
+        node: {
+          _type: 'block',
+          _key: fooKey,
+          children: [{_type: 'span', _key: fooSpanKey, text: 'foo', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+        position: 'before',
+      }),
+    )
+
+    expect(editor.snapshot.context.value).toEqual([
+      {
+        _type: 'callout',
+        _key: 'k0',
+        content: [
+          {
+            _type: 'block',
+            _key: 'k1',
+            children: [{_type: 'span', _key: 'k2', text: 'foo', marks: []}],
+            markDefs: [],
+            style: 'normal',
+          },
+        ],
+      },
+    ])
+    expect(editor.operations).toEqual([
+      {
+        type: 'insert',
+        path: [{_key: 'k0'}, 'content', 0],
+        node: {
+          _type: 'block',
+          _key: 'k1',
+          children: [{_type: 'span', _key: 'k2', text: 'foo', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+        position: 'before',
+        inverse: {type: 'unset', path: [{_key: 'k0'}, 'content', {_key: 'k1'}]},
+      },
+    ])
+  })
+})
+
 function createBareEditor(
   value: Array<PortableTextBlock>,
 ): PortableTextEditorEngine {

@@ -12,9 +12,9 @@ import type {Path} from '../interfaces/path'
  * - `root`: the editor's top-level value (`set`/`unset` at `[]`).
  * - `node`: the node at the last of `nodes`, with `propertyPath` naming a
  *   property on it (empty for the node itself).
- * - `position`: the end of the structural child array of the last of
- *   `ownerNodes` (the root when empty), named by an index equal to the
- *   array's length.
+ * - `position`: index `0` of the empty structural child array of the last
+ *   of `ownerNodes` (the root when empty), the one index an `insert` may
+ *   name where no sibling is.
  * - `data`: a data path (`dataPath`) inside the node at the last of
  *   `nodes`, through a field other than its structural child field
  *   (`markDefs`, `marks`, a block object's own array).
@@ -63,13 +63,15 @@ export function resolveOperationTarget(
   }
 
   if (walk.status === 'missing') {
-    const lastSegment = path[path.length - 1]
-
-    // An insert may name the end of a structural child array by its length.
+    // An insert names an existing sibling, except in an empty array, where
+    // `[0]` 'before' names the item the insert puts there. Any other index
+    // addresses nothing, and the patch it would produce would not apply.
     return operation.type === 'insert' &&
+      operation.position === 'before' &&
       walk.segmentIndex === path.length - 1 &&
-      lastSegment === walk.siblings.length
-      ? {kind: 'position', ownerNodes: walk.nodes, index: lastSegment}
+      path[path.length - 1] === 0 &&
+      walk.siblings.length === 0
+      ? {kind: 'position', ownerNodes: walk.nodes, index: 0}
       : undefined
   }
 
