@@ -1,5 +1,9 @@
-import {isTextBlock} from '@portabletext/schema'
-import {getParent, getPathSubSchema, getBlock} from '@portabletext/traversal'
+import {
+  getBlock,
+  getParent,
+  getPathSubSchema,
+  getTextBlock,
+} from '@portabletext/traversal'
 import type {EditorSelector} from '../editor/editor-selector'
 import {blockOffsetToSpanSelectionPoint} from '../utils/util.block-offset'
 import {isSelectionExpanded} from '../utils/util.is-selection-expanded'
@@ -99,9 +103,8 @@ export const getMarkState: EditorSelector<MarkState | undefined> = (
     // the mark cannot apply) don't disqualify the mark across the
     // selection.
     const spanInfo = selectedSpans.map((span) => {
-      const block = getParent(snapshot, span.path, {
-        match: (node) => isTextBlock({schema: snapshot.context.schema}, node),
-      })
+      const parent = getParent(snapshot, span.path)
+      const block = parent ? getTextBlock(snapshot, parent.path) : undefined
       return {
         marks: span.node.marks ?? [],
         decoratorNames:

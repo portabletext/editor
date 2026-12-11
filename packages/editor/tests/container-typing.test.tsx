@@ -823,6 +823,474 @@ describe('caret correction in a container that renames its text block', () => {
   })
 })
 
+const renamedStyledSchemaDefinition = defineSchema({
+  styles: [{name: 'normal'}, {name: 'h1'}],
+  lists: [{name: 'bullet'}],
+  blockObjects: [
+    {
+      name: 'callout',
+      fields: [
+        {
+          name: 'content',
+          type: 'array',
+          of: [{type: 'block', name: 'paragraph'}],
+        },
+      ],
+    },
+  ],
+})
+
+const unrenamedStyledSchemaDefinition = defineSchema({
+  styles: [{name: 'normal'}, {name: 'h1'}],
+  lists: [{name: 'bullet'}],
+  blockObjects: [
+    {
+      name: 'callout',
+      fields: [{name: 'content', type: 'array', of: [{type: 'block'}]}],
+    },
+  ],
+})
+
+const rootRenamedStyledSchemaDefinition = defineSchema({
+  block: {name: 'text'},
+  styles: [{name: 'normal'}, {name: 'h1'}],
+  lists: [{name: 'bullet'}],
+  blockObjects: [
+    {
+      name: 'callout',
+      fields: [{name: 'content', type: 'array', of: [{type: 'block'}]}],
+    },
+  ],
+})
+
+describe('toggling block props off in a container that renames its text block', () => {
+  test('Scenario: `style.toggle` removes the active style of a text block renamed by the field', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const containerKey = keyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: renamedStyledSchemaDefinition,
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: containerKey,
+          content: [
+            {
+              _type: 'paragraph',
+              _key: blockKey,
+              children: [
+                {_type: 'span', _key: spanKey, text: 'foo', marks: []},
+              ],
+              markDefs: [],
+              style: 'h1',
+            },
+          ],
+        },
+      ],
+      children: <NodePlugin nodes={[renamedCalloutContainer]} />,
+    })
+
+    const calloutElement = await vi.waitFor(() => {
+      const element = document.querySelector('[data-testid="callout"]')
+      expect(element).not.toEqual(null)
+      return element!
+    })
+
+    await userEvent.click(calloutElement)
+    const spanPath = [
+      {_key: containerKey},
+      'content',
+      {_key: blockKey},
+      'children',
+      {_key: spanKey},
+    ]
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {path: spanPath, offset: 1},
+        focus: {path: spanPath, offset: 1},
+      },
+    })
+    editor.send({type: 'style.toggle', style: 'h1'})
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: 'k0',
+          content: [
+            {
+              _type: 'paragraph',
+              _key: 'k1',
+              children: [{_type: 'span', _key: 'k2', text: 'foo', marks: []}],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ])
+    })
+  })
+
+  test('Scenario: `style.toggle` removes the active style of an unrenamed text block in the same container', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const containerKey = keyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: unrenamedStyledSchemaDefinition,
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: containerKey,
+          content: [
+            {
+              _type: 'block',
+              _key: blockKey,
+              children: [
+                {_type: 'span', _key: spanKey, text: 'foo', marks: []},
+              ],
+              markDefs: [],
+              style: 'h1',
+            },
+          ],
+        },
+      ],
+      children: <NodePlugin nodes={[unrenamedCalloutContainer]} />,
+    })
+
+    const calloutElement = await vi.waitFor(() => {
+      const element = document.querySelector('[data-testid="callout"]')
+      expect(element).not.toEqual(null)
+      return element!
+    })
+
+    await userEvent.click(calloutElement)
+    const spanPath = [
+      {_key: containerKey},
+      'content',
+      {_key: blockKey},
+      'children',
+      {_key: spanKey},
+    ]
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {path: spanPath, offset: 1},
+        focus: {path: spanPath, offset: 1},
+      },
+    })
+    editor.send({type: 'style.toggle', style: 'h1'})
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: 'k0',
+          content: [
+            {
+              _type: 'block',
+              _key: 'k1',
+              children: [{_type: 'span', _key: 'k2', text: 'foo', marks: []}],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ])
+    })
+  })
+
+  test('Scenario: `style.toggle` removes the active style of a text block the root renames in a container whose field does not rename it', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const containerKey = keyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: rootRenamedStyledSchemaDefinition,
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: containerKey,
+          content: [
+            {
+              _type: 'text',
+              _key: blockKey,
+              children: [
+                {_type: 'span', _key: spanKey, text: 'foo', marks: []},
+              ],
+              markDefs: [],
+              style: 'h1',
+            },
+          ],
+        },
+      ],
+      children: <NodePlugin nodes={[calloutContainer]} />,
+    })
+
+    const calloutElement = await vi.waitFor(() => {
+      const element = document.querySelector('[data-testid="callout"]')
+      expect(element).not.toEqual(null)
+      return element!
+    })
+
+    await userEvent.click(calloutElement)
+    const spanPath = [
+      {_key: containerKey},
+      'content',
+      {_key: blockKey},
+      'children',
+      {_key: spanKey},
+    ]
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {path: spanPath, offset: 1},
+        focus: {path: spanPath, offset: 1},
+      },
+    })
+    editor.send({type: 'style.toggle', style: 'h1'})
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: 'k0',
+          content: [
+            {
+              _type: 'text',
+              _key: 'k1',
+              children: [{_type: 'span', _key: 'k2', text: 'foo', marks: []}],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ])
+    })
+  })
+
+  test('Scenario: `list item.toggle` removes the active list of a text block renamed by the field', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const containerKey = keyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: renamedStyledSchemaDefinition,
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: containerKey,
+          content: [
+            {
+              _type: 'paragraph',
+              _key: blockKey,
+              children: [
+                {_type: 'span', _key: spanKey, text: 'foo', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+              listItem: 'bullet',
+              level: 1,
+            },
+          ],
+        },
+      ],
+      children: <NodePlugin nodes={[renamedCalloutContainer]} />,
+    })
+
+    const calloutElement = await vi.waitFor(() => {
+      const element = document.querySelector('[data-testid="callout"]')
+      expect(element).not.toEqual(null)
+      return element!
+    })
+
+    await userEvent.click(calloutElement)
+    const spanPath = [
+      {_key: containerKey},
+      'content',
+      {_key: blockKey},
+      'children',
+      {_key: spanKey},
+    ]
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {path: spanPath, offset: 1},
+        focus: {path: spanPath, offset: 1},
+      },
+    })
+    editor.send({type: 'list item.toggle', listItem: 'bullet'})
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: 'k0',
+          content: [
+            {
+              _type: 'paragraph',
+              _key: 'k1',
+              children: [{_type: 'span', _key: 'k2', text: 'foo', marks: []}],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ])
+    })
+  })
+
+  test('Scenario: `list item.toggle` removes the active list of an unrenamed text block in the same container', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const containerKey = keyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: unrenamedStyledSchemaDefinition,
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: containerKey,
+          content: [
+            {
+              _type: 'block',
+              _key: blockKey,
+              children: [
+                {_type: 'span', _key: spanKey, text: 'foo', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+              listItem: 'bullet',
+              level: 1,
+            },
+          ],
+        },
+      ],
+      children: <NodePlugin nodes={[unrenamedCalloutContainer]} />,
+    })
+
+    const calloutElement = await vi.waitFor(() => {
+      const element = document.querySelector('[data-testid="callout"]')
+      expect(element).not.toEqual(null)
+      return element!
+    })
+
+    await userEvent.click(calloutElement)
+    const spanPath = [
+      {_key: containerKey},
+      'content',
+      {_key: blockKey},
+      'children',
+      {_key: spanKey},
+    ]
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {path: spanPath, offset: 1},
+        focus: {path: spanPath, offset: 1},
+      },
+    })
+    editor.send({type: 'list item.toggle', listItem: 'bullet'})
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: 'k0',
+          content: [
+            {
+              _type: 'block',
+              _key: 'k1',
+              children: [{_type: 'span', _key: 'k2', text: 'foo', marks: []}],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ])
+    })
+  })
+
+  test('Scenario: `list item.toggle` removes the active list of a text block the root renames in a container whose field does not rename it', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const containerKey = keyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: rootRenamedStyledSchemaDefinition,
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: containerKey,
+          content: [
+            {
+              _type: 'text',
+              _key: blockKey,
+              children: [
+                {_type: 'span', _key: spanKey, text: 'foo', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+              listItem: 'bullet',
+              level: 1,
+            },
+          ],
+        },
+      ],
+      children: <NodePlugin nodes={[calloutContainer]} />,
+    })
+
+    const calloutElement = await vi.waitFor(() => {
+      const element = document.querySelector('[data-testid="callout"]')
+      expect(element).not.toEqual(null)
+      return element!
+    })
+
+    await userEvent.click(calloutElement)
+    const spanPath = [
+      {_key: containerKey},
+      'content',
+      {_key: blockKey},
+      'children',
+      {_key: spanKey},
+    ]
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {path: spanPath, offset: 1},
+        focus: {path: spanPath, offset: 1},
+      },
+    })
+    editor.send({type: 'list item.toggle', listItem: 'bullet'})
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: 'k0',
+          content: [
+            {
+              _type: 'text',
+              _key: 'k1',
+              children: [{_type: 'span', _key: 'k2', text: 'foo', marks: []}],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ])
+    })
+  })
+})
+
 function textBlock(blockKey: string, spanKey: string, text: string) {
   return {
     _type: 'block',
