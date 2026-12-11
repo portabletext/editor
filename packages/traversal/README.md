@@ -391,6 +391,23 @@ getSibling(snapshot, [{_key: 'b1'}], {
 // undefined
 ```
 
+### `getNearestSpan`
+
+Gets the span nearest to a path in document order, looking outside the subtree at that path. `direction` is document order, as in `getSibling`. The span found is never the node at the path or one of its descendants, so it still names a span once that node is removed. A path that names no node returns `undefined`, and a path that ends in data looks out from the node that owns the data.
+
+```ts continue
+import {getNearestSpan} from '@portabletext/traversal'
+
+getNearestSpan(snapshot, [{_key: 'i1'}], {direction: 'backward'})
+// {node: {_type: 'span', _key: 's1', ...}, path: [{_key: 'b1'}, 'children', {_key: 's1'}]}
+
+getNearestSpan(snapshot, [{_key: 'i1'}], {direction: 'forward'})
+// {node: {_type: 'span', _key: 's2', ...}, path: [{_key: 'c1'}, 'content', {_key: 'b2'}, 'children', {_key: 's2'}]}
+
+getNearestSpan(snapshot, [{_key: 'b1'}], {direction: 'backward'})
+// undefined
+```
+
 ### `getLeaf`
 
 Gets the deepest node with no children, starting from the node at a path and walking toward `'start'` or `'end'`.
