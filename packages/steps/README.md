@@ -92,7 +92,7 @@ Call `interpretChange` once per change, with `value` set to the document before 
 | `mapPoint(steps, point, {affinity}?)`        | the point after the change, or `null` when no span remains or the steps are `undefined`                                  |
 | `mapRange(steps, range)`                     | the range after the change, its ends moved inward, or `null` when either end maps to `null` or the steps are `undefined` |
 
-An empty step array represents a recognized edit that does not move points. Pass `schema` next to `value` for custom block and span types; without it, `interpretChange` uses the default `block` and `span` types. Points must address the value passed to `interpretChange`, the way steps do: by unique non-empty `_key` when a node has one, otherwise by index. A point that uses an index where the node has a key does not follow that node. Returned points may be frozen.
+An empty step array represents a recognized edit that does not move points. Pass `schema` next to `value` for custom block and span types; without it, `interpretChange` uses the default `block` and `span` types. Points must address the value passed to `interpretChange`, the way steps do: by `{_key}` when the item has a non-empty string `_key` that no earlier sibling has, otherwise by index. A point that uses an index where the node is addressed by key does not follow that node. Returned points may be frozen.
 
 `mapPoint` defaults to `affinity: 'forward'`. At an insertion offset, forward affinity moves after inserted text and backward affinity stays before it. Inside moved text the point follows it; at its start only forward follows, and at its end only backward follows. A point already where moved text lands stays before it, whatever its affinity. Mapping an unrecognized change returns `null`.
 
@@ -113,6 +113,6 @@ Only these six kinds occur in `Step`:
 | `move.node`   | `{from, to}`                                         |
 | `set.key`     | `{path, newKey}`                                     |
 
-An array segment uses a unique nonempty `_key` when available, otherwise its numeric index. Paths reach through nested object fields. A point inside a moved node follows it. Other points stay put. A `remove.node` step removes descendants and shifts later numeric siblings when its path ends in a numeric index.
+An array segment uses `{_key}` when the item has a non-empty string `_key` that no earlier sibling has, otherwise its numeric index. Paths reach through nested object fields. A point inside a moved node follows it. Other points stay put. A `remove.node` step removes descendants and shifts later numeric siblings when its path ends in a numeric index.
 
 The public exports are `interpretChange`, `mapPoint`, `mapRange`, and the types `Step`, `Point`, `Range`. Individual step kinds have no exported types. Use `Extract<Step, {type: 'move.text'}>` when you need one kind.
