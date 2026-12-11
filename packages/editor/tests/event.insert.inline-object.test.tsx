@@ -4,8 +4,20 @@ import {describe, expect, test, vi} from 'vitest'
 import {page, userEvent} from 'vitest/browser'
 import type {EditorEmittedEvent} from '../src'
 import {EventListenerPlugin} from '../src/plugins/plugin.event-listener'
+import {NodePlugin} from '../src/plugins/plugin.node'
+import {defineContainer} from '../src/renderers/renderer.types'
 import {createTestEditor} from '../src/test/vitest'
 import {isKeyedSegment} from '../src/utils'
+
+const calloutContainer = defineContainer({
+  type: 'callout',
+  arrayField: 'content',
+  render: ({attributes, children}) => (
+    <div data-testid="callout" {...attributes}>
+      {children}
+    </div>
+  ),
+})
 
 describe('event.insert.inline object', () => {
   test('Scenario: Inserting inline object without any initial fields', async () => {
@@ -27,19 +39,31 @@ describe('event.insert.inline object', () => {
       inlineObject: {name: 'stock ticker', value: {}},
     })
 
-    expect(editor.getSnapshot().context.value).toEqual([
-      {
-        _key: 'k0',
-        _type: 'block',
-        children: [
-          {_key: 'k1', _type: 'span', text: '', marks: []},
-          {_key: 'k2', _type: 'stock ticker'},
-          {_key: 'k3', _type: 'span', text: '', marks: []},
+    await vi.waitFor(() => {
+      expect({
+        value: editor.getSnapshot().context.value,
+        selection: editor.getSnapshot().context.selection,
+      }).toEqual({
+        value: [
+          {
+            _key: 'k0',
+            _type: 'block',
+            children: [
+              {_key: 'k1', _type: 'span', text: '', marks: []},
+              {_key: 'k2', _type: 'stock ticker'},
+              {_key: 'k3', _type: 'span', text: '', marks: []},
+            ],
+            markDefs: [],
+            style: 'normal',
+          },
         ],
-        markDefs: [],
-        style: 'normal',
-      },
-    ])
+        selection: {
+          anchor: {path: [{_key: 'k0'}, 'children', {_key: 'k2'}], offset: 0},
+          focus: {path: [{_key: 'k0'}, 'children', {_key: 'k2'}], offset: 0},
+          backward: false,
+        },
+      })
+    })
 
     expect(
       Object.keys(
@@ -47,6 +71,93 @@ describe('event.insert.inline object', () => {
           .children[1]!,
       ),
     ).toEqual(['_key', '_type'])
+  })
+
+  test('Scenario: Inserting an inline object as the first edit in an empty container field brackets it with spans', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: defineSchema({
+        inlineObjects: [
+          {
+            name: 'stock ticker',
+            fields: [{type: 'string', name: 'symbol'}],
+          },
+        ],
+        blockObjects: [
+          {
+            name: 'callout',
+            fields: [{name: 'content', type: 'array', of: [{type: 'block'}]}],
+          },
+        ],
+      }),
+      initialValue: [{_type: 'callout', _key: calloutKey, content: []}],
+      children: <NodePlugin nodes={[calloutContainer]} />,
+    })
+
+    const calloutElement = await vi.waitFor(() => {
+      const element = document.querySelector('[data-testid="callout"]')
+      expect(element).not.toEqual(null)
+      return element!
+    })
+
+    await userEvent.click(calloutElement)
+
+    editor.send({
+      type: 'insert.inline object',
+      inlineObject: {name: 'stock ticker', value: {}},
+    })
+
+    await vi.waitFor(() => {
+      expect({
+        value: editor.getSnapshot().context.value,
+        selection: editor.getSnapshot().context.selection,
+      }).toEqual({
+        value: [
+          {
+            _type: 'callout',
+            _key: 'k0',
+            content: [
+              {
+                _type: 'block',
+                _key: 'k3',
+                children: [
+                  {_type: 'span', _key: 'k4', text: '', marks: []},
+                  {_type: 'stock ticker', _key: 'k5'},
+                  {_type: 'span', _key: 'k6', text: '', marks: []},
+                ],
+                markDefs: [],
+                style: 'normal',
+              },
+            ],
+          },
+        ],
+        selection: {
+          anchor: {
+            path: [
+              {_key: 'k0'},
+              'content',
+              {_key: 'k3'},
+              'children',
+              {_key: 'k5'},
+            ],
+            offset: 0,
+          },
+          focus: {
+            path: [
+              {_key: 'k0'},
+              'content',
+              {_key: 'k3'},
+              'children',
+              {_key: 'k5'},
+            ],
+            offset: 0,
+          },
+          backward: false,
+        },
+      })
+    })
   })
 
   test('Scenario: Inserting and focusing inline object', async () => {

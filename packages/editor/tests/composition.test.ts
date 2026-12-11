@@ -2276,3 +2276,137 @@ function targetText(
     ? child.text
     : undefined
 }
+
+describe.skipIf(!isChromium)('Composition in an empty field', () => {
+  test('Scenario: Composing one character in an empty root field creates the text block holding it', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const {editor, locator} = await createTestEditor({keyGenerator})
+
+    await userEvent.click(locator)
+    enableCompositionKeyEvents()
+
+    const session = cdp()
+
+    await session.send('Input.imeSetComposition', {
+      text: 'ｓ',
+      selectionStart: 1,
+      selectionEnd: 1,
+    })
+    await delay()
+    await session.send('Input.imeSetComposition', {
+      text: 'す',
+      selectionStart: 1,
+      selectionEnd: 1,
+    })
+    await delay()
+    await session.send('Input.insertText', {text: 'す'})
+
+    await vi.waitFor(() => {
+      expect({
+        value: editor.getSnapshot().context.value,
+        selection: editor.getSnapshot().context.selection,
+      }).toEqual({
+        value: [
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [{_type: 'span', _key: 'k1', text: 'す', marks: []}],
+            markDefs: [],
+            style: 'normal',
+          },
+        ],
+        selection: {
+          anchor: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 1},
+          focus: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 1},
+          backward: false,
+        },
+      })
+    })
+  })
+
+  test('Scenario: Composing one character in an empty container field creates the text block holding it', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: compositionSchema,
+      initialValue: [{_type: 'callout', _key: calloutKey, content: []}],
+      children: React.createElement(NodePlugin, {
+        nodes: compositionContainers,
+      }),
+    })
+
+    const calloutElement = await vi.waitFor(() => {
+      const element = document.querySelector(
+        `[data-pt-path='${serializePath([{_key: calloutKey}])}']`,
+      )
+      expect(element).not.toEqual(null)
+      return element!
+    })
+
+    await userEvent.click(calloutElement)
+    enableCompositionKeyEvents()
+
+    const session = cdp()
+
+    await session.send('Input.imeSetComposition', {
+      text: 'ｓ',
+      selectionStart: 1,
+      selectionEnd: 1,
+    })
+    await delay()
+    await session.send('Input.imeSetComposition', {
+      text: 'す',
+      selectionStart: 1,
+      selectionEnd: 1,
+    })
+    await delay()
+    await session.send('Input.insertText', {text: 'す'})
+
+    await vi.waitFor(() => {
+      expect({
+        value: editor.getSnapshot().context.value,
+        selection: editor.getSnapshot().context.selection,
+      }).toEqual({
+        value: [
+          {
+            _type: 'callout',
+            _key: 'k0',
+            content: [
+              {
+                _type: 'block',
+                _key: 'k3',
+                children: [{_type: 'span', _key: 'k4', text: 'す', marks: []}],
+                markDefs: [],
+                style: 'normal',
+              },
+            ],
+          },
+        ],
+        selection: {
+          anchor: {
+            path: [
+              {_key: 'k0'},
+              'content',
+              {_key: 'k3'},
+              'children',
+              {_key: 'k4'},
+            ],
+            offset: 1,
+          },
+          focus: {
+            path: [
+              {_key: 'k0'},
+              'content',
+              {_key: 'k3'},
+              'children',
+              {_key: 'k4'},
+            ],
+            offset: 1,
+          },
+          backward: false,
+        },
+      })
+    })
+  })
+})

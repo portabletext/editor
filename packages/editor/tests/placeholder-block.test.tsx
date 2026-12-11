@@ -20,8 +20,11 @@ import {
   type Editor,
   type Operation,
 } from '../src'
+import {raise} from '../src/behaviors/behavior.types.action'
+import {defineBehavior} from '../src/behaviors/behavior.types.behavior'
 import {createPlaceholderBlock} from '../src/internal-utils/create-placeholder-block'
 import {EventListenerPlugin, EditorRefPlugin, NodePlugin} from '../src/plugins'
+import {BehaviorPlugin} from '../src/plugins/plugin.behavior'
 import {defineContainer} from '../src/renderers/renderer.types'
 import {createTestEditor} from '../src/test/vitest'
 
@@ -4001,4 +4004,914 @@ test('Scenario: A collaborator emptying a callout keeps the nested empty block i
       ],
     },
   ])
+})
+
+const fieldPointSchemaDefinition = defineSchema({
+  decorators: [{name: 'strong'}],
+  annotations: [{name: 'link', fields: [{name: 'href', type: 'string'}]}],
+  blockObjects: [
+    {
+      name: 'callout',
+      fields: [{name: 'content', type: 'array', of: [{type: 'block'}]}],
+    },
+  ],
+})
+
+const fieldPointCalloutContainer = defineContainer({
+  type: 'callout',
+  arrayField: 'content',
+  render: ({attributes, children}) => (
+    <div data-testid="callout" {...attributes}>
+      {children}
+    </div>
+  ),
+})
+
+describe('the first edit in an empty root field', () => {
+  test('Scenario: Typing a character creates the text block holding it', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: fieldPointSchemaDefinition,
+    })
+
+    await userEvent.click(locator)
+    await userEvent.type(locator, 'f')
+
+    await vi.waitFor(() => {
+      expect({
+        value: editor.getSnapshot().context.value,
+        selection: editor.getSnapshot().context.selection,
+      }).toEqual({
+        value: [
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [{_type: 'span', _key: 'k1', text: 'f', marks: []}],
+            markDefs: [],
+            style: 'normal',
+          },
+        ],
+        selection: {
+          anchor: {
+            path: [{_key: 'k0'}, 'children', {_key: 'k1'}],
+            offset: 1,
+          },
+          focus: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 1},
+          backward: false,
+        },
+      })
+    })
+  })
+
+  test('Scenario: Pasting plain text creates the text block holding it', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: fieldPointSchemaDefinition,
+    })
+
+    await userEvent.click(locator)
+
+    const dataTransfer = new DataTransfer()
+    dataTransfer.setData('text/plain', 'foo')
+    editor.send({
+      type: 'clipboard.paste',
+      originEvent: {dataTransfer},
+      position: {selection: editor.getSnapshot().context.selection!},
+    })
+
+    await vi.waitFor(() => {
+      expect({
+        value: editor.getSnapshot().context.value,
+        selection: editor.getSnapshot().context.selection,
+      }).toEqual({
+        value: [
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [{_type: 'span', _key: 'k1', text: 'foo', marks: []}],
+            markDefs: [],
+            style: 'normal',
+          },
+        ],
+        selection: {
+          anchor: {
+            path: [{_key: 'k0'}, 'children', {_key: 'k1'}],
+            offset: 3,
+          },
+          focus: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 3},
+          backward: false,
+        },
+      })
+    })
+  })
+
+  test('Scenario: Undoing the first typed character leaves an empty text block, and redoing types it again', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: fieldPointSchemaDefinition,
+    })
+
+    await userEvent.click(locator)
+    await userEvent.type(locator, 'f')
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'block',
+          _key: 'k0',
+          children: [{_type: 'span', _key: 'k1', text: 'f', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+      ])
+    })
+
+    editor.send({type: 'history.undo'})
+
+    await vi.waitFor(() => {
+      expect({
+        value: editor.getSnapshot().context.value,
+        selection: editor.getSnapshot().context.selection,
+      }).toEqual({
+        value: [
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [{_type: 'span', _key: 'k1', text: '', marks: []}],
+            markDefs: [],
+            style: 'normal',
+          },
+        ],
+        selection: {
+          anchor: {
+            path: [{_key: 'k0'}, 'children', {_key: 'k1'}],
+            offset: 0,
+          },
+          focus: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 0},
+          backward: false,
+        },
+      })
+    })
+
+    editor.send({type: 'history.redo'})
+
+    await vi.waitFor(() => {
+      expect({
+        value: editor.getSnapshot().context.value,
+        selection: editor.getSnapshot().context.selection,
+      }).toEqual({
+        value: [
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [{_type: 'span', _key: 'k1', text: 'f', marks: []}],
+            markDefs: [],
+            style: 'normal',
+          },
+        ],
+        selection: {
+          anchor: {
+            path: [{_key: 'k0'}, 'children', {_key: 'k1'}],
+            offset: 1,
+          },
+          focus: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 1},
+          backward: false,
+        },
+      })
+    })
+  })
+
+  test('Scenario: A Behavior raising a different text on the first keystroke writes the raised text', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: fieldPointSchemaDefinition,
+      children: (
+        <BehaviorPlugin
+          behaviors={[
+            defineBehavior({
+              on: 'insert.text',
+              guard: ({event}) => event.text === 'f',
+              actions: [() => [raise({type: 'insert.text', text: 'bar'})]],
+            }),
+          ]}
+        />
+      ),
+    })
+
+    await userEvent.click(locator)
+    await userEvent.type(locator, 'f')
+
+    await vi.waitFor(() => {
+      expect({
+        value: editor.getSnapshot().context.value,
+        selection: editor.getSnapshot().context.selection,
+      }).toEqual({
+        value: [
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [{_type: 'span', _key: 'k1', text: 'bar', marks: []}],
+            markDefs: [],
+            style: 'normal',
+          },
+        ],
+        selection: {
+          anchor: {
+            path: [{_key: 'k0'}, 'children', {_key: 'k1'}],
+            offset: 3,
+          },
+          focus: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 3},
+          backward: false,
+        },
+      })
+    })
+  })
+
+  test('Scenario: Toggling a decorator before the first keystroke decorates the typed character', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: fieldPointSchemaDefinition,
+    })
+
+    await userEvent.click(locator)
+
+    editor.send({type: 'decorator.toggle', decorator: 'strong'})
+
+    await userEvent.type(locator, 'f')
+
+    await vi.waitFor(() => {
+      expect({
+        value: editor.getSnapshot().context.value,
+        selection: editor.getSnapshot().context.selection,
+      }).toEqual({
+        value: [
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [
+              {_type: 'span', _key: 'k1', text: 'f', marks: ['strong']},
+            ],
+            markDefs: [],
+            style: 'normal',
+          },
+        ],
+        selection: {
+          anchor: {
+            path: [{_key: 'k0'}, 'children', {_key: 'k1'}],
+            offset: 1,
+          },
+          focus: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 1},
+          backward: false,
+        },
+      })
+    })
+  })
+
+  test('Scenario: Adding an annotation before the first keystroke leaves the typed character unannotated', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: fieldPointSchemaDefinition,
+    })
+
+    await userEvent.click(locator)
+
+    editor.send({
+      type: 'annotation.add',
+      annotation: {name: 'link', value: {href: 'https://example.com'}},
+    })
+
+    await userEvent.type(locator, 'f')
+
+    await vi.waitFor(() => {
+      expect({
+        value: editor.getSnapshot().context.value,
+        selection: editor.getSnapshot().context.selection,
+      }).toEqual({
+        value: [
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [{_type: 'span', _key: 'k1', text: 'f', marks: []}],
+            markDefs: [],
+            style: 'normal',
+          },
+        ],
+        selection: {
+          anchor: {
+            path: [{_key: 'k0'}, 'children', {_key: 'k1'}],
+            offset: 1,
+          },
+          focus: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 1},
+          backward: false,
+        },
+      })
+    })
+  })
+
+  test('Scenario: `insert.child` of a span as the first edit writes its text into the created block', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: fieldPointSchemaDefinition,
+    })
+
+    await userEvent.click(locator)
+
+    editor.send({type: 'insert.child', child: {_type: 'span', text: 'foo'}})
+
+    await vi.waitFor(() => {
+      expect({
+        value: editor.getSnapshot().context.value,
+        selection: editor.getSnapshot().context.selection,
+      }).toEqual({
+        value: [
+          {
+            _type: 'block',
+            _key: 'k0',
+            children: [{_type: 'span', _key: 'k1', text: 'foo', marks: []}],
+            markDefs: [],
+            style: 'normal',
+          },
+        ],
+        selection: {
+          anchor: {
+            path: [{_key: 'k0'}, 'children', {_key: 'k1'}],
+            offset: 3,
+          },
+          focus: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 3},
+          backward: false,
+        },
+      })
+    })
+  })
+})
+
+describe('the first edit in an empty container field', () => {
+  test('Scenario: Typing a character creates the text block holding it', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: fieldPointSchemaDefinition,
+      initialValue: [{_type: 'callout', _key: calloutKey, content: []}],
+      children: <NodePlugin nodes={[fieldPointCalloutContainer]} />,
+    })
+
+    const calloutElement = await vi.waitFor(() => {
+      const element = document.querySelector('[data-testid="callout"]')
+      expect(element).not.toEqual(null)
+      return element!
+    })
+
+    await userEvent.click(calloutElement)
+    await userEvent.keyboard('f')
+
+    await vi.waitFor(() => {
+      expect({
+        value: editor.getSnapshot().context.value,
+        selection: editor.getSnapshot().context.selection,
+      }).toEqual({
+        value: [
+          {
+            _type: 'callout',
+            _key: 'k0',
+            content: [
+              {
+                _type: 'block',
+                _key: 'k3',
+                children: [{_type: 'span', _key: 'k4', text: 'f', marks: []}],
+                markDefs: [],
+                style: 'normal',
+              },
+            ],
+          },
+        ],
+        selection: {
+          anchor: {
+            path: [
+              {_key: 'k0'},
+              'content',
+              {_key: 'k3'},
+              'children',
+              {_key: 'k4'},
+            ],
+            offset: 1,
+          },
+          focus: {
+            path: [
+              {_key: 'k0'},
+              'content',
+              {_key: 'k3'},
+              'children',
+              {_key: 'k4'},
+            ],
+            offset: 1,
+          },
+          backward: false,
+        },
+      })
+    })
+  })
+
+  test('Scenario: Pasting plain text creates the text block holding it', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: fieldPointSchemaDefinition,
+      initialValue: [{_type: 'callout', _key: calloutKey, content: []}],
+      children: <NodePlugin nodes={[fieldPointCalloutContainer]} />,
+    })
+
+    const calloutElement = await vi.waitFor(() => {
+      const element = document.querySelector('[data-testid="callout"]')
+      expect(element).not.toEqual(null)
+      return element!
+    })
+
+    await userEvent.click(calloutElement)
+
+    const dataTransfer = new DataTransfer()
+    dataTransfer.setData('text/plain', 'foo')
+    editor.send({
+      type: 'clipboard.paste',
+      originEvent: {dataTransfer},
+      position: {selection: editor.getSnapshot().context.selection!},
+    })
+
+    await vi.waitFor(() => {
+      expect({
+        value: editor.getSnapshot().context.value,
+        selection: editor.getSnapshot().context.selection,
+      }).toEqual({
+        value: [
+          {
+            _type: 'callout',
+            _key: 'k0',
+            content: [
+              {
+                _type: 'block',
+                _key: 'k3',
+                children: [{_type: 'span', _key: 'k4', text: 'foo', marks: []}],
+                markDefs: [],
+                style: 'normal',
+              },
+            ],
+          },
+        ],
+        selection: {
+          anchor: {
+            path: [
+              {_key: 'k0'},
+              'content',
+              {_key: 'k3'},
+              'children',
+              {_key: 'k4'},
+            ],
+            offset: 3,
+          },
+          focus: {
+            path: [
+              {_key: 'k0'},
+              'content',
+              {_key: 'k3'},
+              'children',
+              {_key: 'k4'},
+            ],
+            offset: 3,
+          },
+          backward: false,
+        },
+      })
+    })
+  })
+
+  test('Scenario: Undoing the first typed character leaves an empty text block, and redoing types it again', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: fieldPointSchemaDefinition,
+      initialValue: [{_type: 'callout', _key: calloutKey, content: []}],
+      children: <NodePlugin nodes={[fieldPointCalloutContainer]} />,
+    })
+
+    const calloutElement = await vi.waitFor(() => {
+      const element = document.querySelector('[data-testid="callout"]')
+      expect(element).not.toEqual(null)
+      return element!
+    })
+
+    await userEvent.click(calloutElement)
+    await userEvent.keyboard('f')
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: 'k0',
+          content: [
+            {
+              _type: 'block',
+              _key: 'k3',
+              children: [{_type: 'span', _key: 'k4', text: 'f', marks: []}],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ])
+    })
+
+    editor.send({type: 'history.undo'})
+
+    await vi.waitFor(() => {
+      expect({
+        value: editor.getSnapshot().context.value,
+        selection: editor.getSnapshot().context.selection,
+      }).toEqual({
+        value: [
+          {
+            _type: 'callout',
+            _key: 'k0',
+            content: [
+              {
+                _type: 'block',
+                _key: 'k3',
+                children: [{_type: 'span', _key: 'k4', text: '', marks: []}],
+                markDefs: [],
+                style: 'normal',
+              },
+            ],
+          },
+        ],
+        selection: {
+          anchor: {
+            path: [
+              {_key: 'k0'},
+              'content',
+              {_key: 'k3'},
+              'children',
+              {_key: 'k4'},
+            ],
+            offset: 0,
+          },
+          focus: {
+            path: [
+              {_key: 'k0'},
+              'content',
+              {_key: 'k3'},
+              'children',
+              {_key: 'k4'},
+            ],
+            offset: 0,
+          },
+          backward: false,
+        },
+      })
+    })
+
+    editor.send({type: 'history.redo'})
+
+    await vi.waitFor(() => {
+      expect({
+        value: editor.getSnapshot().context.value,
+        selection: editor.getSnapshot().context.selection,
+      }).toEqual({
+        value: [
+          {
+            _type: 'callout',
+            _key: 'k0',
+            content: [
+              {
+                _type: 'block',
+                _key: 'k3',
+                children: [{_type: 'span', _key: 'k4', text: 'f', marks: []}],
+                markDefs: [],
+                style: 'normal',
+              },
+            ],
+          },
+        ],
+        selection: {
+          anchor: {
+            path: [
+              {_key: 'k0'},
+              'content',
+              {_key: 'k3'},
+              'children',
+              {_key: 'k4'},
+            ],
+            offset: 1,
+          },
+          focus: {
+            path: [
+              {_key: 'k0'},
+              'content',
+              {_key: 'k3'},
+              'children',
+              {_key: 'k4'},
+            ],
+            offset: 1,
+          },
+          backward: false,
+        },
+      })
+    })
+  })
+
+  test('Scenario: A Behavior raising a different text on the first keystroke writes the raised text', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: fieldPointSchemaDefinition,
+      initialValue: [{_type: 'callout', _key: calloutKey, content: []}],
+      children: (
+        <>
+          <NodePlugin nodes={[fieldPointCalloutContainer]} />
+          <BehaviorPlugin
+            behaviors={[
+              defineBehavior({
+                on: 'insert.text',
+                guard: ({event}) => event.text === 'f',
+                actions: [() => [raise({type: 'insert.text', text: 'bar'})]],
+              }),
+            ]}
+          />
+        </>
+      ),
+    })
+
+    const calloutElement = await vi.waitFor(() => {
+      const element = document.querySelector('[data-testid="callout"]')
+      expect(element).not.toEqual(null)
+      return element!
+    })
+
+    await userEvent.click(calloutElement)
+    await userEvent.keyboard('f')
+
+    await vi.waitFor(() => {
+      expect({
+        value: editor.getSnapshot().context.value,
+        selection: editor.getSnapshot().context.selection,
+      }).toEqual({
+        value: [
+          {
+            _type: 'callout',
+            _key: 'k0',
+            content: [
+              {
+                _type: 'block',
+                _key: 'k3',
+                children: [{_type: 'span', _key: 'k4', text: 'bar', marks: []}],
+                markDefs: [],
+                style: 'normal',
+              },
+            ],
+          },
+        ],
+        selection: {
+          anchor: {
+            path: [
+              {_key: 'k0'},
+              'content',
+              {_key: 'k3'},
+              'children',
+              {_key: 'k4'},
+            ],
+            offset: 3,
+          },
+          focus: {
+            path: [
+              {_key: 'k0'},
+              'content',
+              {_key: 'k3'},
+              'children',
+              {_key: 'k4'},
+            ],
+            offset: 3,
+          },
+          backward: false,
+        },
+      })
+    })
+  })
+
+  test('Scenario: Toggling a decorator before the first keystroke decorates the typed character', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: fieldPointSchemaDefinition,
+      initialValue: [{_type: 'callout', _key: calloutKey, content: []}],
+      children: <NodePlugin nodes={[fieldPointCalloutContainer]} />,
+    })
+
+    const calloutElement = await vi.waitFor(() => {
+      const element = document.querySelector('[data-testid="callout"]')
+      expect(element).not.toEqual(null)
+      return element!
+    })
+
+    await userEvent.click(calloutElement)
+
+    editor.send({type: 'decorator.toggle', decorator: 'strong'})
+
+    await userEvent.keyboard('f')
+
+    await vi.waitFor(() => {
+      expect({
+        value: editor.getSnapshot().context.value,
+        selection: editor.getSnapshot().context.selection,
+      }).toEqual({
+        value: [
+          {
+            _type: 'callout',
+            _key: 'k0',
+            content: [
+              {
+                _type: 'block',
+                _key: 'k3',
+                children: [
+                  {_type: 'span', _key: 'k4', text: 'f', marks: ['strong']},
+                ],
+                markDefs: [],
+                style: 'normal',
+              },
+            ],
+          },
+        ],
+        selection: {
+          anchor: {
+            path: [
+              {_key: 'k0'},
+              'content',
+              {_key: 'k3'},
+              'children',
+              {_key: 'k4'},
+            ],
+            offset: 1,
+          },
+          focus: {
+            path: [
+              {_key: 'k0'},
+              'content',
+              {_key: 'k3'},
+              'children',
+              {_key: 'k4'},
+            ],
+            offset: 1,
+          },
+          backward: false,
+        },
+      })
+    })
+  })
+
+  test('Scenario: Adding an annotation before the first keystroke leaves the typed character unannotated', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: fieldPointSchemaDefinition,
+      initialValue: [{_type: 'callout', _key: calloutKey, content: []}],
+      children: <NodePlugin nodes={[fieldPointCalloutContainer]} />,
+    })
+
+    const calloutElement = await vi.waitFor(() => {
+      const element = document.querySelector('[data-testid="callout"]')
+      expect(element).not.toEqual(null)
+      return element!
+    })
+
+    await userEvent.click(calloutElement)
+
+    editor.send({
+      type: 'annotation.add',
+      annotation: {name: 'link', value: {href: 'https://example.com'}},
+    })
+
+    await userEvent.keyboard('f')
+
+    await vi.waitFor(() => {
+      expect({
+        value: editor.getSnapshot().context.value,
+        selection: editor.getSnapshot().context.selection,
+      }).toEqual({
+        value: [
+          {
+            _type: 'callout',
+            _key: 'k0',
+            content: [
+              {
+                _type: 'block',
+                _key: 'k3',
+                children: [{_type: 'span', _key: 'k4', text: 'f', marks: []}],
+                markDefs: [],
+                style: 'normal',
+              },
+            ],
+          },
+        ],
+        selection: {
+          anchor: {
+            path: [
+              {_key: 'k0'},
+              'content',
+              {_key: 'k3'},
+              'children',
+              {_key: 'k4'},
+            ],
+            offset: 1,
+          },
+          focus: {
+            path: [
+              {_key: 'k0'},
+              'content',
+              {_key: 'k3'},
+              'children',
+              {_key: 'k4'},
+            ],
+            offset: 1,
+          },
+          backward: false,
+        },
+      })
+    })
+  })
+
+  test('Scenario: `insert.child` of a span as the first edit writes its text into the created block', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: fieldPointSchemaDefinition,
+      initialValue: [{_type: 'callout', _key: calloutKey, content: []}],
+      children: <NodePlugin nodes={[fieldPointCalloutContainer]} />,
+    })
+
+    const calloutElement = await vi.waitFor(() => {
+      const element = document.querySelector('[data-testid="callout"]')
+      expect(element).not.toEqual(null)
+      return element!
+    })
+
+    await userEvent.click(calloutElement)
+
+    editor.send({type: 'insert.child', child: {_type: 'span', text: 'foo'}})
+
+    await vi.waitFor(() => {
+      expect({
+        value: editor.getSnapshot().context.value,
+        selection: editor.getSnapshot().context.selection,
+      }).toEqual({
+        value: [
+          {
+            _type: 'callout',
+            _key: 'k0',
+            content: [
+              {
+                _type: 'block',
+                _key: 'k3',
+                children: [{_type: 'span', _key: 'k4', text: 'foo', marks: []}],
+                markDefs: [],
+                style: 'normal',
+              },
+            ],
+          },
+        ],
+        selection: {
+          anchor: {
+            path: [
+              {_key: 'k0'},
+              'content',
+              {_key: 'k3'},
+              'children',
+              {_key: 'k4'},
+            ],
+            offset: 3,
+          },
+          focus: {
+            path: [
+              {_key: 'k0'},
+              'content',
+              {_key: 'k3'},
+              'children',
+              {_key: 'k4'},
+            ],
+            offset: 3,
+          },
+          backward: false,
+        },
+      })
+    })
+  })
 })
