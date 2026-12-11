@@ -1,5 +1,10 @@
 import {isTextBlock, type PortableTextTextBlock} from '@portabletext/schema'
-import {getEnclosingBlock, isBlock, getNodes} from '@portabletext/traversal'
+import {
+  getEnclosingBlock,
+  getNodes,
+  isBlock,
+  pathEquals,
+} from '@portabletext/traversal'
 import type {EditorSelector} from '../editor/editor-selector'
 import type {Path} from '../engine/interfaces/path'
 import {getSelectionEndPoint} from '../utils/util.get-selection-end-point'
@@ -40,7 +45,7 @@ export const getSelectedTextBlocks: EditorSelector<
   if (
     startBlock &&
     endBlock &&
-    startBlock.node._key === endBlock.node._key &&
+    pathEquals(startBlock.path, endBlock.path) &&
     isTextBlock(snapshot.context, startBlock.node)
   ) {
     return [{node: startBlock.node, path: startBlock.path}]

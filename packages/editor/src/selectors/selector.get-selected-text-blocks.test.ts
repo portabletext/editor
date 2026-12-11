@@ -184,4 +184,113 @@ describe(getSelectedTextBlocks.name, () => {
       {node: blockC, path: [{_key: 'k6'}]},
     ])
   })
+
+  test('returns both text blocks when a selection spans two containers whose paragraphs share a key', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const firstCalloutKey = keyGenerator()
+    const secondCalloutKey = keyGenerator()
+    const sharedBlockKey = keyGenerator()
+    const firstSpanKey = keyGenerator()
+    const secondSpanKey = keyGenerator()
+    const schema = compileSchema(
+      defineSchema({
+        blockObjects: [
+          {
+            name: 'callout',
+            fields: [
+              {
+                name: 'content',
+                type: 'array',
+                of: [{type: 'block'}],
+              },
+            ],
+          },
+        ],
+      }),
+    )
+    const containers = resolveContainers(schema, [
+      defineContainer({type: 'callout', arrayField: 'content'}),
+    ])
+    const value: Array<PortableTextBlock> = [
+      {
+        _type: 'callout',
+        _key: firstCalloutKey,
+        content: [
+          {
+            _type: 'block',
+            _key: sharedBlockKey,
+            children: [
+              {_type: 'span', _key: firstSpanKey, text: 'foo', marks: []},
+            ],
+            markDefs: [],
+            style: 'normal',
+          },
+        ],
+      },
+      {
+        _type: 'callout',
+        _key: secondCalloutKey,
+        content: [
+          {
+            _type: 'block',
+            _key: sharedBlockKey,
+            children: [
+              {_type: 'span', _key: secondSpanKey, text: 'bar', marks: []},
+            ],
+            markDefs: [],
+            style: 'normal',
+          },
+        ],
+      },
+    ]
+    const selection = {
+      anchor: {
+        path: [
+          {_key: firstCalloutKey},
+          'content',
+          {_key: sharedBlockKey},
+          'children',
+          {_key: firstSpanKey},
+        ],
+        offset: 1,
+      },
+      focus: {
+        path: [
+          {_key: secondCalloutKey},
+          'content',
+          {_key: sharedBlockKey},
+          'children',
+          {_key: secondSpanKey},
+        ],
+        offset: 1,
+      },
+    }
+
+    expect(
+      getSelectedTextBlocks(
+        createTestSnapshot({context: {schema, value, selection, containers}}),
+      ),
+    ).toEqual([
+      {
+        node: {
+          _type: 'block',
+          _key: 'k2',
+          children: [{_type: 'span', _key: 'k3', text: 'foo', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+        path: [{_key: 'k0'}, 'content', {_key: 'k2'}],
+      },
+      {
+        node: {
+          _type: 'block',
+          _key: 'k2',
+          children: [{_type: 'span', _key: 'k4', text: 'bar', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+        path: [{_key: 'k1'}, 'content', {_key: 'k2'}],
+      },
+    ])
+  })
 })
