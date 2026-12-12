@@ -1,4 +1,8 @@
-import {getSubSchema, type PortableTextSpan} from '@portabletext/schema'
+import {
+  getSubSchema,
+  type PortableTextSpan,
+  type Schema,
+} from '@portabletext/schema'
 import {getPathSubSchema, type Containers} from '@portabletext/traversal'
 import type {Node} from '../engine/interfaces/node'
 import type {Path} from '../engine/interfaces/path'
@@ -19,18 +23,22 @@ type PlaceholderSnapshot = {
  * editor value is empty or when a container needs a default child.
  *
  * When `at` is a path into a container, or the container's child array
- * field, the placeholder uses the container's default style. Without `at`,
- * or at root depth, falls back to the root schema's first style.
+ * field, the placeholder takes the container's own text-block name and
+ * default style. Without `at`, or at root depth, falls back to the root
+ * schema's block name and first style.
  */
 export function createPlaceholderBlock(
   snapshot: PlaceholderSnapshot,
   at?: Path | ChildArrayField,
 ) {
-  const style = resolvePlaceholderStyle(snapshot, at)
+  const subSchema = resolveSubSchema(snapshot, at)
   return {
-    _type: snapshot.context.schema.block.name,
+    _type: subSchema?.block.name ?? snapshot.context.schema.block.name,
     _key: snapshot.context.keyGenerator(),
-    style,
+    style:
+      subSchema?.styles[0]?.name ??
+      snapshot.context.schema.styles[0]?.name ??
+      'normal',
     markDefs: [],
     children: [
       {
@@ -47,12 +55,25 @@ export function resolvePlaceholderStyle(
   snapshot: PlaceholderSnapshot,
   at?: Path | ChildArrayField,
 ): string {
-  const rootFallback = snapshot.context.schema.styles[0]?.name ?? 'normal'
+  return (
+    resolveSubSchema(snapshot, at)?.styles[0]?.name ??
+    snapshot.context.schema.styles[0]?.name ??
+    'normal'
+  )
+}
+
+/**
+ * The schema that applies inside `at`: the container's child array field
+ * itself, or the field holding the node the path names.
+ */
+function resolveSubSchema(
+  snapshot: PlaceholderSnapshot,
+  at: Path | ChildArrayField | undefined,
+): Schema | undefined {
   if (!at) {
-    return rootFallback
+    return undefined
   }
-  const subSchema = Array.isArray(at)
+  return Array.isArray(at)
     ? getPathSubSchema(snapshot, at)
     : getSubSchema(snapshot.context.schema, at.of)
-  return subSchema?.styles[0]?.name ?? rootFallback
 }

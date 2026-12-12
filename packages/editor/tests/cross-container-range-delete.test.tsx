@@ -1241,3 +1241,536 @@ describe('cross-container range delete: deep structures', () => {
     })
   })
 })
+
+describe('cross-container range delete with a renamed root block', () => {
+  test('Scenario: Delete over a range across three callouts in a panel clears the middle callout with a renamed placeholder', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const panelKey = keyGenerator()
+    const c0 = keyGenerator()
+    const b0 = keyGenerator()
+    const s0 = keyGenerator()
+    const c1 = keyGenerator()
+    const b1 = keyGenerator()
+    const s1 = keyGenerator()
+    const c2 = keyGenerator()
+    const b2 = keyGenerator()
+    const s2 = keyGenerator()
+
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: defineSchema({
+        block: {name: 'text'},
+        styles: [{name: 'normal'}],
+        blockObjects: [
+          {
+            name: 'panel',
+            fields: [
+              {
+                name: 'callouts',
+                type: 'array',
+                of: [
+                  {
+                    type: 'object',
+                    name: 'callout',
+                    fields: [
+                      {
+                        name: 'content',
+                        type: 'array',
+                        of: [{type: 'block'}],
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+      initialValue: [
+        {
+          _type: 'panel',
+          _key: panelKey,
+          callouts: [
+            {
+              _type: 'callout',
+              _key: c0,
+              content: [
+                {
+                  _type: 'text',
+                  _key: b0,
+                  style: 'normal',
+                  markDefs: [],
+                  children: [{_type: 'span', _key: s0, text: 'foo', marks: []}],
+                },
+              ],
+            },
+            {
+              _type: 'callout',
+              _key: c1,
+              content: [
+                {
+                  _type: 'text',
+                  _key: b1,
+                  style: 'normal',
+                  markDefs: [],
+                  children: [{_type: 'span', _key: s1, text: 'bar', marks: []}],
+                },
+              ],
+            },
+            {
+              _type: 'callout',
+              _key: c2,
+              content: [
+                {
+                  _type: 'text',
+                  _key: b2,
+                  style: 'normal',
+                  markDefs: [],
+                  children: [{_type: 'span', _key: s2, text: 'baz', marks: []}],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+      children: (
+        <NodePlugin
+          nodes={[
+            defineContainer({
+              type: 'panel',
+              arrayField: 'callouts',
+              render: ({attributes, children}) => (
+                <div {...attributes}>{children}</div>
+              ),
+            }),
+            defineContainer({
+              type: 'callout',
+              arrayField: 'content',
+              render: ({attributes, children}) => (
+                <div {...attributes}>{children}</div>
+              ),
+            }),
+          ]}
+        />
+      ),
+    })
+
+    editor.send({type: 'focus'})
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {
+          path: [
+            {_key: panelKey},
+            'callouts',
+            {_key: c0},
+            'content',
+            {_key: b0},
+            'children',
+            {_key: s0},
+          ],
+          offset: 1,
+        },
+        focus: {
+          path: [
+            {_key: panelKey},
+            'callouts',
+            {_key: c2},
+            'content',
+            {_key: b2},
+            'children',
+            {_key: s2},
+          ],
+          offset: 2,
+        },
+      },
+    })
+    await userEvent.keyboard('{Delete}')
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'panel',
+          _key: panelKey,
+          callouts: [
+            {
+              _type: 'callout',
+              _key: c0,
+              content: [
+                {
+                  _type: 'text',
+                  _key: b0,
+                  style: 'normal',
+                  markDefs: [],
+                  children: [{_type: 'span', _key: s0, text: 'f', marks: []}],
+                },
+              ],
+            },
+            {
+              _type: 'callout',
+              _key: c1,
+              content: [
+                {
+                  _type: 'text',
+                  _key: 'k12',
+                  style: 'normal',
+                  markDefs: [],
+                  children: [{_type: 'span', _key: 'k13', text: '', marks: []}],
+                },
+              ],
+            },
+            {
+              _type: 'callout',
+              _key: c2,
+              content: [
+                {
+                  _type: 'text',
+                  _key: b2,
+                  style: 'normal',
+                  markDefs: [],
+                  children: [{_type: 'span', _key: s2, text: 'z', marks: []}],
+                },
+              ],
+            },
+          ],
+        },
+      ])
+    })
+  })
+
+  test('Scenario: Delete over a range covering a whole callout inside a fact-box removes the callout', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const factBoxKey = keyGenerator()
+    const calloutKey = keyGenerator()
+    const innerKey = keyGenerator()
+    const innerSpanKey = keyGenerator()
+    const tailKey = keyGenerator()
+    const tailSpanKey = keyGenerator()
+
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: defineSchema({
+        block: {name: 'text'},
+        blockObjects: [
+          {
+            name: 'fact-box',
+            fields: [
+              {
+                name: 'content',
+                type: 'array',
+                of: [
+                  {type: 'block'},
+                  {
+                    type: 'object',
+                    name: 'callout',
+                    fields: [
+                      {name: 'content', type: 'array', of: [{type: 'block'}]},
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+      initialValue: [
+        {
+          _type: 'fact-box',
+          _key: factBoxKey,
+          content: [
+            {
+              _type: 'callout',
+              _key: calloutKey,
+              content: [
+                {
+                  _type: 'text',
+                  _key: innerKey,
+                  style: 'normal',
+                  markDefs: [],
+                  children: [
+                    {_type: 'span', _key: innerSpanKey, text: 'foo', marks: []},
+                  ],
+                },
+              ],
+            },
+            {
+              _type: 'text',
+              _key: tailKey,
+              style: 'normal',
+              markDefs: [],
+              children: [
+                {_type: 'span', _key: tailSpanKey, text: 'bar', marks: []},
+              ],
+            },
+          ],
+        },
+      ],
+      children: (
+        <NodePlugin
+          nodes={[
+            defineContainer({
+              type: 'fact-box',
+              arrayField: 'content',
+              render: ({attributes, children}) => (
+                <div {...attributes}>{children}</div>
+              ),
+            }),
+            defineContainer({
+              type: 'callout',
+              arrayField: 'content',
+              render: ({attributes, children}) => (
+                <div {...attributes}>{children}</div>
+              ),
+            }),
+          ]}
+        />
+      ),
+    })
+
+    editor.send({type: 'focus'})
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {
+          path: [
+            {_key: factBoxKey},
+            'content',
+            {_key: calloutKey},
+            'content',
+            {_key: innerKey},
+            'children',
+            {_key: innerSpanKey},
+          ],
+          offset: 0,
+        },
+        focus: {
+          path: [
+            {_key: factBoxKey},
+            'content',
+            {_key: tailKey},
+            'children',
+            {_key: tailSpanKey},
+          ],
+          offset: 2,
+        },
+      },
+    })
+    await userEvent.keyboard('{Delete}')
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'fact-box',
+          _key: factBoxKey,
+          content: [
+            {
+              _type: 'text',
+              _key: tailKey,
+              style: 'normal',
+              markDefs: [],
+              children: [
+                {_type: 'span', _key: tailSpanKey, text: 'r', marks: []},
+              ],
+            },
+          ],
+        },
+      ])
+    })
+  })
+})
+
+describe('cross-container range delete in a field that renames its text block', () => {
+  test('Scenario: Delete over a range across three renaming callouts in a panel clears the middle callout with a renamed placeholder', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const panelKey = keyGenerator()
+    const c0 = keyGenerator()
+    const b0 = keyGenerator()
+    const s0 = keyGenerator()
+    const c1 = keyGenerator()
+    const b1 = keyGenerator()
+    const s1 = keyGenerator()
+    const c2 = keyGenerator()
+    const b2 = keyGenerator()
+    const s2 = keyGenerator()
+
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: defineSchema({
+        styles: [{name: 'normal'}],
+        blockObjects: [
+          {
+            name: 'panel',
+            fields: [
+              {
+                name: 'callouts',
+                type: 'array',
+                of: [
+                  {
+                    type: 'object',
+                    name: 'callout',
+                    fields: [
+                      {
+                        name: 'content',
+                        type: 'array',
+                        of: [{type: 'block', name: 'paragraph'}],
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+      initialValue: [
+        {
+          _type: 'panel',
+          _key: panelKey,
+          callouts: [
+            {
+              _type: 'callout',
+              _key: c0,
+              content: [
+                {
+                  _type: 'paragraph',
+                  _key: b0,
+                  style: 'normal',
+                  markDefs: [],
+                  children: [{_type: 'span', _key: s0, text: 'foo', marks: []}],
+                },
+              ],
+            },
+            {
+              _type: 'callout',
+              _key: c1,
+              content: [
+                {
+                  _type: 'paragraph',
+                  _key: b1,
+                  style: 'normal',
+                  markDefs: [],
+                  children: [{_type: 'span', _key: s1, text: 'bar', marks: []}],
+                },
+              ],
+            },
+            {
+              _type: 'callout',
+              _key: c2,
+              content: [
+                {
+                  _type: 'paragraph',
+                  _key: b2,
+                  style: 'normal',
+                  markDefs: [],
+                  children: [{_type: 'span', _key: s2, text: 'baz', marks: []}],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+      children: (
+        <NodePlugin
+          nodes={[
+            defineContainer({
+              type: 'panel',
+              arrayField: 'callouts',
+              of: [
+                defineContainer({
+                  type: 'callout',
+                  arrayField: 'content',
+                  of: [defineTextBlock({type: 'paragraph'})],
+                }),
+              ],
+              render: ({attributes, children}) => (
+                <div {...attributes}>{children}</div>
+              ),
+            }),
+          ]}
+        />
+      ),
+    })
+
+    editor.send({type: 'focus'})
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {
+          path: [
+            {_key: panelKey},
+            'callouts',
+            {_key: c0},
+            'content',
+            {_key: b0},
+            'children',
+            {_key: s0},
+          ],
+          offset: 1,
+        },
+        focus: {
+          path: [
+            {_key: panelKey},
+            'callouts',
+            {_key: c2},
+            'content',
+            {_key: b2},
+            'children',
+            {_key: s2},
+          ],
+          offset: 2,
+        },
+      },
+    })
+    await userEvent.keyboard('{Delete}')
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'panel',
+          _key: panelKey,
+          callouts: [
+            {
+              _type: 'callout',
+              _key: c0,
+              content: [
+                {
+                  _type: 'paragraph',
+                  _key: b0,
+                  style: 'normal',
+                  markDefs: [],
+                  children: [{_type: 'span', _key: s0, text: 'f', marks: []}],
+                },
+              ],
+            },
+            {
+              _type: 'callout',
+              _key: c1,
+              content: [
+                {
+                  _type: 'paragraph',
+                  _key: 'k12',
+                  style: 'normal',
+                  markDefs: [],
+                  children: [{_type: 'span', _key: 'k13', text: '', marks: []}],
+                },
+              ],
+            },
+            {
+              _type: 'callout',
+              _key: c2,
+              content: [
+                {
+                  _type: 'paragraph',
+                  _key: b2,
+                  style: 'normal',
+                  markDefs: [],
+                  children: [{_type: 'span', _key: s2, text: 'z', marks: []}],
+                },
+              ],
+            },
+          ],
+        },
+      ])
+    })
+  })
+})

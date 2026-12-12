@@ -396,3 +396,159 @@ describe('container Enter escape', () => {
     })
   })
 })
+
+const renamedRootFactBoxSchema = defineSchema({
+  block: {name: 'text'},
+  blockObjects: [
+    {
+      name: 'fact-box',
+      fields: [
+        {
+          name: 'content',
+          type: 'array',
+          of: [
+            {type: 'block'},
+            {
+              type: 'object',
+              name: 'callout',
+              fields: [{name: 'content', type: 'array', of: [{type: 'block'}]}],
+            },
+          ],
+        },
+      ],
+    },
+  ],
+})
+
+const renamedRootFactBoxContainer = defineContainer({
+  type: 'fact-box',
+  arrayField: 'content',
+  of: [defineContainer({type: 'callout', arrayField: 'content'})],
+})
+
+describe('container Enter escape with a renamed root block', () => {
+  test('Scenario: Enter on empty last line of a nested callout escapes into the fact-box holding it', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const factBoxKey = keyGenerator()
+    const calloutKey = keyGenerator()
+    const line1Key = keyGenerator()
+    const line1SpanKey = keyGenerator()
+    const line2Key = keyGenerator()
+    const line2SpanKey = keyGenerator()
+    const line3Key = keyGenerator()
+    const line3SpanKey = keyGenerator()
+
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: renamedRootFactBoxSchema,
+      initialValue: [
+        {
+          _type: 'fact-box',
+          _key: factBoxKey,
+          content: [
+            {
+              _type: 'callout',
+              _key: calloutKey,
+              content: [
+                {
+                  _type: 'text',
+                  _key: line1Key,
+                  children: [
+                    {_type: 'span', _key: line1SpanKey, text: 'foo', marks: []},
+                  ],
+                  markDefs: [],
+                  style: 'normal',
+                },
+                {
+                  _type: 'text',
+                  _key: line2Key,
+                  children: [
+                    {_type: 'span', _key: line2SpanKey, text: '', marks: []},
+                  ],
+                  markDefs: [],
+                  style: 'normal',
+                },
+                {
+                  _type: 'text',
+                  _key: line3Key,
+                  children: [
+                    {_type: 'span', _key: line3SpanKey, text: '', marks: []},
+                  ],
+                  markDefs: [],
+                  style: 'normal',
+                },
+              ],
+            },
+          ],
+        },
+      ],
+      children: <NodePlugin nodes={[renamedRootFactBoxContainer]} />,
+    })
+
+    await userEvent.click(locator)
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {
+          path: [
+            {_key: factBoxKey},
+            'content',
+            {_key: calloutKey},
+            'content',
+            {_key: line3Key},
+            'children',
+            {_key: line3SpanKey},
+          ],
+          offset: 0,
+        },
+        focus: {
+          path: [
+            {_key: factBoxKey},
+            'content',
+            {_key: calloutKey},
+            'content',
+            {_key: line3Key},
+            'children',
+            {_key: line3SpanKey},
+          ],
+          offset: 0,
+        },
+      },
+    })
+
+    await userEvent.keyboard('{Enter}')
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'fact-box',
+          _key: factBoxKey,
+          content: [
+            {
+              _type: 'callout',
+              _key: calloutKey,
+              content: [
+                {
+                  _type: 'text',
+                  _key: line1Key,
+                  children: [
+                    {_type: 'span', _key: line1SpanKey, text: 'foo', marks: []},
+                  ],
+                  markDefs: [],
+                  style: 'normal',
+                },
+              ],
+            },
+            {
+              _type: 'text',
+              _key: 'k10',
+              children: [{_type: 'span', _key: 'k11', text: '', marks: []}],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ])
+    })
+  })
+})

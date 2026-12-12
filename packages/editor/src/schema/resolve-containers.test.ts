@@ -523,6 +523,124 @@ describe('registration warnings', () => {
     }
   })
 
+  test('text block named by the root block name in a renaming field warns and is skipped', () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const calloutSchema = compileSchema(
+        defineSchema({
+          blockObjects: [
+            {
+              name: 'callout',
+              fields: [
+                {
+                  name: 'content',
+                  type: 'array',
+                  of: [{type: 'block', name: 'paragraph'}],
+                },
+              ],
+            },
+          ],
+        }),
+      )
+      expect(
+        resolveNestedContainer(
+          calloutSchema,
+          defineContainer({
+            type: 'callout',
+            arrayField: 'content',
+            of: [defineTextBlock({type: 'block'})],
+          }),
+        ),
+      ).toEqual({
+        container: {
+          kind: 'container',
+          type: 'callout',
+          arrayField: 'content',
+          of: [{kind: 'textBlock', type: 'block'}],
+        },
+        field: {
+          name: 'content',
+          type: 'array',
+          of: [
+            {
+              type: 'block',
+              name: 'paragraph',
+              styles: [{name: 'normal', title: 'Normal', value: 'normal'}],
+              decorators: [],
+              annotations: [],
+              lists: [],
+              inlineObjects: [],
+            },
+          ],
+        },
+        of: [],
+      })
+      expect(warnSpy.mock.calls).toEqual([
+        [
+          'registerNode: type "block" not found in the schema (nested inside "callout"). Registration skipped.',
+        ],
+      ])
+    } finally {
+      warnSpy.mockRestore()
+    }
+  })
+
+  test('literal block text block registration under a renamed root block in an unnamed block field warns and is skipped', () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const calloutSchema = compileSchema(
+        defineSchema({
+          block: {name: 'text'},
+          blockObjects: [
+            {
+              name: 'callout',
+              fields: [{name: 'content', type: 'array', of: [{type: 'block'}]}],
+            },
+          ],
+        }),
+      )
+      expect(
+        resolveNestedContainer(
+          calloutSchema,
+          defineContainer({
+            type: 'callout',
+            arrayField: 'content',
+            of: [defineTextBlock({type: 'block'})],
+          }),
+        ),
+      ).toEqual({
+        container: {
+          kind: 'container',
+          type: 'callout',
+          arrayField: 'content',
+          of: [{kind: 'textBlock', type: 'block'}],
+        },
+        field: {
+          name: 'content',
+          type: 'array',
+          of: [
+            {
+              type: 'block',
+              styles: [{name: 'normal', title: 'Normal', value: 'normal'}],
+              decorators: [],
+              annotations: [],
+              lists: [],
+              inlineObjects: [],
+            },
+          ],
+        },
+        of: [],
+      })
+      expect(warnSpy.mock.calls).toEqual([
+        [
+          'registerNode: type "block" not found in the schema (nested inside "callout"). Registration skipped.',
+        ],
+      ])
+    } finally {
+      warnSpy.mockRestore()
+    }
+  })
+
   test("'throw' mode throws the same message", () => {
     expect(() =>
       resolveNestedContainer(

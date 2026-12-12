@@ -4,9 +4,11 @@ import {
   getLastChild,
   getLeaf,
   getNode,
+  getPathSubSchema,
   getSibling,
 } from '@portabletext/traversal'
 import {defaultKeyboardShortcuts} from '../editor/default-keyboard-shortcuts'
+import {acceptsTextBlock as fieldAcceptsTextBlock} from '../schema/accepts-text-block'
 import {getEnclosingContainer} from '../schema/get-enclosing-container'
 import {getFocusBlockObject} from '../selectors/selector.get-focus-block-object'
 import {getFocusTextBlock} from '../selectors/selector.get-focus-text-block'
@@ -43,14 +45,14 @@ const arrowDownOnLonelyBlockObject = defineBehavior({
       direction: 'forward',
     })
 
-    return !nextBlock
+    return nextBlock ? false : {blockPath: focusedBlockObject.path}
   },
   actions: [
-    ({snapshot}) => [
+    ({snapshot}, {blockPath}) => [
       raise({
         type: 'insert.block',
         block: {
-          _type: snapshot.context.schema.block.name,
+          _type: textBlockNameAt(snapshot, blockPath),
         },
         placement: 'after',
       }),
@@ -83,14 +85,14 @@ const arrowUpOnLonelyBlockObject = defineBehavior({
       direction: 'backward',
     })
 
-    return !previousBlock
+    return previousBlock ? false : {blockPath: focusedBlockObject.path}
   },
   actions: [
-    ({snapshot}) => [
+    ({snapshot}, {blockPath}) => [
       raise({
         type: 'insert.block',
         block: {
-          _type: snapshot.context.schema.block.name,
+          _type: textBlockNameAt(snapshot, blockPath),
         },
         placement: 'before',
       }),
@@ -104,14 +106,16 @@ const breakingBlockObject = defineBehavior({
     const focusedBlockObject = getFocusBlockObject(snapshot)
     const collapsedSelection = isSelectionCollapsed(snapshot)
 
-    return collapsedSelection && focusedBlockObject !== undefined
+    return collapsedSelection && focusedBlockObject
+      ? {blockPath: focusedBlockObject.path}
+      : false
   },
   actions: [
-    ({snapshot}) => [
+    ({snapshot}, {blockPath}) => [
       raise({
         type: 'insert.block',
         block: {
-          _type: snapshot.context.schema.block.name,
+          _type: textBlockNameAt(snapshot, blockPath),
         },
         placement: 'after',
       }),
@@ -144,7 +148,10 @@ const clickingAboveLonelyBlockObject = defineBehavior({
         ? getFirstChild(snapshot, focusPath)
         : undefined
 
-    if (!focusBlock || isTextBlockNode(snapshot.context, focusBlock.node)) {
+    if (
+      !focusBlock ||
+      focusBlock.node._type === textBlockNameAt(snapshot, focusBlock.path)
+    ) {
       return false
     }
 
@@ -176,7 +183,7 @@ const clickingAboveLonelyBlockObject = defineBehavior({
       raise({
         type: 'insert.block',
         block: {
-          _type: snapshot.context.schema.block.name,
+          _type: textBlockNameAt(snapshot, blockPath),
         },
         placement: 'before',
         at: {
@@ -214,7 +221,10 @@ const clickingBelowLonelyBlockObject = defineBehavior({
         ? getLastChild(snapshot, focusPath)
         : undefined
 
-    if (!focusBlock || isTextBlockNode(snapshot.context, focusBlock.node)) {
+    if (
+      !focusBlock ||
+      focusBlock.node._type === textBlockNameAt(snapshot, focusBlock.path)
+    ) {
       return false
     }
 
@@ -245,7 +255,7 @@ const clickingBelowLonelyBlockObject = defineBehavior({
       raise({
         type: 'insert.block',
         block: {
-          _type: snapshot.context.schema.block.name,
+          _type: textBlockNameAt(snapshot, blockPath),
         },
         placement: 'after',
         at: {
@@ -260,19 +270,28 @@ const clickingBelowLonelyBlockObject = defineBehavior({
 
 /**
  * Whether the position at `path` accepts a text block: the enclosing
- * container's `of` declares the schema's block type, or the path sits at
- * the document root, which always does.
+ * container's field holds text blocks, or the path sits at the document
+ * root, which always does.
  */
 function acceptsTextBlock(
   snapshot: Parameters<typeof getEnclosingContainer>[0],
   path: Parameters<typeof getEnclosingContainer>[1],
 ): boolean {
-  const enclosing = getEnclosingContainer(snapshot, path)
+  return fieldAcceptsTextBlock(getEnclosingContainer(snapshot, path)?.of)
+}
+
+/**
+ * The name a text block has beside the block at `path`: the field holding
+ * that block decides, so it is the renamed name inside a field that renames
+ * the text block and the root block name at the document root.
+ */
+function textBlockNameAt(
+  snapshot: Parameters<typeof getPathSubSchema>[0],
+  path: Parameters<typeof getPathSubSchema>[1],
+): string {
   return (
-    !enclosing ||
-    enclosing.of.some(
-      (member) => member.type === snapshot.context.schema.block.name,
-    )
+    getPathSubSchema(snapshot, path)?.block.name ??
+    snapshot.context.schema.block.name
   )
 }
 
