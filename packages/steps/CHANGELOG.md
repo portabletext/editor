@@ -1,5 +1,23 @@
 # @portabletext/steps
 
+## 1.1.0-next.0
+
+### Minor Changes
+
+- [#3926](https://github.com/portabletext/editor/pull/3926) [`32d3309`](https://github.com/portabletext/editor/commit/32d33096e58675fa25bffa45df76b58d98cddad7) Thanks [@christianhg](https://github.com/christianhg)! - feat: address the first sibling with a duplicate `_key` by key
+  
+  An array segment in returned steps now uses `{_key}` when an item has a non-empty string `_key` that no earlier sibling has, and falls back to the numeric index only for later duplicates and keyless items. For siblings `[{_key: 'a'}, {_key: 'a'}]`:
+  
+  - Before: `0` and `1`
+  - After: `{_key: 'a'}` and `1`
+
+### Patch Changes
+
+- Updated dependencies [[`c0a8b5e`](https://github.com/portabletext/editor/commit/c0a8b5e4e5751047c3d7e77ba6d19d1813e0b028), [`5fa8cd4`](https://github.com/portabletext/editor/commit/5fa8cd4801cde6026d727e9873206b42b5792904), [`8c00802`](https://github.com/portabletext/editor/commit/8c00802706dca649f243217631231df393e58013), [`a79f6c6`](https://github.com/portabletext/editor/commit/a79f6c6d71a1053f2107545d2aba11366b5f7f27), [`0de18e6`](https://github.com/portabletext/editor/commit/0de18e669c64ce4c2106aaf8d25a44c0e4da0b55), [`1dde58b`](https://github.com/portabletext/editor/commit/1dde58bae9333e3838dbcc2e113ac7302ae04439), [`9dee8aa`](https://github.com/portabletext/editor/commit/9dee8aa36e4cc3095853cf54fea825e0d3732ad5), [`f8004c3`](https://github.com/portabletext/editor/commit/f8004c33a48e730e074c1508ae1cb6dc693a26bb), [`6245b7a`](https://github.com/portabletext/editor/commit/6245b7aa4bd6342d691d8cc11e25857efcd6cb7f), [`ce7f880`](https://github.com/portabletext/editor/commit/ce7f880cf2e0bb98849dce73cf259175348c9353)]:
+  - @portabletext/patches@4.0.1-next.0
+  - @portabletext/traversal@1.2.0-next.0
+  - @portabletext/schema@3.2.0-next.0
+
 ## 1.0.3
 
 ### Patch Changes
