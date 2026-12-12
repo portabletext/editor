@@ -90,15 +90,17 @@ export const apply: WithEditorFirstArg<Editor['apply']> = (editor, op) => {
         // In the case of a collapsed selection moving to another collapsed
         // selection, we only want to clear the decorator state if the
         // caret is visually moving to a different span.
-        const sameParent = pathEquals(
-          parentPath(op.properties.focus.path),
-          parentPath(op.newProperties.focus.path),
-        )
-
         let movedToNextSpan = false
         let movedToPreviousSpan = false
 
-        if (sameParent && focusSpan && newFocusSpan) {
+        if (
+          focusSpan &&
+          newFocusSpan &&
+          pathEquals(
+            parentPath(op.properties.focus.path),
+            parentPath(op.newProperties.focus.path),
+          )
+        ) {
           const nextSibling = getSibling(
             editor.snapshot,
             op.properties.focus.path,

@@ -3,6 +3,7 @@ import {withoutNormalizing} from '../engine/editor/normalize'
 import {
   applyDeselect,
   applySelect,
+  isValidFieldPoint,
   resolveSelection,
   selectionHasInvalidPath,
 } from '../internal-utils/apply-selection'
@@ -20,15 +21,20 @@ export const selectOperationImplementation: OperationImplementation<
     // replacement block. Storing that point would park the caret where no
     // caret can live, and a following `insert.text` would silently drop its
     // text. Repair the container the way deferred normalization would and
-    // resolve again.
-    const anchorContainer = getContainer(
+    // resolve again. A valid field point names the empty field intentionally
+    // and must not be normalized away.
+    const anchorContainer = isValidFieldPoint(
       operation.editor.snapshot,
-      newSelection.anchor.path,
+      newSelection.anchor,
     )
-    const focusContainer = getContainer(
+      ? undefined
+      : getContainer(operation.editor.snapshot, newSelection.anchor.path)
+    const focusContainer = isValidFieldPoint(
       operation.editor.snapshot,
-      newSelection.focus.path,
+      newSelection.focus,
     )
+      ? undefined
+      : getContainer(operation.editor.snapshot, newSelection.focus.path)
 
     const containers = anchorContainer ? [anchorContainer] : []
     if (focusContainer && focusContainer.node !== anchorContainer?.node) {

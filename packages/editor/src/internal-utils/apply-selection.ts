@@ -5,6 +5,7 @@ import {
   getNode,
   isBlock,
   walkPath,
+  type TraversalSnapshot,
 } from '@portabletext/traversal'
 import {end as editorEnd} from '../engine/editor/end'
 import {start as editorStart} from '../engine/editor/start'
@@ -78,6 +79,13 @@ export function resolveSelection(
   }
 }
 
+export function isValidFieldPoint(
+  snapshot: TraversalSnapshot,
+  point: {path: Path; offset: number},
+): boolean {
+  return resolveEmptyFieldPoint(snapshot, point) !== undefined
+}
+
 export function selectionHasInvalidPath(
   editor: ResolveSelectionEditor,
   selection: EditorSelection,
@@ -117,6 +125,12 @@ function resolveSelectionPoint(
       value: editor.snapshot.context.value,
     },
     indexMap: editor.snapshot.indexMap,
+  }
+
+  const fieldPoint = resolveEmptyFieldPoint(snapshot, selectionPoint)
+
+  if (fieldPoint) {
+    return fieldPoint
   }
 
   const walk = walkPath(snapshot, selectionPoint.path)
@@ -265,4 +279,41 @@ function toRange(
   const start = editorStart(editor, target)
   const end = editorEnd(editor, target)
   return {anchor: start, focus: end}
+}
+
+function resolveEmptyFieldPoint(
+  snapshot: TraversalSnapshot,
+  point: {path: Path; offset: number},
+): Point | undefined {
+  if (point.offset !== 0) {
+    return undefined
+  }
+
+  if (point.path.length === 0) {
+    return snapshot.context.value.length === 0
+      ? {path: [], offset: 0}
+      : undefined
+  }
+
+  const walk = walkPath(snapshot, point.path)
+
+  if (
+    walk.status !== 'found' ||
+    walk.rest.length !== 1 ||
+    typeof walk.rest[0] !== 'string'
+  ) {
+    return undefined
+  }
+
+  const owner = walk.nodes.at(-1)
+  if (
+    !owner?.children ||
+    owner.children.fieldName !== walk.rest[0] ||
+    owner.children.children.length > 0 ||
+    owner.kind === 'text block'
+  ) {
+    return undefined
+  }
+
+  return {path: [...owner.path, owner.children.fieldName], offset: 0}
 }
