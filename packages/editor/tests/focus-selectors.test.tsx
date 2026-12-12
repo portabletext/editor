@@ -1,8 +1,14 @@
 import {defineSchema} from '@portabletext/schema'
+import {createTestKeyGenerator} from '@portabletext/test'
+import React from 'react'
 import {describe, expect, test, vi} from 'vitest'
 import {userEvent} from 'vitest/browser'
+import {PortableTextEditor} from '../src'
+import {InternalEditorEngineRefPlugin} from '../src/plugins/plugin.internal.editor-engine-ref'
+import {InternalPortableTextEditorRefPlugin} from '../src/plugins/plugin.internal.portable-text-editor-ref'
 import {getFocusBlock, getFocusChild} from '../src/selectors'
 import {createTestEditor} from '../src/test/vitest'
+import type {PortableTextEditorEngine} from '../src/types/editor-engine'
 
 describe('the focus block', () => {
   test('Scenario: clicking into a text block returns it as the focus block', async () => {
@@ -82,6 +88,34 @@ describe('the focus block', () => {
     await vi.waitFor(() => {
       expect(getFocusBlock(editor.getSnapshot())?.node).toBeUndefined()
     })
+  })
+
+  test('Scenario: `PortableTextEditor.focusBlock` returns `undefined` at the root field point', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const editorEngineRef = React.createRef<PortableTextEditorEngine>()
+    const portableTextEditorRef = React.createRef<PortableTextEditor>()
+
+    await createTestEditor({
+      keyGenerator,
+      children: (
+        <>
+          <InternalEditorEngineRefPlugin ref={editorEngineRef} />
+          <InternalPortableTextEditorRefPlugin ref={portableTextEditorRef} />
+        </>
+      ),
+    })
+
+    const editorEngine = editorEngineRef.current!
+    editorEngine.snapshot.context.value = []
+    editorEngine.snapshot.context.selection = {
+      anchor: {path: [], offset: 0},
+      focus: {path: [], offset: 0},
+      backward: false,
+    }
+
+    expect(
+      PortableTextEditor.focusBlock(portableTextEditorRef.current!),
+    ).toEqual(undefined)
   })
 })
 

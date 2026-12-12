@@ -3945,3 +3945,87 @@ describe('event.select with a compact path inside a field with its own sub-schem
     })
   })
 })
+
+describe('event.select with a field point', () => {
+  test('Scenario: `select` at the root field point on an empty root keeps the field point without normalizing', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const editorEngineRef = React.createRef<PortableTextEditorEngine>()
+    await createTestEditor({
+      keyGenerator,
+      schemaDefinition: textBlockDepthsSchemaDefinition,
+      children: (
+        <>
+          <NodePlugin nodes={textBlockDepthsContainers} />
+          <InternalEditorEngineRefPlugin ref={editorEngineRef} />
+        </>
+      ),
+    })
+
+    const editorEngine = editorEngineRef.current!
+    editorEngine.snapshot.context.value = []
+
+    inTestChange(editorEngine, () =>
+      selectOperationImplementation({
+        snapshot: editorEngine.snapshot,
+        operation: {
+          type: 'select',
+          editor: editorEngine,
+          at: {
+            anchor: {path: [], offset: 0},
+            focus: {path: [], offset: 0},
+          },
+        },
+      }),
+    )
+
+    expect(editorEngine.snapshot.context.selection).toEqual({
+      anchor: {path: [], offset: 0},
+      focus: {path: [], offset: 0},
+      backward: false,
+    })
+    expect(editorEngine.snapshot.context.value).toEqual([])
+  })
+
+  test('Scenario: `select` at a container field point on an empty container field keeps the field point without normalizing', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const editorEngineRef = React.createRef<PortableTextEditorEngine>()
+    await createTestEditor({
+      keyGenerator,
+      schemaDefinition: textBlockDepthsSchemaDefinition,
+      initialValue: [{_type: 'callout', _key: calloutKey, content: []}],
+      children: (
+        <>
+          <NodePlugin nodes={textBlockDepthsContainers} />
+          <InternalEditorEngineRefPlugin ref={editorEngineRef} />
+        </>
+      ),
+    })
+
+    const editorEngine = editorEngineRef.current!
+    editorEngine.snapshot.context.value = [
+      {_type: 'callout', _key: calloutKey, content: []},
+    ]
+    const fieldPoint = {path: [{_key: calloutKey}, 'content'], offset: 0}
+
+    inTestChange(editorEngine, () =>
+      selectOperationImplementation({
+        snapshot: editorEngine.snapshot,
+        operation: {
+          type: 'select',
+          editor: editorEngine,
+          at: {anchor: fieldPoint, focus: fieldPoint},
+        },
+      }),
+    )
+
+    expect(editorEngine.snapshot.context.selection).toEqual({
+      anchor: {path: [{_key: 'k0'}, 'content'], offset: 0},
+      focus: {path: [{_key: 'k0'}, 'content'], offset: 0},
+      backward: false,
+    })
+    expect(editorEngine.snapshot.context.value).toEqual([
+      {_type: 'callout', _key: 'k0', content: []},
+    ])
+  })
+})
