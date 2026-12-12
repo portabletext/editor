@@ -4,13 +4,20 @@ import {createRef} from 'react'
 import {describe, expect, onTestFinished, test, vi} from 'vitest'
 import {render} from 'vitest-browser-react'
 import {page, userEvent} from 'vitest/browser'
-import {defineSchema, EditorProvider, PortableTextEditable} from '../src'
+import {
+  defineContainer,
+  defineSchema,
+  EditorProvider,
+  PortableTextEditable,
+  type Editor,
+} from '../src'
 import {execute} from '../src/behaviors/behavior.types.action'
 import {defineBehavior} from '../src/behaviors/behavior.types.behavior'
 import {inTestChange} from '../src/engine/core/change.test-utils'
 import {DOMEditor} from '../src/engine/dom/plugin/dom-editor'
 import {selectOperationImplementation} from '../src/operations/operation.select'
 import {BehaviorPlugin} from '../src/plugins/plugin.behavior'
+import {EditorRefPlugin} from '../src/plugins/plugin.editor-ref'
 import {InternalEditorEngineRefPlugin} from '../src/plugins/plugin.internal.editor-engine-ref'
 import {NodePlugin} from '../src/plugins/plugin.node'
 import {createTestEditor} from '../src/test/vitest'
@@ -432,30 +439,24 @@ describe('selection validation', () => {
       }),
     ).toEqual(false)
 
-    // Let the render triggered by `select` settle before triggering and
-    // observing the explicit rerender below.
     await vi.waitFor(() => {
-      expect(window.getSelection()?.rangeCount).toEqual(0)
+      const domSelection = window.getSelection()
+      expect(domSelection?.anchorNode).toBe(editorEngine.domElement)
+      expect(domSelection?.anchorOffset).toEqual(0)
     })
 
-    const hasRangeSpy = vi.spyOn(DOMEditor, 'hasRange')
+    const toEditorSelection = vi.spyOn(DOMEditor, 'toEditorSelection')
     onTestFinished(() => {
-      hasRangeSpy.mockRestore()
+      toEditorSelection.mockRestore()
     })
+    const callsBeforeRender = toEditorSelection.mock.calls.length
 
     editorEngine.forceRender?.()
 
     await vi.waitFor(() => {
-      expect(hasRangeSpy.mock.calls).toEqual([
-        [
-          editorEngine,
-          {
-            anchor: {path: [], offset: 0},
-            focus: {path: [], offset: 0},
-            backward: false,
-          },
-        ],
-      ])
+      expect(toEditorSelection.mock.calls.length).toBeGreaterThan(
+        callsBeforeRender,
+      )
     })
 
     expect(editorEngine.snapshot.context.selection).toEqual({
@@ -463,6 +464,9 @@ describe('selection validation', () => {
       focus: {path: [], offset: 0},
       backward: false,
     })
+    const domSelection = window.getSelection()
+    expect(domSelection?.anchorNode).toBe(editorEngine.domElement)
+    expect(domSelection?.anchorOffset).toEqual(0)
   })
 
   test('Scenario: A container field point on an empty container field is accepted by `DOMEditor.hasRange`', async () => {
@@ -492,6 +496,253 @@ describe('selection validation', () => {
         focus: {path: [{_key: calloutKey}, 'content'], offset: 0},
       }),
     ).toEqual(true)
+  })
+
+  test('Scenario: `DOMEditor.toDOMPoint` maps a root field point to the editor element', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const editorEngineRef = createRef<PortableTextEditorEngine>()
+    await createTestEditor({
+      keyGenerator,
+      schemaDefinition: textBlockDepthsSchemaDefinition,
+      children: (
+        <>
+          <NodePlugin nodes={textBlockDepthsContainers} />
+          <InternalEditorEngineRefPlugin ref={editorEngineRef} />
+        </>
+      ),
+    })
+
+    const editorEngine = editorEngineRef.current!
+    editorEngine.snapshot.context.value = []
+    editorEngine.forceRender?.()
+    await vi.waitFor(() => {
+      expect(editorEngine.domElement?.innerHTML).toEqual('')
+    })
+
+    const [node, offset] = DOMEditor.toDOMPoint(editorEngine, {
+      path: [],
+      offset: 0,
+    })
+    expect(node).toBe(editorEngine.domElement)
+    expect(offset).toEqual(0)
+
+    const range = DOMEditor.toDOMRange(editorEngine, {
+      anchor: {path: [], offset: 0},
+      focus: {path: [], offset: 0},
+    })
+    expect(range.startContainer).toBe(editorEngine.domElement)
+    expect(range.startOffset).toEqual(0)
+    expect(range.endContainer).toBe(editorEngine.domElement)
+    expect(range.endOffset).toEqual(0)
+  })
+
+  test('Scenario: `DOMEditor.toSelectionPoint` maps a DOM position inside an empty root to the root field point', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const editorEngineRef = createRef<PortableTextEditorEngine>()
+    await createTestEditor({
+      keyGenerator,
+      schemaDefinition: textBlockDepthsSchemaDefinition,
+      children: (
+        <>
+          <NodePlugin nodes={textBlockDepthsContainers} />
+          <InternalEditorEngineRefPlugin ref={editorEngineRef} />
+        </>
+      ),
+    })
+
+    const editorEngine = editorEngineRef.current!
+    editorEngine.snapshot.context.value = []
+    editorEngine.forceRender?.()
+    await vi.waitFor(() => {
+      expect(editorEngine.domElement?.innerHTML).toEqual('')
+    })
+
+    const editorEl = editorEngine.domElement!
+
+    expect(
+      DOMEditor.toSelectionPoint(editorEngine, [editorEl, 0], {
+        exactMatch: true,
+        suppressThrow: true,
+      }),
+    ).toEqual({path: [], offset: 0})
+
+    expect(
+      DOMEditor.toSelectionPoint(editorEngine, [editorEl, 0], {
+        exactMatch: false,
+        suppressThrow: false,
+      }),
+    ).toEqual({path: [], offset: 0})
+  })
+
+  test('Scenario: `DOMEditor.toSelectionPoint` maps a DOM position inside an empty container field to the container field point', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const editorEngineRef = createRef<PortableTextEditorEngine>()
+    await createTestEditor({
+      keyGenerator,
+      schemaDefinition: textBlockDepthsSchemaDefinition,
+      initialValue: [{_type: 'callout', _key: calloutKey, content: []}],
+      children: (
+        <>
+          <NodePlugin nodes={textBlockDepthsContainers} />
+          <InternalEditorEngineRefPlugin ref={editorEngineRef} />
+        </>
+      ),
+    })
+
+    const editorEngine = editorEngineRef.current!
+    editorEngine.snapshot.context.value = [
+      {_type: 'callout', _key: calloutKey, content: []},
+    ]
+    editorEngine.forceRender?.()
+    const containerEl = await vi.waitFor(() => {
+      const el = editorEngine.domElement?.querySelector(
+        `[data-pt-path="[_key==\\"${calloutKey}\\"]"]`,
+      )
+      expect(el?.innerHTML).toEqual('')
+      return el!
+    })
+
+    expect(
+      DOMEditor.toSelectionPoint(editorEngine, [containerEl, 0], {
+        exactMatch: true,
+        suppressThrow: true,
+      }),
+    ).toEqual({path: [{_key: calloutKey}, 'content'], offset: 0})
+
+    expect(
+      DOMEditor.toSelectionPoint(editorEngine, [containerEl, 0], {
+        exactMatch: false,
+        suppressThrow: false,
+      }),
+    ).toEqual({path: [{_key: calloutKey}, 'content'], offset: 0})
+  })
+
+  test('Scenario: A `beforeinput` on an empty root resolves to the root field point', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const editorEngineRef = createRef<PortableTextEditorEngine>()
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: textBlockDepthsSchemaDefinition,
+      children: (
+        <>
+          <NodePlugin nodes={textBlockDepthsContainers} />
+          <InternalEditorEngineRefPlugin ref={editorEngineRef} />
+        </>
+      ),
+    })
+
+    await userEvent.click(locator)
+    const editorEngine = editorEngineRef.current!
+    await vi.waitFor(() => {
+      expect(editorEngine.focused).toEqual(true)
+    })
+
+    editorEngine.snapshot.context.value = []
+    editorEngine.snapshot.context.selection = {
+      anchor: {path: [], offset: 0},
+      focus: {path: [], offset: 0},
+      backward: false,
+    }
+    editorEngine.forceRender?.()
+    await vi.waitFor(() => {
+      expect(editorEngine.domElement?.innerHTML).toEqual('')
+    })
+
+    const pageErrors: Array<string> = []
+    const onError = (event: ErrorEvent) => pageErrors.push(event.message)
+    window.addEventListener('error', onError)
+    onTestFinished(() => {
+      window.removeEventListener('error', onError)
+    })
+
+    await userEvent.keyboard('f')
+
+    await vi.waitFor(() => {
+      expect(pageErrors).toEqual([])
+      expect(editor.getSnapshot().context.selection).toEqual({
+        anchor: {path: [], offset: 0},
+        focus: {path: [], offset: 0},
+        backward: false,
+      })
+    })
+  })
+
+  test('Scenario: Clicking an empty root places the selection at the root field point', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const editorEngineRef = createRef<PortableTextEditorEngine>()
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: textBlockDepthsSchemaDefinition,
+      children: (
+        <>
+          <NodePlugin nodes={textBlockDepthsContainers} />
+          <InternalEditorEngineRefPlugin ref={editorEngineRef} />
+        </>
+      ),
+    })
+
+    const editorEngine = editorEngineRef.current!
+    editorEngine.snapshot.context.value = []
+    editorEngine.snapshot.context.selection = null
+    editorEngine.forceRender?.()
+    await vi.waitFor(() => {
+      expect(editorEngine.domElement?.innerHTML).toEqual('')
+    })
+
+    await userEvent.click(locator)
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.selection).toEqual({
+        anchor: {path: [], offset: 0},
+        focus: {path: [], offset: 0},
+        backward: false,
+      })
+    })
+  })
+
+  test('Scenario: `DOMEditor.toDOMPoint` maps a container field point to the container element', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const editorEngineRef = createRef<PortableTextEditorEngine>()
+    await createTestEditor({
+      keyGenerator,
+      schemaDefinition: textBlockDepthsSchemaDefinition,
+      initialValue: [{_type: 'callout', _key: calloutKey, content: []}],
+      children: (
+        <>
+          <NodePlugin nodes={textBlockDepthsContainers} />
+          <InternalEditorEngineRefPlugin ref={editorEngineRef} />
+        </>
+      ),
+    })
+
+    const editorEngine = editorEngineRef.current!
+    editorEngine.snapshot.context.value = [
+      {_type: 'callout', _key: calloutKey, content: []},
+    ]
+    editorEngine.forceRender?.()
+    const containerEl = await vi.waitFor(() => {
+      const el = editorEngine.domElement?.querySelector(
+        `[data-pt-path="[_key==\\"${calloutKey}\\"]"]`,
+      )
+      expect(el?.innerHTML).toEqual('')
+      return el
+    })
+
+    const [node, offset] = DOMEditor.toDOMPoint(editorEngine, {
+      path: [{_key: calloutKey}, 'content'],
+      offset: 0,
+    })
+    expect(node).toBe(containerEl)
+    expect(offset).toEqual(0)
+
+    const range = DOMEditor.toDOMRange(editorEngine, {
+      anchor: {path: [{_key: calloutKey}, 'content'], offset: 0},
+      focus: {path: [{_key: calloutKey}, 'content'], offset: 0},
+    })
+    expect(range.startContainer).toBe(containerEl)
+    expect(range.startOffset).toEqual(0)
   })
 
   test('Scenario: A remote insert into an empty root invalidates the root field point on rerender', async () => {
@@ -682,5 +933,289 @@ describe('selection validation', () => {
         backward: false,
       })
     })
+  })
+
+  test('Scenario: `DOMEditor.toSelectionPoint` maps a DOM position inside a positional-only nested container to its field point', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const tableKey = keyGenerator()
+    const cellKey = keyGenerator()
+    const editorEngineRef = createRef<PortableTextEditorEngine>()
+    await createTestEditor({
+      keyGenerator,
+      schemaDefinition: defineSchema({
+        blockObjects: [
+          {
+            name: 'table',
+            fields: [
+              {
+                name: 'rows',
+                type: 'array',
+                of: [
+                  {
+                    type: 'object',
+                    name: 'cell',
+                    fields: [
+                      {name: 'content', type: 'array', of: [{type: 'block'}]},
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+      initialValue: [
+        {
+          _type: 'table',
+          _key: tableKey,
+          rows: [{_type: 'cell', _key: cellKey, content: []}],
+        },
+      ],
+      children: (
+        <>
+          <NodePlugin
+            nodes={[
+              defineContainer({
+                type: 'table',
+                arrayField: 'rows',
+                of: [defineContainer({type: 'cell', arrayField: 'content'})],
+              }),
+            ]}
+          />
+          <InternalEditorEngineRefPlugin ref={editorEngineRef} />
+        </>
+      ),
+    })
+
+    const editorEngine = editorEngineRef.current!
+    editorEngine.snapshot.context.value = [
+      {
+        _type: 'table',
+        _key: tableKey,
+        rows: [{_type: 'cell', _key: cellKey, content: []}],
+      },
+    ]
+    editorEngine.forceRender?.()
+    const cellEl = await vi.waitFor(() => {
+      const el = editorEngine.domElement?.querySelector(
+        `[data-pt-path="[_key==\\"${tableKey}\\"].rows[_key==\\"${cellKey}\\"]"]`,
+      )
+      expect(el?.innerHTML).toEqual('')
+      return el!
+    })
+
+    expect(
+      DOMEditor.toSelectionPoint(editorEngine, [cellEl, 0], {
+        exactMatch: true,
+        suppressThrow: true,
+      }),
+    ).toEqual({
+      path: [{_key: tableKey}, 'rows', {_key: cellKey}, 'content'],
+      offset: 0,
+    })
+  })
+
+  test('Scenario: `DOMEditor.toSelectionPoint` picks the positional field when the same container type has different fields per position', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const outerKey = keyGenerator()
+    const boxKey = keyGenerator()
+    const editorEngineRef = createRef<PortableTextEditorEngine>()
+    await createTestEditor({
+      keyGenerator,
+      schemaDefinition: defineSchema({
+        blockObjects: [
+          {
+            name: 'box',
+            fields: [
+              {name: 'primary', type: 'array', of: [{type: 'block'}]},
+              {name: 'secondary', type: 'array', of: [{type: 'block'}]},
+            ],
+          },
+          {
+            name: 'outer',
+            fields: [
+              {
+                name: 'items',
+                type: 'array',
+                of: [
+                  {
+                    type: 'object',
+                    name: 'box',
+                    fields: [
+                      {name: 'primary', type: 'array', of: [{type: 'block'}]},
+                      {name: 'secondary', type: 'array', of: [{type: 'block'}]},
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+      initialValue: [
+        {
+          _type: 'outer',
+          _key: outerKey,
+          items: [{_type: 'box', _key: boxKey, primary: [], secondary: []}],
+        },
+      ],
+      children: (
+        <>
+          <NodePlugin
+            nodes={[
+              defineContainer({type: 'box', arrayField: 'primary'}),
+              defineContainer({
+                type: 'outer',
+                arrayField: 'items',
+                of: [defineContainer({type: 'box', arrayField: 'secondary'})],
+              }),
+            ]}
+          />
+          <InternalEditorEngineRefPlugin ref={editorEngineRef} />
+        </>
+      ),
+    })
+
+    const editorEngine = editorEngineRef.current!
+    editorEngine.snapshot.context.value = [
+      {
+        _type: 'outer',
+        _key: outerKey,
+        items: [{_type: 'box', _key: boxKey, primary: [], secondary: []}],
+      },
+    ]
+    editorEngine.forceRender?.()
+    const boxEl = await vi.waitFor(() => {
+      const el = editorEngine.domElement?.querySelector(
+        `[data-pt-path="[_key==\\"${outerKey}\\"].items[_key==\\"${boxKey}\\"]"]`,
+      )
+      expect(el?.innerHTML).toEqual('')
+      return el!
+    })
+
+    expect(
+      DOMEditor.toSelectionPoint(editorEngine, [boxEl, 0], {
+        exactMatch: true,
+        suppressThrow: true,
+      }),
+    ).toEqual({
+      path: [{_key: outerKey}, 'items', {_key: boxKey}, 'secondary'],
+      offset: 0,
+    })
+  })
+
+  test('Scenario: `DOMEditor.toSelectionPoint` returns `null` for an element in another editor', async () => {
+    const keyGeneratorA = createTestKeyGenerator('ea-')
+    const keyGeneratorB = createTestKeyGenerator('eb-')
+    const editorEngineRefA = createRef<PortableTextEditorEngine>()
+    const editorEngineRefB = createRef<PortableTextEditorEngine>()
+    await render(
+      <>
+        <EditorProvider
+          initialConfig={{
+            keyGenerator: keyGeneratorA,
+            schemaDefinition: textBlockDepthsSchemaDefinition,
+          }}
+        >
+          <NodePlugin nodes={textBlockDepthsContainers} />
+          <InternalEditorEngineRefPlugin ref={editorEngineRefA} />
+          <PortableTextEditable data-testid="editor-a" />
+        </EditorProvider>
+        <EditorProvider
+          initialConfig={{
+            keyGenerator: keyGeneratorB,
+            schemaDefinition: textBlockDepthsSchemaDefinition,
+          }}
+        >
+          <NodePlugin nodes={textBlockDepthsContainers} />
+          <InternalEditorEngineRefPlugin ref={editorEngineRefB} />
+          <PortableTextEditable data-testid="editor-b" />
+        </EditorProvider>
+      </>,
+    )
+    await expect.element(page.getByTestId('editor-a')).toBeInTheDocument()
+    await expect.element(page.getByTestId('editor-b')).toBeInTheDocument()
+
+    const editorEngineA = editorEngineRefA.current!
+    const editorEngineB = editorEngineRefB.current!
+    editorEngineA.snapshot.context.value = []
+    editorEngineA.forceRender?.()
+    editorEngineB.snapshot.context.value = []
+    editorEngineB.forceRender?.()
+    await vi.waitFor(() => {
+      expect(editorEngineA.domElement?.innerHTML).toEqual('')
+      expect(editorEngineB.domElement?.innerHTML).toEqual('')
+    })
+
+    const editorElB = editorEngineB.domElement!
+
+    expect(
+      DOMEditor.toSelectionPoint(editorEngineA, [editorElB, 0], {
+        exactMatch: true,
+        suppressThrow: true,
+      }),
+    ).toEqual(null)
+    expect(
+      DOMEditor.toSelectionPoint(editorEngineA, [editorElB, 0], {
+        exactMatch: false,
+        suppressThrow: true,
+      }),
+    ).toEqual(null)
+  })
+
+  test('Scenario: `editor.dom.getPointAtCoordinates` returns `null` for coordinates over another editor', async () => {
+    const keyGeneratorA = createTestKeyGenerator('ea-')
+    const keyGeneratorB = createTestKeyGenerator('eb-')
+    const editorRefA = createRef<Editor>()
+    const editorEngineRefA = createRef<PortableTextEditorEngine>()
+    const editorEngineRefB = createRef<PortableTextEditorEngine>()
+    await render(
+      <>
+        <EditorProvider
+          initialConfig={{
+            keyGenerator: keyGeneratorA,
+            schemaDefinition: textBlockDepthsSchemaDefinition,
+          }}
+        >
+          <NodePlugin nodes={textBlockDepthsContainers} />
+          <InternalEditorEngineRefPlugin ref={editorEngineRefA} />
+          <EditorRefPlugin ref={editorRefA} />
+          <PortableTextEditable data-testid="editor-a" />
+        </EditorProvider>
+        <EditorProvider
+          initialConfig={{
+            keyGenerator: keyGeneratorB,
+            schemaDefinition: textBlockDepthsSchemaDefinition,
+          }}
+        >
+          <NodePlugin nodes={textBlockDepthsContainers} />
+          <InternalEditorEngineRefPlugin ref={editorEngineRefB} />
+          <PortableTextEditable data-testid="editor-b" />
+        </EditorProvider>
+      </>,
+    )
+    await expect.element(page.getByTestId('editor-a')).toBeInTheDocument()
+    await expect.element(page.getByTestId('editor-b')).toBeInTheDocument()
+
+    const editorEngineA = editorEngineRefA.current!
+    const editorEngineB = editorEngineRefB.current!
+    editorEngineA.snapshot.context.value = []
+    editorEngineA.forceRender?.()
+    editorEngineB.snapshot.context.value = []
+    editorEngineB.forceRender?.()
+    await vi.waitFor(() => {
+      expect(editorEngineA.domElement?.innerHTML).toEqual('')
+      expect(editorEngineB.domElement?.innerHTML).toEqual('')
+    })
+
+    const editorElB = editorEngineB.domElement!
+    const rect = editorElB.getBoundingClientRect()
+
+    expect(
+      editorRefA.current!.dom.getPointAtCoordinates({
+        x: rect.left + rect.width / 2,
+        y: rect.top + rect.height / 2,
+      }),
+    ).toEqual(null)
   })
 })

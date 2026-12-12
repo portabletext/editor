@@ -1,4 +1,9 @@
-import {getAncestor, hasNode, isLeafObject} from '@portabletext/traversal'
+import {
+  getAncestor,
+  hasNode,
+  isLeafObject,
+  walkPath,
+} from '@portabletext/traversal'
 import {getDomNode} from '../../../dom-traversal/get-dom-node'
 import {getDomNodePath} from '../../../dom-traversal/get-dom-node-path'
 import {isValidFieldPoint} from '../../../internal-utils/apply-selection'
@@ -249,7 +254,11 @@ export const DOMEditor: DOMEditorInterface = {
       }
       // Create a new selection in the top of the document if missing
       if (!editor.snapshot.context.selection) {
-        editor.select(editorStart(editor, []))
+        editor.select(
+          editor.snapshot.context.value.length === 0
+            ? {path: [], offset: 0}
+            : editorStart(editor, []),
+        )
       }
       // IS_FOCUSED should be set before calling el.focus() to ensure that
       // FocusedContext is updated to the correct value
@@ -351,6 +360,20 @@ export const DOMEditor: DOMEditorInterface = {
   },
 
   toDOMPoint: (editor, point) => {
+    if (isValidFieldPoint(editor.snapshot, point)) {
+      const ownerPath =
+        point.path.length > 0 ? point.path.slice(0, -1) : point.path
+      const ownerEl = getDomNode(editor, ownerPath)
+
+      if (!ownerEl) {
+        throw new Error(
+          `Cannot find a DOM node for editor path: ${safeStringify(ownerPath)}`,
+        )
+      }
+
+      return [ownerEl, 0]
+    }
+
     const el = getDomNode(editor, point.path)
 
     if (!el) {
@@ -471,6 +494,16 @@ export const DOMEditor: DOMEditorInterface = {
     const [nearestNode, nearestOffset] = exactMatch
       ? domPoint
       : normalizeDOMPoint(domPoint)
+
+    const fieldPoint = resolveFieldPointAtDomPosition(
+      editor,
+      nearestNode,
+      nearestOffset,
+    )
+    if (fieldPoint) {
+      return fieldPoint as T extends true ? Point | null : Point
+    }
+
     const parentNode = nearestNode.parentNode as DOMElement
     let textNode: DOMElement | null = null
     let offset = 0
@@ -944,4 +977,42 @@ function hasRangePoint(editor: Editor, point: Point): boolean {
   }
 
   return hasNode(editor.snapshot, point.path)
+}
+
+function resolveFieldPointAtDomPosition(
+  editor: Editor,
+  nearestNode: globalThis.Node,
+  nearestOffset: number,
+): Point | undefined {
+  if (nearestOffset !== 0 || !isDOMElement(nearestNode)) {
+    return undefined
+  }
+
+  if (!nearestNode.hasAttribute('data-pt-path')) {
+    return undefined
+  }
+
+  const ownerPath = getDomNodePath(nearestNode)
+
+  if (!ownerPath || getDomNode(editor, ownerPath) !== nearestNode) {
+    return undefined
+  }
+
+  let fieldPoint: Point | undefined
+
+  if (ownerPath.length === 0) {
+    fieldPoint = {path: [], offset: 0}
+  } else {
+    const walk = walkPath(editor.snapshot, ownerPath)
+    const fieldName =
+      walk.status === 'found' && walk.rest.length === 0
+        ? walk.nodes.at(-1)?.children?.fieldName
+        : undefined
+    if (fieldName === undefined) {
+      return undefined
+    }
+    fieldPoint = {path: [...ownerPath, fieldName], offset: 0}
+  }
+
+  return isValidFieldPoint(editor.snapshot, fieldPoint) ? fieldPoint : undefined
 }
