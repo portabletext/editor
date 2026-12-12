@@ -1,5 +1,101 @@
 # @portabletext/traversal
 
+## 1.2.0-next.0
+
+### Minor Changes
+
+- [#3921](https://github.com/portabletext/editor/pull/3921) [`a79f6c6`](https://github.com/portabletext/editor/commit/a79f6c6d71a1053f2107545d2aba11366b5f7f27) Thanks [@christianhg](https://github.com/christianhg)! - feat: add `getNearestSpan`
+  
+  `getNearestSpan` finds the span before or after a path in document order, skipping the subtree at that path, so the span it returns still exists once the node at that path is removed. A path that names no node returns `undefined`, and a path that ends in data, such as an annotation, looks out from the node that owns the data:
+  
+  ```ts
+  getNearestSpan(snapshot, [{_key: 'i1'}], {direction: 'backward'})
+  // {node: {_type: 'span', _key: 's1', ...}, path: [{_key: 'b1'}, 'children', {_key: 's1'}]}
+  ```
+
+- [#3880](https://github.com/portabletext/editor/pull/3880) [`6245b7a`](https://github.com/portabletext/editor/commit/6245b7aa4bd6342d691d8cc11e25857efcd6cb7f) Thanks [@christianhg](https://github.com/christianhg)! - feat: export `walkPath` and `getNodes`
+  
+  `getNodes(snapshot, options)` iterates the nodes of a document in document order, each as `{node, path}`, with a node before its own descendants. `at` limits it to the descendants of one node, `from` and `to` bound it to the nodes between two paths (inclusive, so the ancestors of `from` and `to` are in range but the descendants of `to` are not), `direction: 'backward'` visits siblings in reverse order (still with each node before its descendants), and `match` filters what it yields:
+  
+  ```ts
+  import {getNodes} from '@portabletext/traversal'
+  
+  // value: [b0: 'foo', b1: 'bar', b2: 'baz'], one span each
+  const nodes = [
+    ...getNodes(snapshot, {
+      from: [{_key: 'b1'}],
+      to: [{_key: 'b2'}],
+    }),
+  ].map((entry) => entry.path)
+  // [[{_key: 'b1'}], [{_key: 'b1'}, 'children', {_key: 's1'}], [{_key: 'b2'}]]
+  ```
+  
+  `walkPath(snapshot, path)` follows a path from the root and reports every node it passed through, and whether the path was `found`, `missing` (with the array the next node was not found in) or `invalid`. Its types are exported as `PathWalk`, `WalkedNode`, `NodeChildren` and `NodeKind`.
+  
+  A `childField` option decides which field holds a node's children by your own rule instead of the schema's, which is what reaches nodes the editor's structure does not own, such as the annotations in a text block's `markDefs`. It is asked at each node the walk reaches, gets the field name the path has after that node, and ends the walk when it returns `undefined`. Every node of such a walk has an `undefined` `kind`, since the schema is what decides kinds:
+  
+  ```ts
+  import {walkPath} from '@portabletext/traversal'
+  
+  const walk = walkPath(snapshot, path, {
+    childField: (node, pathField) =>
+      pathField !== undefined && Array.isArray(node.node[pathField])
+        ? {name: pathField}
+        : undefined,
+  })
+  ```
+
+### Patch Changes
+
+- [#3920](https://github.com/portabletext/editor/pull/3920) [`8c00802`](https://github.com/portabletext/editor/commit/8c00802706dca649f243217631231df393e58013) Thanks [@christianhg](https://github.com/christianhg)! - fix: return early from `getContainer` when no containers are registered
+  
+  `getContainer` no longer looks up the node at the path when the snapshot has no registered containers. On a 200-block document without containers, a call now takes about 0.02µs instead of 1µs for a block path and 1.6µs for a span path.
+
+- [#3909](https://github.com/portabletext/editor/pull/3909) [`9dee8aa`](https://github.com/portabletext/editor/commit/9dee8aa36e4cc3095853cf54fea825e0d3732ad5) Thanks [@christianhg](https://github.com/christianhg)! - fix: treat only the names a container field declares as text blocks inside it
+  
+  In a field with `of: [{type: 'block', name: 'paragraph'}]`, only `paragraph` is a text block now, matching `getSubSchema`. A node that still carries the root `block` name there is an object, so `getTextBlock` returns `undefined` for it and `getChildren` returns `[]`. A field that declares no `{type: 'block'}` member holds no text blocks. Fields with a plain `{type: 'block'}`, and the document root, are unchanged.
+
+- [#3875](https://github.com/portabletext/editor/pull/3875) [`f8004c3`](https://github.com/portabletext/editor/commit/f8004c33a48e730e074c1508ae1cb6dc693a26bb) Thanks [@christianhg](https://github.com/christianhg)! - fix: treat text blocks renamed in a container field as text blocks
+  
+  A container field can accept text blocks under their own name with `{type: 'block', name: 'paragraph'}` in its `of`. Lookups inside such a field now treat those nodes as text blocks: `getTextBlock` returns them, `getChildren` returns their spans, `getNode`, `getSpan` and `getAncestors` reach into their `children`, `getAnnotation` returns their annotations, `isLeafObject` no longer counts them as leaf objects, and `getPathSubSchema` at a span inside them returns the container's sub-schema:
+  
+  ```ts
+  import {compileSchema, defineSchema} from '@portabletext/schema'
+  import {compileContainers, getChildren, getTextBlock} from '@portabletext/traversal'
+  
+  const schema = compileSchema(
+    defineSchema({
+      blockObjects: [
+        {
+          name: 'callout',
+          fields: [{name: 'content', type: 'array', of: [{type: 'block', name: 'paragraph'}]}],
+        },
+      ],
+    }),
+  )
+  const containers = compileContainers(schema, [{kind: 'container', type: 'callout', arrayField: 'content'}])
+  const span = {_type: 'span', _key: 's0', text: 'foo', marks: []}
+  const paragraph = {_type: 'paragraph', _key: 'b0', children: [span], markDefs: [], style: 'normal'}
+  const snapshot = {context: {schema, containers, value: [{_type: 'callout', _key: 'c0', content: [paragraph]}]}}
+  
+  getTextBlock(snapshot, [{_key: 'c0'}, 'content', {_key: 'b0'}])
+  // {node: paragraph, path: [{_key: 'c0'}, 'content', {_key: 'b0'}]}
+  // Previously: undefined
+  
+  getChildren(snapshot, [{_key: 'c0'}, 'content', {_key: 'b0'}])
+  // [{node: span, path: [{_key: 'c0'}, 'content', {_key: 'b0'}, 'children', {_key: 's0'}]}]
+  // Previously: []
+  ```
+  
+  The name only applies in the field that declares it: a `paragraph` node at the root of this document is still an object, not a text block. In that field, `getContainer` and `getContainerChildren` no longer treat the text block as a container, even when the same type is registered as a container elsewhere. `compileContainers` also skips a container declaration for a renamed text block type in the field that renames it, and warns that the type is the text block type instead of reporting it as not found.
+
+- [#3909](https://github.com/portabletext/editor/pull/3909) [`ce7f880`](https://github.com/portabletext/editor/commit/ce7f880cf2e0bb98849dce73cf259175348c9353) Thanks [@christianhg](https://github.com/christianhg)! - fix: leave structural fields out of `getUnionSchema` when the root block is renamed
+  
+  With a renamed root block, such as `defineSchema({block: {name: 'text'}})`, `getUnionSchema` now leaves out a container field that holds `{type: 'text'}` only as an object member, so that field's block objects are not added to the union. Only fields that declare a `{type: 'block'}` member add to it.
+- Updated dependencies [[`c0a8b5e`](https://github.com/portabletext/editor/commit/c0a8b5e4e5751047c3d7e77ba6d19d1813e0b028), [`5fa8cd4`](https://github.com/portabletext/editor/commit/5fa8cd4801cde6026d727e9873206b42b5792904), [`0de18e6`](https://github.com/portabletext/editor/commit/0de18e669c64ce4c2106aaf8d25a44c0e4da0b55), [`1dde58b`](https://github.com/portabletext/editor/commit/1dde58bae9333e3838dbcc2e113ac7302ae04439)]:
+  - @portabletext/patches@4.0.1-next.0
+  - @portabletext/schema@3.2.0-next.0
+
 ## 1.1.0
 
 ### Minor Changes

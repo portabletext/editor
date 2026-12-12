@@ -1,5 +1,35 @@
 # Changelog
 
+## 4.0.1-next.0
+
+### Patch Changes
+
+- [#3811](https://github.com/portabletext/editor/pull/3811) [`c0a8b5e`](https://github.com/portabletext/editor/commit/c0a8b5e4e5751047c3d7e77ba6d19d1813e0b028) Thanks [@christianhg](https://github.com/christianhg)! - fix: create missing parent objects on `set` and `setIfMissing` in `applyAll`
+  
+  `applyAll` ignored a `set` or `setIfMissing` whose path goes through fields that don't exist. It now creates them as objects, as Sanity does, when the rest of the path is field names: `set` at `[0, 'analysis', 'status']` on a block without `analysis` gives the block `analysis: {status}`. A path that continues into an array still leaves the value unchanged. A remote `set` sent with `editor.send({type: 'apply', patches})` on a path through a missing field, such as a field inside a markDef, now creates the field too.
+
+- [#3873](https://github.com/portabletext/editor/pull/3873) [`5fa8cd4`](https://github.com/portabletext/editor/commit/5fa8cd4801cde6026d727e9873206b42b5792904) Thanks [@christianhg](https://github.com/christianhg)! - fix: apply index range paths in `applyAll`
+  
+  An `unset`, `set` or `insert` whose path ends in an index range, such as `items[1:3]` (`[[1, 3]]`) or `items[1:]` (`[[1, '']]`), now changes the items the range covers, as Sanity does. So does a `set` one field below the range, such as `items[1:3].title`. Previously `applyAll` left the array unchanged, so a host mirroring patches with it drifted from the stored document.
+  
+  ```ts
+  const items = [{_key: 'a'}, {_key: 'b'}, {_key: 'c'}, {_key: 'd'}]
+  
+  applyAll(items, [{type: 'unset', path: [[1, 3]]}])
+  // [{_key: 'a'}, {_key: 'd'}] (previously unchanged)
+  ```
+  
+  `unset` removes the covered items, `set` applies to each covered item, and `insert` places its items before the first covered item, after the last one, or in place of the whole range. The start is inclusive and the end exclusive, `''` leaves a side open, negative bounds count from the end, and bounds clamp to the array. A range that covers nothing, such as `[2, 2]`, leaves the array unchanged. Reversed ranges follow Sanity too: an `unset` at `[3, 1]` copies the items between the bounds in at the start bound (`[a, b, c, d]` becomes `[a, b, c, b, c, d]`), unless the start is past the last item or the end is at 0, an `insert` at a reversed range throws, and `set` leaves the array unchanged. Other patch types at a range, and paths that go more than one field past a range, still leave the array unchanged.
+
+- [#3886](https://github.com/portabletext/editor/pull/3886) [`0de18e6`](https://github.com/portabletext/editor/commit/0de18e669c64ce4c2106aaf8d25a44c0e4da0b55) Thanks [@christianhg](https://github.com/christianhg)! - fix: change nothing in `applyAll` when a path segment's `_key` is not a string
+  
+  `applyAll` now changes nothing when a path segment's `_key` is not a string, such as `{_key: undefined}` or `{_key: 1}`. Previously such a segment matched an item with the same `_key` value, so `{_key: undefined}` matched the first item without a `_key`:
+  
+  ```ts
+  applyAll([{_type: 'image'}], [{type: 'unset', path: [{_key: undefined}]}])
+  // Previously `[]`, now `[{_type: 'image'}]`
+  ```
+
 ## 4.0.0
 
 ### Major Changes
