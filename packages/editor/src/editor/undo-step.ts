@@ -1,21 +1,14 @@
 import {pathEquals} from '@portabletext/traversal'
-import type {
-  EngineOperation,
-  InsertOperation,
-} from '../engine/interfaces/operation'
 import type {Range} from '../engine/interfaces/range'
+import {
+  record,
+  type History,
+  type HistoryEntry,
+  type HistoryOperation,
+} from '../history'
 
-export type HistoryOperation =
-  | Exclude<EngineOperation, InsertOperation>
-  | (InsertOperation & {patching?: false})
-
-type UndoStep = {
-  operations: Array<HistoryOperation>
-  timestamp: Date
-}
-
-export function createUndoSteps({
-  steps,
+export function recordUndoStep({
+  history,
   op,
   currentUndoStepId,
   previousUndoStepId,
@@ -23,7 +16,7 @@ export function createUndoSteps({
   isInNormalization,
   selectionBeforeApply,
 }: {
-  steps: Array<UndoStep>
+  history: History
   op: HistoryOperation
   currentUndoStepId: string | undefined
   previousUndoStepId: string | undefined
@@ -31,21 +24,53 @@ export function createUndoSteps({
   operationsInProgress: boolean
   isInNormalization: boolean
   selectionBeforeApply: Range | null
-}): Array<UndoStep> {
-  const lastStep = steps.at(-1)
+}): void {
+  const lastStep = history.undos.at(-1)
+  const merge = shouldMergeIntoLastStep({
+    lastStep,
+    op,
+    currentUndoStepId,
+    previousUndoStepId,
+    operationsInProgress,
+    isInNormalization,
+  })
+  const operations: Array<HistoryOperation> =
+    merge || selectionBeforeApply === null
+      ? [op]
+      : [
+          {
+            type: 'set.selection',
+            properties: {...selectionBeforeApply},
+            newProperties: {...selectionBeforeApply},
+          },
+          op,
+        ]
 
+  record(history, {operations, timestamp: new Date()}, {merge})
+}
+
+function shouldMergeIntoLastStep({
+  lastStep,
+  op,
+  currentUndoStepId,
+  previousUndoStepId,
+  operationsInProgress,
+  isInNormalization,
+}: {
+  lastStep: HistoryEntry | undefined
+  op: HistoryOperation
+  currentUndoStepId: string | undefined
+  previousUndoStepId: string | undefined
+  operationsInProgress: boolean
+  isInNormalization: boolean
+}): boolean {
   if (!lastStep) {
-    return createNewStep(steps, op, selectionBeforeApply)
+    return false
   }
 
   if (operationsInProgress) {
     // The editor had operations in progress when apply started.
-
-    if (currentUndoStepId === previousUndoStepId || isInNormalization) {
-      return mergeIntoLastStep(steps, lastStep, op)
-    }
-
-    return createNewStep(steps, op, selectionBeforeApply)
+    return currentUndoStepId === previousUndoStepId || isInNormalization
   }
 
   if (
@@ -54,7 +79,7 @@ export function createUndoSteps({
     previousUndoStepId !== undefined
   ) {
     // Selecting without undo step ID
-    return mergeIntoLastStep(steps, lastStep, op)
+    return true
   }
 
   if (
@@ -64,13 +89,13 @@ export function createUndoSteps({
     previousUndoStepId !== currentUndoStepId
   ) {
     // Selecting with different undo step ID
-    return mergeIntoLastStep(steps, lastStep, op)
+    return true
   }
 
   // Handle case when both IDs are undefined
   if (currentUndoStepId === undefined && previousUndoStepId === undefined) {
     if (op.type === 'set.selection') {
-      return mergeIntoLastStep(steps, lastStep, op)
+      return true
     }
 
     const lastOp = lastStep.operations.at(-1)
@@ -83,7 +108,7 @@ export function createUndoSteps({
       pathEquals(op.path, lastOp.path) &&
       op.text !== ' '
     ) {
-      return mergeIntoLastStep(steps, lastStep, op)
+      return true
     }
 
     if (
@@ -93,10 +118,10 @@ export function createUndoSteps({
       op.offset + op.text.length === lastOp.offset &&
       pathEquals(op.path, lastOp.path)
     ) {
-      return mergeIntoLastStep(steps, lastStep, op)
+      return true
     }
 
-    return createNewStep(steps, op, selectionBeforeApply)
+    return false
   }
 
   // Handle case when both IDs are defined but different (e.g., consecutive
@@ -116,7 +141,7 @@ export function createUndoSteps({
       pathEquals(op.path, lastOp.path) &&
       op.text !== ' '
     ) {
-      return mergeIntoLastStep(steps, lastStep, op)
+      return true
     }
 
     if (
@@ -126,7 +151,7 @@ export function createUndoSteps({
       op.offset + op.text.length === lastOp.offset &&
       pathEquals(op.path, lastOp.path)
     ) {
-      return mergeIntoLastStep(steps, lastStep, op)
+      return true
     }
   }
 
@@ -143,44 +168,9 @@ export function createUndoSteps({
       pathEquals(op.path, lastOp.path) &&
       op.text !== ' '
     ) {
-      return mergeIntoLastStep(steps, lastStep, op)
+      return true
     }
   }
 
-  return createNewStep(steps, op, selectionBeforeApply)
-}
-
-function createNewStep(
-  steps: Array<UndoStep>,
-  op: HistoryOperation,
-  selectionBeforeApply: Range | null,
-): Array<UndoStep> {
-  const operations =
-    selectionBeforeApply === null
-      ? [op]
-      : [
-          {
-            type: 'set.selection' as const,
-            properties: {...selectionBeforeApply},
-            newProperties: {...selectionBeforeApply},
-          },
-          op,
-        ]
-
-  steps.push({
-    operations,
-    timestamp: new Date(),
-  })
-
-  return steps
-}
-
-function mergeIntoLastStep(
-  steps: Array<UndoStep>,
-  lastStep: UndoStep,
-  op: HistoryOperation,
-): Array<UndoStep> {
-  lastStep.operations.push(op)
-
-  return steps
+  return false
 }

@@ -11,9 +11,7 @@ import {
 import {subscribeToOperations} from '../engine/core/operation-channel'
 import type {PortableTextEditorEngine} from '../types/editor-engine'
 import type {EditorActor} from './editor-machine'
-import {createUndoSteps} from './undo-step'
-
-const UNDO_STEP_LIMIT = 1000
+import {recordUndoStep} from './undo-step'
 
 /**
  * Builds undo steps from applied operations.
@@ -68,15 +66,8 @@ export function subscribeHistory({
       return
     }
 
-    if (operation.type !== 'set.selection') {
-      // Clear the redo steps if any actual changes are made
-      if (editor.history.redos.length > 0) {
-        editor.history.redos = []
-      }
-    }
-
-    editor.history.undos = createUndoSteps({
-      steps: editor.history.undos,
+    recordUndoStep({
+      history: editor.history,
       op: operation,
       currentUndoStepId,
       previousUndoStepId,
@@ -84,12 +75,6 @@ export function subscribeHistory({
       isInNormalization: isInNormalization(event.context),
       selectionBeforeApply: event.beforeSelection,
     })
-
-    // Make sure we don't exceed the maximum number of undo steps we want
-    // to store.
-    while (editor.history.undos.length > UNDO_STEP_LIMIT) {
-      editor.history.undos.shift()
-    }
 
     previousUndoStepId = currentUndoStepId
   })

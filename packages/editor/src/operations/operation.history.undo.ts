@@ -2,6 +2,7 @@ import {pluginUndoing} from '../engine-plugins/engine-plugin.undoing'
 import {pluginWithoutHistory} from '../engine-plugins/engine-plugin.without-history'
 import {withoutNormalizing} from '../engine/editor/normalize'
 import {inverseOperation} from '../engine/operation/inverse-operation'
+import {createHistory, undo} from '../history'
 import {applyDeselect} from '../internal-utils/apply-selection'
 import {transformOperation} from '../internal-utils/transform-operation'
 import type {OperationImplementation} from './operation.types'
@@ -10,12 +11,10 @@ export const historyUndoOperationImplementation: OperationImplementation<
   'history.undo'
 > = ({operation}) => {
   const editor = operation.editor
-  const {undos} = editor.history
 
-  if (undos.length > 0) {
-    const step = undos[undos.length - 1]!
-
-    if (step.operations.length > 0) {
+  undo(
+    () => editor.history,
+    (step) => {
       const otherPatches = editor.remotePatches.filter(
         (item) => item.time >= step.timestamp,
       )
@@ -46,12 +45,11 @@ export const historyUndoOperationImplementation: OperationImplementation<
 
         editor.remotePatches.splice(0, editor.remotePatches.length)
         applyDeselect(editor)
-        editor.history = {undos: [], redos: []}
+        editor.history = createHistory()
         editor.onChange()
-        return
+        return false
       }
-      editor.history.redos.push(step)
-      editor.history.undos.pop()
-    }
-  }
+      return undefined
+    },
+  )
 }
