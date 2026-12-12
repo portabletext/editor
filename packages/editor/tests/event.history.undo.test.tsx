@@ -1,6 +1,7 @@
 import {applyAll, type Patch} from '@portabletext/patches'
 import {defineSchema} from '@portabletext/schema'
 import {createTestKeyGenerator, toTextspec} from '@portabletext/test'
+import React from 'react'
 import {describe, expect, onTestFinished, test, vi} from 'vitest'
 import {userEvent} from 'vitest/browser'
 import {
@@ -13,9 +14,11 @@ import {defineBehavior} from '../src/behaviors/behavior.types.behavior'
 import {IS_MAC} from '../src/internal-utils/is-hotkey'
 import {BehaviorPlugin} from '../src/plugins/plugin.behavior'
 import {EventListenerPlugin} from '../src/plugins/plugin.event-listener'
+import {InternalEditorEngineRefPlugin} from '../src/plugins/plugin.internal.editor-engine-ref'
 import {getFirstBlock, getFocusBlock} from '../src/selectors'
 import {createTestEditor} from '../src/test/vitest'
 import type {EditorSelection} from '../src/types/editor'
+import type {PortableTextEditorEngine} from '../src/types/editor-engine'
 
 const childrenFieldSchemaDefinition = defineSchema({
   blockObjects: [
@@ -1992,6 +1995,80 @@ describe('event.history.undo', () => {
           style: 'normal',
         },
       ])
+    })
+  })
+
+  test('Scenario: Undoing and redoing a step whose selection moves from the root field point keeps the history and restores the field point', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const editorEngineRef = React.createRef<PortableTextEditorEngine>()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      initialValue: [textBlock(blockKey, spanKey, 'foo')],
+      children: <InternalEditorEngineRefPlugin ref={editorEngineRef} />,
+    })
+
+    const spanPoint = {
+      path: [{_key: blockKey}, 'children', {_key: spanKey}],
+      offset: 3,
+    }
+    const rootPoint = {path: [], offset: 0}
+
+    editor.send({type: 'focus'})
+    editor.send({type: 'select', at: {anchor: spanPoint, focus: spanPoint}})
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.selection).toEqual({
+        anchor: spanPoint,
+        focus: spanPoint,
+        backward: false,
+      })
+    })
+
+    const editorEngine = editorEngineRef.current!
+    editorEngine.history.undos.push({
+      timestamp: new Date(),
+      operations: [
+        {
+          type: 'set.selection',
+          properties: {anchor: rootPoint, focus: rootPoint},
+          newProperties: {anchor: spanPoint, focus: spanPoint},
+        },
+      ],
+    })
+
+    const consoleError = vi.spyOn(console, 'error')
+    onTestFinished(() => {
+      consoleError.mockRestore()
+    })
+
+    editor.send({type: 'history.undo'})
+
+    expect({
+      selection: editor.getSnapshot().context.selection,
+      undosLength: editorEngine.history.undos.length,
+      redosLength: editorEngine.history.redos.length,
+      consoleErrors: consoleError.mock.calls,
+    }).toEqual({
+      selection: {anchor: rootPoint, focus: rootPoint, backward: false},
+      undosLength: 1,
+      redosLength: 1,
+      consoleErrors: [],
+    })
+
+    editor.send({type: 'history.redo'})
+
+    expect({
+      selection: editor.getSnapshot().context.selection,
+      undosLength: editorEngine.history.undos.length,
+      redosLength: editorEngine.history.redos.length,
+      consoleErrors: consoleError.mock.calls,
+    }).toEqual({
+      selection: {anchor: spanPoint, focus: spanPoint, backward: false},
+      undosLength: 2,
+      redosLength: 0,
+      consoleErrors: [],
     })
   })
 })

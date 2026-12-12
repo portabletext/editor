@@ -997,3 +997,365 @@ describe(selectionHasInvalidPath.name, () => {
     ).toEqual(false)
   })
 })
+
+describe(`${resolveSelection.name} at a field point`, () => {
+  test('a root field point on an empty root is kept as given', () => {
+    const snapshot = createTestSnapshot({
+      context: {
+        schema: depthsSchema,
+        containers: depthsContainers,
+        value: [],
+      },
+    })
+
+    expect(
+      resolveSelection(
+        {snapshot},
+        {
+          anchor: {path: [], offset: 0},
+          focus: {path: [], offset: 0},
+        },
+      ),
+    ).toEqual({
+      anchor: {path: [], offset: 0},
+      focus: {path: [], offset: 0},
+    })
+  })
+
+  test('a root field point with a non-zero offset on an empty root resolves to nothing', () => {
+    const snapshot = createTestSnapshot({
+      context: {
+        schema: depthsSchema,
+        containers: depthsContainers,
+        value: [],
+      },
+    })
+
+    expect(
+      resolveSelection(
+        {snapshot},
+        {
+          anchor: {path: [], offset: 1},
+          focus: {path: [], offset: 1},
+        },
+      ),
+    ).toEqual(null)
+  })
+
+  test('a root field point on a non-empty root resolves to nothing', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const snapshot = createTestSnapshot({
+      context: {
+        schema: depthsSchema,
+        containers: depthsContainers,
+        value: [
+          {
+            _type: 'block',
+            _key: blockKey,
+            children: [{_type: 'span', _key: spanKey, text: 'foo', marks: []}],
+            markDefs: [],
+            style: 'normal',
+          },
+        ],
+      },
+    })
+
+    expect(
+      resolveSelection(
+        {snapshot},
+        {
+          anchor: {path: [], offset: 0},
+          focus: {path: [], offset: 0},
+        },
+      ),
+    ).toEqual(null)
+  })
+
+  test('a container field point on an empty container field is kept as given', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const snapshot = createTestSnapshot({
+      context: {
+        schema: depthsSchema,
+        containers: depthsContainers,
+        value: [
+          {
+            _type: 'callout',
+            _key: calloutKey,
+            content: [],
+          },
+        ],
+      },
+    })
+
+    expect(
+      resolveSelection(
+        {snapshot},
+        {
+          anchor: {path: [{_key: calloutKey}, 'content'], offset: 0},
+          focus: {path: [{_key: calloutKey}, 'content'], offset: 0},
+        },
+      ),
+    ).toEqual({
+      anchor: {path: [{_key: 'k0'}, 'content'], offset: 0},
+      focus: {path: [{_key: 'k0'}, 'content'], offset: 0},
+    })
+  })
+
+  test('a container field point on a container with a missing field is kept as given', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const snapshot = createTestSnapshot({
+      context: {
+        schema: depthsSchema,
+        containers: depthsContainers,
+        value: [
+          {
+            _type: 'callout',
+            _key: calloutKey,
+          },
+        ],
+      },
+    })
+
+    expect(
+      resolveSelection(
+        {snapshot},
+        {
+          anchor: {path: [{_key: calloutKey}, 'content'], offset: 0},
+          focus: {path: [{_key: calloutKey}, 'content'], offset: 0},
+        },
+      ),
+    ).toEqual({
+      anchor: {path: [{_key: 'k0'}, 'content'], offset: 0},
+      focus: {path: [{_key: 'k0'}, 'content'], offset: 0},
+    })
+  })
+
+  test('a container field point on a nested empty container field is kept as given', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const outerKey = keyGenerator()
+    const innerKey = keyGenerator()
+    const snapshot = createTestSnapshot({
+      context: {
+        schema: depthsSchema,
+        containers: depthsContainers,
+        value: [
+          {
+            _type: 'callout',
+            _key: outerKey,
+            content: [
+              {
+                _type: 'callout',
+                _key: innerKey,
+                content: [],
+              },
+            ],
+          },
+        ],
+      },
+    })
+
+    expect(
+      resolveSelection(
+        {snapshot},
+        {
+          anchor: {
+            path: [{_key: outerKey}, 'content', {_key: innerKey}, 'content'],
+            offset: 0,
+          },
+          focus: {
+            path: [{_key: outerKey}, 'content', {_key: innerKey}, 'content'],
+            offset: 0,
+          },
+        },
+      ),
+    ).toEqual({
+      anchor: {
+        path: [{_key: 'k0'}, 'content', {_key: 'k1'}, 'content'],
+        offset: 0,
+      },
+      focus: {
+        path: [{_key: 'k0'}, 'content', {_key: 'k1'}, 'content'],
+        offset: 0,
+      },
+    })
+  })
+
+  test('a container field point on a populated container field descends to its first leaf', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const snapshot = createTestSnapshot({
+      context: {
+        schema: depthsSchema,
+        containers: depthsContainers,
+        value: [
+          {
+            _type: 'callout',
+            _key: calloutKey,
+            content: [
+              {
+                _type: 'block',
+                _key: blockKey,
+                children: [
+                  {_type: 'span', _key: spanKey, text: 'foo', marks: []},
+                ],
+                markDefs: [],
+                style: 'normal',
+              },
+            ],
+          },
+        ],
+      },
+    })
+
+    expect(
+      resolveSelection(
+        {snapshot},
+        {
+          anchor: {path: [{_key: calloutKey}, 'content'], offset: 0},
+          focus: {path: [{_key: calloutKey}, 'content'], offset: 0},
+        },
+      ),
+    ).toEqual({
+      anchor: {
+        path: [{_key: 'k0'}, 'content', {_key: 'k1'}, 'children', {_key: 'k2'}],
+        offset: 0,
+      },
+      focus: {
+        path: [{_key: 'k0'}, 'content', {_key: 'k1'}, 'children', {_key: 'k2'}],
+        offset: 0,
+      },
+    })
+  })
+
+  test('a container field point with a non-zero offset falls back to the container node', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const snapshot = createTestSnapshot({
+      context: {
+        schema: depthsSchema,
+        containers: depthsContainers,
+        value: [
+          {
+            _type: 'callout',
+            _key: calloutKey,
+            content: [],
+          },
+        ],
+      },
+    })
+
+    expect(
+      resolveSelection(
+        {snapshot},
+        {
+          anchor: {path: [{_key: calloutKey}, 'content'], offset: 1},
+          focus: {path: [{_key: calloutKey}, 'content'], offset: 1},
+        },
+      ),
+    ).toEqual({
+      anchor: {path: [{_key: 'k0'}], offset: 0},
+      focus: {path: [{_key: 'k0'}], offset: 0},
+    })
+  })
+
+  test('a non-child field on an empty container resolves to the container node, not a field point', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const snapshot = createTestSnapshot({
+      context: {
+        schema: depthsSchema,
+        containers: depthsContainers,
+        value: [
+          {
+            _type: 'callout',
+            _key: calloutKey,
+            content: [],
+          },
+        ],
+      },
+    })
+
+    expect(
+      resolveSelection(
+        {snapshot},
+        {
+          anchor: {path: [{_key: calloutKey}, 'title'], offset: 0},
+          focus: {path: [{_key: calloutKey}, 'title'], offset: 0},
+        },
+      ),
+    ).toEqual({
+      anchor: {path: [{_key: 'k0'}], offset: 0},
+      focus: {path: [{_key: 'k0'}], offset: 0},
+    })
+  })
+
+  test('a container field point addressed by numeric index canonicalizes the owner path', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const snapshot = createTestSnapshot({
+      context: {
+        schema: depthsSchema,
+        containers: depthsContainers,
+        value: [
+          {
+            _type: 'callout',
+            _key: calloutKey,
+            content: [],
+          },
+        ],
+      },
+    })
+
+    expect(
+      resolveSelection(
+        {snapshot},
+        {
+          anchor: {path: [0, 'content'], offset: 0},
+          focus: {path: [0, 'content'], offset: 0},
+        },
+      ),
+    ).toEqual({
+      anchor: {path: [{_key: 'k0'}, 'content'], offset: 0},
+      focus: {path: [{_key: 'k0'}, 'content'], offset: 0},
+    })
+  })
+
+  test('a text block `children` field is not a field point even when empty', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const snapshot = createTestSnapshot({
+      context: {
+        schema: depthsSchema,
+        containers: depthsContainers,
+        value: [
+          {
+            _type: 'block',
+            _key: blockKey,
+            children: [],
+            markDefs: [],
+            style: 'normal',
+          },
+        ],
+      },
+    })
+
+    expect(
+      resolveSelection(
+        {snapshot},
+        {
+          anchor: {path: [{_key: blockKey}, 'children'], offset: 0},
+          focus: {path: [{_key: blockKey}, 'children'], offset: 0},
+        },
+      ),
+    ).toEqual({
+      anchor: {path: [{_key: 'k0'}], offset: 0},
+      focus: {path: [{_key: 'k0'}], offset: 0},
+    })
+  })
+})

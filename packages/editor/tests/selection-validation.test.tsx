@@ -1,3 +1,4 @@
+import {insert} from '@portabletext/patches'
 import {createTestKeyGenerator} from '@portabletext/test'
 import {createRef} from 'react'
 import {describe, expect, onTestFinished, test, vi} from 'vitest'
@@ -6,8 +7,18 @@ import {page, userEvent} from 'vitest/browser'
 import {defineSchema, EditorProvider, PortableTextEditable} from '../src'
 import {execute} from '../src/behaviors/behavior.types.action'
 import {defineBehavior} from '../src/behaviors/behavior.types.behavior'
+import {inTestChange} from '../src/engine/core/change.test-utils'
+import {DOMEditor} from '../src/engine/dom/plugin/dom-editor'
+import {selectOperationImplementation} from '../src/operations/operation.select'
 import {BehaviorPlugin} from '../src/plugins/plugin.behavior'
+import {InternalEditorEngineRefPlugin} from '../src/plugins/plugin.internal.editor-engine-ref'
+import {NodePlugin} from '../src/plugins/plugin.node'
 import {createTestEditor} from '../src/test/vitest'
+import type {PortableTextEditorEngine} from '../src/types/editor-engine'
+import {
+  textBlockDepthsContainers,
+  textBlockDepthsSchemaDefinition,
+} from '../test-utils/text-block-depths'
 
 const initialValue = [
   {
@@ -372,5 +383,304 @@ describe('selection validation', () => {
       ['second', editorElement],
       ['second cleanup', editorElement],
     ])
+  })
+
+  test('Scenario: A root field point on an empty root is accepted by `DOMEditor.hasRange` and kept across rerender', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const editorEngineRef = createRef<PortableTextEditorEngine>()
+    const {locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: textBlockDepthsSchemaDefinition,
+      children: (
+        <>
+          <NodePlugin nodes={textBlockDepthsContainers} />
+          <InternalEditorEngineRefPlugin ref={editorEngineRef} />
+        </>
+      ),
+    })
+
+    await userEvent.click(locator)
+    const editorEngine = editorEngineRef.current!
+    await vi.waitFor(() => {
+      expect(editorEngine.focused).toEqual(true)
+    })
+
+    const rootRange = {
+      anchor: {path: [], offset: 0},
+      focus: {path: [], offset: 0},
+    }
+
+    expect(DOMEditor.hasRange(editorEngine, rootRange)).toEqual(false)
+
+    editorEngine.snapshot.context.value = []
+    inTestChange(editorEngine, () =>
+      selectOperationImplementation({
+        snapshot: editorEngine.snapshot,
+        operation: {
+          type: 'select',
+          editor: editorEngine,
+          at: rootRange,
+        },
+      }),
+    )
+
+    expect(DOMEditor.hasRange(editorEngine, rootRange)).toEqual(true)
+    expect(
+      DOMEditor.hasRange(editorEngine, {
+        anchor: {path: [], offset: 1},
+        focus: {path: [], offset: 1},
+      }),
+    ).toEqual(false)
+
+    // Let the render triggered by `select` settle before triggering and
+    // observing the explicit rerender below.
+    await vi.waitFor(() => {
+      expect(window.getSelection()?.rangeCount).toEqual(0)
+    })
+
+    const hasRangeSpy = vi.spyOn(DOMEditor, 'hasRange')
+    onTestFinished(() => {
+      hasRangeSpy.mockRestore()
+    })
+
+    editorEngine.forceRender?.()
+
+    await vi.waitFor(() => {
+      expect(hasRangeSpy.mock.calls).toEqual([
+        [
+          editorEngine,
+          {
+            anchor: {path: [], offset: 0},
+            focus: {path: [], offset: 0},
+            backward: false,
+          },
+        ],
+      ])
+    })
+
+    expect(editorEngine.snapshot.context.selection).toEqual({
+      anchor: {path: [], offset: 0},
+      focus: {path: [], offset: 0},
+      backward: false,
+    })
+  })
+
+  test('Scenario: A container field point on an empty container field is accepted by `DOMEditor.hasRange`', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const editorEngineRef = createRef<PortableTextEditorEngine>()
+    await createTestEditor({
+      keyGenerator,
+      schemaDefinition: textBlockDepthsSchemaDefinition,
+      initialValue: [{_type: 'callout', _key: calloutKey, content: []}],
+      children: (
+        <>
+          <NodePlugin nodes={textBlockDepthsContainers} />
+          <InternalEditorEngineRefPlugin ref={editorEngineRef} />
+        </>
+      ),
+    })
+
+    const editorEngine = editorEngineRef.current!
+    editorEngine.snapshot.context.value = [
+      {_type: 'callout', _key: calloutKey, content: []},
+    ]
+
+    expect(
+      DOMEditor.hasRange(editorEngine, {
+        anchor: {path: [{_key: calloutKey}, 'content'], offset: 0},
+        focus: {path: [{_key: calloutKey}, 'content'], offset: 0},
+      }),
+    ).toEqual(true)
+  })
+
+  test('Scenario: A remote insert into an empty root invalidates the root field point on rerender', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const editorEngineRef = createRef<PortableTextEditorEngine>()
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: textBlockDepthsSchemaDefinition,
+      children: (
+        <>
+          <NodePlugin nodes={textBlockDepthsContainers} />
+          <InternalEditorEngineRefPlugin ref={editorEngineRef} />
+        </>
+      ),
+    })
+
+    await userEvent.click(locator)
+    const editorEngine = editorEngineRef.current!
+    await vi.waitFor(() => {
+      expect(editorEngine.focused).toEqual(true)
+    })
+
+    editorEngine.snapshot.context.value = []
+    inTestChange(editorEngine, () =>
+      selectOperationImplementation({
+        snapshot: editorEngine.snapshot,
+        operation: {
+          type: 'select',
+          editor: editorEngine,
+          at: {
+            anchor: {path: [], offset: 0},
+            focus: {path: [], offset: 0},
+          },
+        },
+      }),
+    )
+
+    expect(editorEngine.snapshot.context.selection).toEqual({
+      anchor: {path: [], offset: 0},
+      focus: {path: [], offset: 0},
+      backward: false,
+    })
+
+    editor.send({
+      type: 'apply',
+      patches: [
+        insert(
+          [
+            {
+              _type: 'block',
+              _key: blockKey,
+              style: 'normal',
+              markDefs: [],
+              children: [
+                {_type: 'span', _key: spanKey, text: 'foo', marks: []},
+              ],
+            },
+          ],
+          'before',
+          [0],
+        ),
+      ],
+    })
+
+    await expect.element(locator.getByText('foo')).toBeVisible()
+
+    expect(
+      DOMEditor.hasRange(editorEngine, {
+        anchor: {path: [], offset: 0},
+        focus: {path: [], offset: 0},
+      }),
+    ).toEqual(false)
+    await vi.waitFor(() => {
+      expect(editorEngine.snapshot.context.selection).toEqual({
+        anchor: {
+          path: [{_key: 'k0'}, 'children', {_key: 'k1'}],
+          offset: 0,
+        },
+        focus: {
+          path: [{_key: 'k0'}, 'children', {_key: 'k1'}],
+          offset: 0,
+        },
+        backward: false,
+      })
+    })
+  })
+
+  test('Scenario: A remote insert into an empty container field invalidates the container field point on rerender', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const editorEngineRef = createRef<PortableTextEditorEngine>()
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: textBlockDepthsSchemaDefinition,
+      initialValue: [{_type: 'callout', _key: calloutKey, content: []}],
+      children: (
+        <>
+          <NodePlugin nodes={textBlockDepthsContainers} />
+          <InternalEditorEngineRefPlugin ref={editorEngineRef} />
+        </>
+      ),
+    })
+
+    await userEvent.click(locator)
+    const editorEngine = editorEngineRef.current!
+    await vi.waitFor(() => {
+      expect(editorEngine.focused).toEqual(true)
+    })
+
+    editorEngine.snapshot.context.value = [
+      {_type: 'callout', _key: calloutKey, content: []},
+    ]
+    inTestChange(editorEngine, () =>
+      selectOperationImplementation({
+        snapshot: editorEngine.snapshot,
+        operation: {
+          type: 'select',
+          editor: editorEngine,
+          at: {
+            anchor: {path: [{_key: calloutKey}, 'content'], offset: 0},
+            focus: {path: [{_key: calloutKey}, 'content'], offset: 0},
+          },
+        },
+      }),
+    )
+
+    expect(editorEngine.snapshot.context.selection).toEqual({
+      anchor: {path: [{_key: 'k0'}, 'content'], offset: 0},
+      focus: {path: [{_key: 'k0'}, 'content'], offset: 0},
+      backward: false,
+    })
+
+    editor.send({
+      type: 'apply',
+      patches: [
+        insert(
+          [
+            {
+              _type: 'block',
+              _key: blockKey,
+              style: 'normal',
+              markDefs: [],
+              children: [
+                {_type: 'span', _key: spanKey, text: 'foo', marks: []},
+              ],
+            },
+          ],
+          'before',
+          [{_key: calloutKey}, 'content', 0],
+        ),
+      ],
+    })
+
+    await expect.element(locator.getByText('foo')).toBeVisible()
+
+    expect(
+      DOMEditor.hasRange(editorEngine, {
+        anchor: {path: [{_key: calloutKey}, 'content'], offset: 0},
+        focus: {path: [{_key: calloutKey}, 'content'], offset: 0},
+      }),
+    ).toEqual(false)
+    await vi.waitFor(() => {
+      expect(editorEngine.snapshot.context.selection).toEqual({
+        anchor: {
+          path: [
+            {_key: 'k0'},
+            'content',
+            {_key: 'k1'},
+            'children',
+            {_key: 'k2'},
+          ],
+          offset: 0,
+        },
+        focus: {
+          path: [
+            {_key: 'k0'},
+            'content',
+            {_key: 'k1'},
+            'children',
+            {_key: 'k2'},
+          ],
+          offset: 0,
+        },
+        backward: false,
+      })
+    })
   })
 })

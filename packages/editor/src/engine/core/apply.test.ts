@@ -1461,6 +1461,90 @@ describe(`${apply.name} at index 0 of an empty array`, () => {
   })
 })
 
+describe(`${apply.name} with a field-point selection`, () => {
+  test('a collapsed `set.selection` from the root field point to a span applies and clears decorator state', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const editor = createBareEditor([
+      {
+        _type: 'block',
+        _key: blockKey,
+        children: [{_type: 'span', _key: spanKey, text: 'foo', marks: []}],
+        markDefs: [],
+        style: 'normal',
+      },
+    ])
+    const rootPoint = {path: [], offset: 0}
+    const spanPoint = {
+      path: [{_key: blockKey}, 'children', {_key: spanKey}],
+      offset: 0,
+    }
+    editor.snapshot.context.selection = {
+      anchor: rootPoint,
+      focus: rootPoint,
+      backward: false,
+    }
+    editor.snapshot.decoratorState = {strong: true}
+
+    inTestChange(editor, () =>
+      apply(editor, {
+        type: 'set.selection',
+        properties: {anchor: rootPoint, focus: rootPoint},
+        newProperties: {anchor: spanPoint, focus: spanPoint},
+      }),
+    )
+
+    expect(editor.snapshot.context.selection).toEqual({
+      anchor: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 0},
+      focus: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 0},
+      backward: false,
+    })
+    expect(editor.snapshot.decoratorState).toEqual({})
+  })
+
+  test('a collapsed `set.selection` from a span to the root field point applies and clears decorator state', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const editor = createBareEditor([
+      {
+        _type: 'block',
+        _key: blockKey,
+        children: [{_type: 'span', _key: spanKey, text: 'foo', marks: []}],
+        markDefs: [],
+        style: 'normal',
+      },
+    ])
+    const spanPoint = {
+      path: [{_key: blockKey}, 'children', {_key: spanKey}],
+      offset: 0,
+    }
+    const rootPoint = {path: [], offset: 0}
+    editor.snapshot.context.selection = {
+      anchor: spanPoint,
+      focus: spanPoint,
+      backward: false,
+    }
+    editor.snapshot.decoratorState = {strong: true}
+
+    inTestChange(editor, () =>
+      apply(editor, {
+        type: 'set.selection',
+        properties: {anchor: spanPoint, focus: spanPoint},
+        newProperties: {anchor: rootPoint, focus: rootPoint},
+      }),
+    )
+
+    expect(editor.snapshot.context.selection).toEqual({
+      anchor: {path: [], offset: 0},
+      focus: {path: [], offset: 0},
+      backward: false,
+    })
+    expect(editor.snapshot.decoratorState).toEqual({})
+  })
+})
+
 function createBareEditor(
   value: Array<PortableTextBlock>,
 ): PortableTextEditorEngine {
