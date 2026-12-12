@@ -1,59 +1,53 @@
-import type {KeyedSegment, PathSegment} from '@portabletext/patches'
+import type {PathSegment} from '@portabletext/patches'
 import {isKeyedSegment} from '@portabletext/traversal'
+import type {StepPath} from '../step-mapper'
 import {isRecord} from './is-record'
 
 export function arrayIndex(
   value: ReadonlyArray<unknown>,
   segment: PathSegment | undefined,
-  cache?: ArrayKeyCache,
 ): number {
   return typeof segment === 'number'
     ? segment < 0
       ? value.length + segment
       : segment
     : isKeyedSegment(segment)
-      ? cache
-        ? (getArrayKeys(value, cache).firstIndices.get(segment._key) ?? -1)
-        : value.findIndex(
-            (item) => isRecord(item) && item['_key'] === segment._key,
-          )
+      ? value.findIndex(
+          (item) => isRecord(item) && item['_key'] === segment._key,
+        )
       : -1
 }
 
-export type ArrayKeyCache = WeakMap<ReadonlyArray<unknown>, ArrayKeys>
-
-type ArrayKeys = {
-  firstIndices: Map<unknown, number>
-  segments: Array<number | KeyedSegment>
+/**
+ * Whether any entry of `value` is addressed by index rather than by key,
+ * which is what `arraySegments` reports with a numeric segment. Answers
+ * without building the segments, since the arrays checked are whole
+ * documents.
+ */
+export function hasIndexedEntry(value: ReadonlyArray<unknown>): boolean {
+  const seenKeys = new Set<string>()
+  for (const item of value) {
+    const key = isRecord(item) ? item['_key'] : undefined
+    if (typeof key !== 'string' || key === '' || seenKeys.has(key)) {
+      return true
+    }
+    seenKeys.add(key)
+  }
+  return false
 }
 
-export function getArrayKeys(
-  value: ReadonlyArray<unknown>,
-  cache: ArrayKeyCache,
-): ArrayKeys {
-  const cached = cache.get(value)
-  if (cached) {
-    return cached
-  }
-  const firstIndices = new Map<unknown, number>()
-  const segments: Array<number | KeyedSegment> = []
+export function arraySegments(value: ReadonlyArray<unknown>): StepPath {
+  const seenKeys = new Set<string>()
+  const segments: StepPath = []
   for (let index = 0; index < value.length; index++) {
     const item = value[index]
-    if (!isRecord(item)) {
-      segments.push(index)
-      continue
-    }
-    const key = item['_key']
-    if (!firstIndices.has(key)) {
-      firstIndices.set(key, index)
-      segments.push(
-        typeof key === 'string' && key !== '' ? {_key: key} : index,
-      )
+    const key = isRecord(item) ? item['_key'] : undefined
+    if (typeof key === 'string' && key !== '' && !seenKeys.has(key)) {
+      seenKeys.add(key)
+      segments.push({_key: key})
     } else {
       segments.push(index)
     }
   }
-  const keys = {firstIndices, segments}
-  cache.set(value, keys)
-  return keys
+  return segments
 }

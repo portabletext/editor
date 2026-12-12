@@ -2,13 +2,19 @@ import {readFileSync} from 'node:fs'
 import type {Patch} from '@portabletext/patches'
 import {
   compileSchema,
+  isSpan,
   type PortableTextBlock,
   type SchemaDefinition,
 } from '@portabletext/schema'
 import {createTestKeyGenerator} from '@portabletext/test'
+import {
+  compileContainers,
+  getNodes,
+  getTextBlock,
+  type ContainerDeclaration,
+} from '@portabletext/traversal'
 import {describe, expect, test} from 'vitest'
 import {interpretChange} from './interpret-change'
-import {walkNodes, collectRangePoints} from './lib/document'
 import {mapRange} from './map-range'
 import {mapPoint, type Point, type Step} from './step-mapper'
 
@@ -316,6 +322,11 @@ describe(`${mapRange.name} with explicit steps`, () => {
 })
 
 describe(`${mapRange.name} with deleted range endpoints`, () => {
+  const nestedContainers: Array<ContainerDeclaration> = [
+    {kind: 'container', type: 'callout', arrayField: 'content'},
+    {kind: 'container', type: 'aside', arrayField: 'content'},
+  ]
+
   test('a range starting in a deleted span shrinks to its surviving text in the next span', () => {
     const steps: Array<Step> = [
       {
@@ -507,12 +518,18 @@ describe(`${mapRange.name} with deleted range endpoints`, () => {
 
   test('collapses deleted selections at the surviving gap at container depth', () => {
     const withinSpan = readRangeCapture('delete-within-span@container')
+    const withinSpanSchema = compileSchema(withinSpan.schema)
+    const withinSpanContainers = compileContainers(
+      withinSpanSchema,
+      nestedContainers,
+    )
     expect
       .soft(
         mapRange(
           interpretChange(
             {
-              schema: compileSchema(withinSpan.schema),
+              schema: withinSpanSchema,
+              containers: withinSpanContainers,
               value: withinSpan.seedValue,
             },
             withinSpan.patches,
@@ -567,12 +584,18 @@ describe(`${mapRange.name} with deleted range endpoints`, () => {
     const typedAcrossBlocks = readRangeCapture(
       'range-type-across-blocks@container',
     )
+    const typedAcrossBlocksSchema = compileSchema(typedAcrossBlocks.schema)
+    const typedAcrossBlocksContainers = compileContainers(
+      typedAcrossBlocksSchema,
+      nestedContainers,
+    )
     expect
       .soft(
         mapRange(
           interpretChange(
             {
-              schema: compileSchema(typedAcrossBlocks.schema),
+              schema: typedAcrossBlocksSchema,
+              containers: typedAcrossBlocksContainers,
               value: typedAcrossBlocks.seedValue,
             },
             typedAcrossBlocks.patches,
@@ -627,12 +650,18 @@ describe(`${mapRange.name} with deleted range endpoints`, () => {
     const deletedAcrossBlocks = readRangeCapture(
       'range-delete-across-three-blocks@container',
     )
+    const deletedAcrossBlocksSchema = compileSchema(deletedAcrossBlocks.schema)
+    const deletedAcrossBlocksContainers = compileContainers(
+      deletedAcrossBlocksSchema,
+      nestedContainers,
+    )
     expect
       .soft(
         mapRange(
           interpretChange(
             {
-              schema: compileSchema(deletedAcrossBlocks.schema),
+              schema: deletedAcrossBlocksSchema,
+              containers: deletedAcrossBlocksContainers,
               value: deletedAcrossBlocks.seedValue,
             },
             deletedAcrossBlocks.patches,
@@ -687,12 +716,18 @@ describe(`${mapRange.name} with deleted range endpoints`, () => {
 
   test('collapses deleted selections at the surviving gap at nested depth', () => {
     const withinSpan = readRangeCapture('delete-within-span@nested')
+    const withinSpanSchema = compileSchema(withinSpan.schema)
+    const withinSpanContainers = compileContainers(
+      withinSpanSchema,
+      nestedContainers,
+    )
     expect
       .soft(
         mapRange(
           interpretChange(
             {
-              schema: compileSchema(withinSpan.schema),
+              schema: withinSpanSchema,
+              containers: withinSpanContainers,
               value: withinSpan.seedValue,
             },
             withinSpan.patches,
@@ -755,12 +790,18 @@ describe(`${mapRange.name} with deleted range endpoints`, () => {
     const typedAcrossBlocks = readRangeCapture(
       'range-type-across-blocks@nested',
     )
+    const typedAcrossBlocksSchema = compileSchema(typedAcrossBlocks.schema)
+    const typedAcrossBlocksContainers = compileContainers(
+      typedAcrossBlocksSchema,
+      nestedContainers,
+    )
     expect
       .soft(
         mapRange(
           interpretChange(
             {
-              schema: compileSchema(typedAcrossBlocks.schema),
+              schema: typedAcrossBlocksSchema,
+              containers: typedAcrossBlocksContainers,
               value: typedAcrossBlocks.seedValue,
             },
             typedAcrossBlocks.patches,
@@ -823,12 +864,18 @@ describe(`${mapRange.name} with deleted range endpoints`, () => {
     const deletedAcrossBlocks = readRangeCapture(
       'range-delete-across-three-blocks@nested',
     )
+    const deletedAcrossBlocksSchema = compileSchema(deletedAcrossBlocks.schema)
+    const deletedAcrossBlocksContainers = compileContainers(
+      deletedAcrossBlocksSchema,
+      nestedContainers,
+    )
     expect
       .soft(
         mapRange(
           interpretChange(
             {
-              schema: compileSchema(deletedAcrossBlocks.schema),
+              schema: deletedAcrossBlocksSchema,
+              containers: deletedAcrossBlocksContainers,
               value: deletedAcrossBlocks.seedValue,
             },
             deletedAcrossBlocks.patches,
@@ -1030,13 +1077,22 @@ test.each(['root', 'container', 'nested'])(
       `range-delete-across-three-blocks@${depth}`,
     )
     const schema = compileSchema(fixture.schema)
-    const points = collectRangePoints(fixture.seedValue, schema)
-    const middle = points[1]!
+    const containers = compileContainers(schema, [
+      {kind: 'container', type: 'callout', arrayField: 'content'},
+      {kind: 'container', type: 'aside', arrayField: 'content'},
+    ])
+    const spans = [
+      ...getNodes(
+        {context: {schema, containers, value: fixture.seedValue}},
+        {match: (node) => isSpan({schema}, node)},
+      ),
+    ]
+    const middle = {path: spans[1]!.path, offset: 0}
     const change = interpretChange(
-      {schema, value: fixture.seedValue},
+      {schema, containers, value: fixture.seedValue},
       fixture.patches,
     )
-    const gap = {path: points[0]!.path, offset: 2}
+    const gap = {path: spans[0]!.path, offset: 2}
     expect(mapRange(change, {anchor: middle, focus: middle})).toEqual({
       anchor: gap,
       focus: gap,
@@ -1051,15 +1107,27 @@ test.each(['root', 'container', 'nested'])(
       `range-delete-across-three-blocks@${depth}`,
     )
     const schema = compileSchema(fixture.schema)
-    const points = collectRangePoints(fixture.seedValue, schema)
-    const middle = points[1]!
-    const change = interpretChange({schema, value: fixture.seedValue}, [
-      {
-        type: 'diffMatchPatch',
-        path: [...middle.path, 'text'],
-        value: '@@ -1,3 +0,0 @@\n-bar\n',
-      },
+    const containers = compileContainers(schema, [
+      {kind: 'container', type: 'callout', arrayField: 'content'},
+      {kind: 'container', type: 'aside', arrayField: 'content'},
     ])
+    const spans = [
+      ...getNodes(
+        {context: {schema, containers, value: fixture.seedValue}},
+        {match: (node) => isSpan({schema}, node)},
+      ),
+    ]
+    const middle = {path: spans[1]!.path, offset: 0}
+    const change = interpretChange(
+      {schema, containers, value: fixture.seedValue},
+      [
+        {
+          type: 'diffMatchPatch',
+          path: [...middle.path, 'text'],
+          value: '@@ -1,3 +0,0 @@\n-bar\n',
+        },
+      ],
+    )
     const gap = {path: middle.path, offset: 0}
     expect(
       mapRange(change, {
@@ -1082,26 +1150,30 @@ test.each(['root', 'container', 'nested'])(
       ...fixture.schema,
       inlineObjects: [{name: 'stock'}],
     })
-    const points = collectRangePoints(fixture.seedValue, schema)
-    const middle = points[1]!
-    const parentPath = middle.path.slice(0, -2)
-    const parent = walkNodes(fixture.seedValue, [], schema).find(
-      ({path}) => JSON.stringify(path) === JSON.stringify(parentPath),
-    )!
-    parent.node['children'] = [
+    const containers = compileContainers(schema, [
+      {kind: 'container', type: 'callout', arrayField: 'content'},
+      {kind: 'container', type: 'aside', arrayField: 'content'},
+    ])
+    const snapshot = {context: {schema, containers, value: fixture.seedValue}}
+    const spans = [
+      ...getNodes(snapshot, {match: (node) => isSpan({schema}, node)}),
+    ]
+    const parentPath = spans[1]!.path.slice(0, -2)
+    const parent = getTextBlock(snapshot, parentPath)!
+    parent.node.children = [
       {_type: 'stock', _key: inlineKey},
       {_type: 'span', _key: keyGenerator(), text: 'bar', marks: []},
     ]
     const change = interpretChange(
-      {schema, value: fixture.seedValue},
+      {schema, containers, value: fixture.seedValue},
       fixture.patches,
     )
-    const start = {path: points[0]!.path, offset: 1}
+    const start = {path: spans[0]!.path, offset: 1}
     const inline = {
       path: [...parentPath, 'children', {_key: inlineKey}],
       offset: 0,
     }
-    const end = {path: points[0]!.path, offset: 2}
+    const end = {path: spans[0]!.path, offset: 2}
     expect(mapRange(change, {anchor: start, focus: inline})).toEqual({
       anchor: start,
       focus: end,
@@ -1120,27 +1192,34 @@ test.each(['root', 'container', 'nested'])(
       ...fixture.schema,
       inlineObjects: [{name: 'stock'}],
     })
-    const points = collectRangePoints(fixture.seedValue, schema)
-    const first = points[0]!
-    const parentPath = first.path.slice(0, -2)
-    const parent = walkNodes(fixture.seedValue, [], schema).find(
-      ({path}) => JSON.stringify(path) === JSON.stringify(parentPath),
-    )!
+    const containers = compileContainers(schema, [
+      {kind: 'container', type: 'callout', arrayField: 'content'},
+      {kind: 'container', type: 'aside', arrayField: 'content'},
+    ])
+    const snapshot = {context: {schema, containers, value: fixture.seedValue}}
+    const [first] = getNodes(snapshot, {
+      match: (node) => isSpan({schema}, node),
+    })
+    const parentPath = first!.path.slice(0, -2)
+    const parent = getTextBlock(snapshot, parentPath)!
     const keyGenerator = createTestKeyGenerator('inline')
     const inlineKey = keyGenerator()
     const spanKey = keyGenerator()
-    parent.node['children'] = [
+    parent.node.children = [
       {_type: 'stock', _key: inlineKey},
       {_type: 'span', _key: spanKey, text: 'bar', marks: []},
     ]
     const path = [...parentPath, 'children', {_key: spanKey}]
-    const change = interpretChange({schema, value: fixture.seedValue}, [
-      {
-        type: 'diffMatchPatch',
-        path: [...path, 'text'],
-        value: '@@ -1,3 +1,4 @@\n+X\n bar\n',
-      },
-    ])
+    const change = interpretChange(
+      {schema, containers, value: fixture.seedValue},
+      [
+        {
+          type: 'diffMatchPatch',
+          path: [...path, 'text'],
+          value: '@@ -1,3 +1,4 @@\n+X\n bar\n',
+        },
+      ],
+    )
     const inline = {
       path: [...parentPath, 'children', {_key: inlineKey}],
       offset: 0,
@@ -1158,43 +1237,55 @@ test.each(['root', 'container', 'nested'])(
   },
 )
 
-test.each(['root', 'container', 'nested'])(
-  'keeps a removed span gap in its surviving block at %s depth',
-  (depth) => {
-    const fixture = readRangeCapture(
-      `range-delete-across-three-blocks@${depth}`,
-    )
-    const schema = compileSchema(fixture.schema)
-    const points = collectRangePoints(fixture.seedValue, schema)
-    const middle = points[1]!
-    const parentPath = middle.path.slice(0, -2)
+test.each([
+  {
+    depth: 'root',
+    parentPath: [{_key: 'k2'}],
+    middlePath: [{_key: 'k2'}, 'children', {_key: 'k3'}],
+  },
+  {
+    depth: 'container',
+    parentPath: [{_key: 'k6'}, 'content', {_key: 'k2'}],
+    middlePath: [
+      {_key: 'k6'},
+      'content',
+      {_key: 'k2'},
+      'children',
+      {_key: 'k3'},
+    ],
+  },
+  {
+    depth: 'nested',
+    parentPath: [
+      {_key: 'k7'},
+      'content',
+      {_key: 'k6'},
+      'content',
+      {_key: 'k2'},
+    ],
+    middlePath: [
+      {_key: 'k7'},
+      'content',
+      {_key: 'k6'},
+      'content',
+      {_key: 'k2'},
+      'children',
+      {_key: 'k3'},
+    ],
+  },
+])(
+  'keeps a removed span gap in its surviving block at $depth depth',
+  ({parentPath, middlePath}) => {
     const keyGenerator = createTestKeyGenerator('gap')
     const spanKey = keyGenerator()
-    const parent = walkNodes(fixture.seedValue, [], schema).find(
-      ({path}) => JSON.stringify(path) === JSON.stringify(parentPath),
-    )!
-    const child = {_type: 'span', _key: spanKey, text: 'baz', marks: []}
-    const original = points[1]!.path.at(-1)
-    if (typeof original !== 'object') {
-      throw new Error('Expected a keyed span')
-    }
-    parent.node['children'] = [
-      {_type: 'span', _key: original._key, text: 'bar', marks: []},
-      child,
-    ]
-    const after = structuredClone(fixture.seedValue)
-    const afterParent = walkNodes(after, [], schema).find(
-      ({path}) => JSON.stringify(path) === JSON.stringify(parentPath),
-    )!
-    afterParent.node['children'] = [child]
     const gap = {path: [...parentPath, 'children', {_key: spanKey}], offset: 0}
     const change: Array<Step> = [
-      {type: 'remove.node', nearest: gap, path: middle.path},
+      {type: 'remove.node', nearest: gap, path: middlePath},
     ]
     expect(
       mapRange(change, {
-        anchor: {path: middle.path, offset: 0},
-        focus: {path: middle.path, offset: 3},
+        anchor: {path: middlePath, offset: 0},
+        focus: {path: middlePath, offset: 3},
       }),
     ).toEqual({anchor: gap, focus: gap})
   },
@@ -1235,9 +1326,14 @@ test.each(['root', 'container', 'nested'])(
         mutations: Array<{patches: Array<Patch>}>
         points: {left: Point; inline: Point; right: Point}
       }
+      const schema = compileSchema(capture.schemaDefinition)
+      const containers = compileContainers(schema, [
+        {kind: 'container', type: 'callout', arrayField: 'content'},
+      ])
       const change = interpretChange(
         {
-          schema: compileSchema(capture.schemaDefinition),
+          schema,
+          containers,
           value: capture.before,
         },
         capture.mutations.flatMap((mutation) => mutation.patches),
@@ -1269,10 +1365,15 @@ test.each(['root', 'container', 'nested'])(
 test('nearest merged gap annotation-remove root', () => {
   const fixture = readRangeCapture('annotation-remove@root')
   const schema = compileSchema(fixture.schema)
-  const points = collectRangePoints(fixture.seedValue, schema)
-  const start = {path: points[1]!.path, offset: 3}
-  const end = {path: points[2]!.path, offset: 0}
-  const expected = {path: points[0]!.path, offset: 7}
+  const spans = [
+    ...getNodes(
+      {context: {schema, containers: new Map(), value: fixture.seedValue}},
+      {match: (node) => isSpan({schema}, node)},
+    ),
+  ]
+  const start = {path: spans[1]!.path, offset: 3}
+  const end = {path: spans[2]!.path, offset: 0}
+  const expected = {path: spans[0]!.path, offset: 7}
   const change = interpretChange(
     {schema, value: fixture.seedValue},
     fixture.patches,
@@ -1291,10 +1392,15 @@ test('nearest merged gap annotation-remove root', () => {
 test('nearest merged gap decorator-remove-whole-span root', () => {
   const fixture = readRangeCapture('decorator-remove-whole-span@root')
   const schema = compileSchema(fixture.schema)
-  const points = collectRangePoints(fixture.seedValue, schema)
-  const start = {path: points[1]!.path, offset: 3}
-  const end = {path: points[2]!.path, offset: 0}
-  const expected = {path: points[0]!.path, offset: 7}
+  const spans = [
+    ...getNodes(
+      {context: {schema, containers: new Map(), value: fixture.seedValue}},
+      {match: (node) => isSpan({schema}, node)},
+    ),
+  ]
+  const start = {path: spans[1]!.path, offset: 3}
+  const end = {path: spans[2]!.path, offset: 0}
+  const expected = {path: spans[0]!.path, offset: 7}
   const change = interpretChange(
     {schema, value: fixture.seedValue},
     fixture.patches,
@@ -1311,28 +1417,9 @@ test('nearest merged gap decorator-remove-whole-span root', () => {
 })
 
 test('nearest removed span root', () => {
-  const fixture = readRangeCapture('type-text@root')
-  const schema = compileSchema(fixture.schema)
-  const first = collectRangePoints(fixture.seedValue, schema)[0]!
-  const parentPath = first.path.slice(0, -2)
-  const parent = walkNodes(fixture.seedValue, [], schema).find(
-    ({path}) => JSON.stringify(path) === JSON.stringify(parentPath),
-  )!
+  const parentPath = [{_key: 'k0'}]
   const keyGenerator = createTestKeyGenerator('gap')
   const keys = [keyGenerator(), keyGenerator(), keyGenerator(), keyGenerator()]
-  parent.node['children'] = keys.map((key) => ({
-    _type: 'span',
-    _key: key,
-    text: 'foo',
-    marks: [],
-  }))
-  const after = structuredClone(fixture.seedValue)
-  const afterParent = walkNodes(after, [], schema).find(
-    ({path}) => JSON.stringify(path) === JSON.stringify(parentPath),
-  )!
-  afterParent.node['children'] = keys
-    .filter((_, index) => index !== 2)
-    .map((key) => ({_type: 'span', _key: key, text: 'foo', marks: []}))
   const path = [...parentPath, 'children', {_key: keys[2]!}]
   const expected = {
     path: [...parentPath, 'children', {_key: keys[1]!}],
@@ -1353,16 +1440,19 @@ test('surviving inline object unrelated root', () => {
     ...fixture.schema,
     inlineObjects: [{name: 'stock'}],
   })
-  const points = collectRangePoints(fixture.seedValue, schema)
-  const parentPath = points[0]!.path.slice(0, -2)
-  const parent = walkNodes(fixture.seedValue, [], schema).find(
-    ({path}) => JSON.stringify(path) === JSON.stringify(parentPath),
-  )!
+  const snapshot = {
+    context: {schema, containers: new Map(), value: fixture.seedValue},
+  }
+  const spans = [
+    ...getNodes(snapshot, {match: (node) => isSpan({schema}, node)}),
+  ]
+  const parentPath = spans[0]!.path.slice(0, -2)
+  const parent = getTextBlock(snapshot, parentPath)!
   const keyGenerator = createTestKeyGenerator('inline')
   const firstKey = keyGenerator()
   const inlineKey = keyGenerator()
   const lastKey = keyGenerator()
-  parent.node['children'] = [
+  parent.node.children = [
     {_type: 'span', _key: firstKey, text: 'foo', marks: []},
     {_type: 'stock', _key: inlineKey},
     {_type: 'span', _key: lastKey, text: 'bar', marks: []},
@@ -1375,7 +1465,7 @@ test('surviving inline object unrelated root', () => {
   const change = interpretChange({schema, value: fixture.seedValue}, [
     {
       type: 'diffMatchPatch',
-      path: [...points[1]!.path, 'text'],
+      path: [...spans[1]!.path, 'text'],
       value: '@@ -1,3 +1,4 @@\n+X\n bar\n',
     },
   ])
@@ -1402,16 +1492,19 @@ test('surviving inline object adjacent root', () => {
     ...fixture.schema,
     inlineObjects: [{name: 'stock'}],
   })
-  const points = collectRangePoints(fixture.seedValue, schema)
-  const parentPath = points[0]!.path.slice(0, -2)
-  const parent = walkNodes(fixture.seedValue, [], schema).find(
-    ({path}) => JSON.stringify(path) === JSON.stringify(parentPath),
-  )!
+  const snapshot = {
+    context: {schema, containers: new Map(), value: fixture.seedValue},
+  }
+  const spans = [
+    ...getNodes(snapshot, {match: (node) => isSpan({schema}, node)}),
+  ]
+  const parentPath = spans[0]!.path.slice(0, -2)
+  const parent = getTextBlock(snapshot, parentPath)!
   const keyGenerator = createTestKeyGenerator('inline')
   const firstKey = keyGenerator()
   const inlineKey = keyGenerator()
   const lastKey = keyGenerator()
-  parent.node['children'] = [
+  parent.node.children = [
     {_type: 'span', _key: firstKey, text: 'foo', marks: []},
     {_type: 'stock', _key: inlineKey},
     {_type: 'span', _key: lastKey, text: 'bar', marks: []},
@@ -1448,10 +1541,15 @@ test('surviving inline object adjacent root', () => {
 test('removed block path collapsed root', () => {
   const fixture = readRangeCapture('range-delete-across-three-blocks@root')
   const schema = compileSchema(fixture.schema)
-  const points = collectRangePoints(fixture.seedValue, schema)
-  const removed = {path: points[1]!.path.slice(0, -2), offset: 0}
+  const spans = [
+    ...getNodes(
+      {context: {schema, containers: new Map(), value: fixture.seedValue}},
+      {match: (node) => isSpan({schema}, node)},
+    ),
+  ]
+  const removed = {path: spans[1]!.path.slice(0, -2), offset: 0}
   const start = removed
-  const gap = {path: points[0]!.path, offset: 2}
+  const gap = {path: spans[0]!.path, offset: 2}
   const change = interpretChange(
     {schema, value: fixture.seedValue},
     fixture.patches,
@@ -1465,10 +1563,15 @@ test('removed block path collapsed root', () => {
 test('removed block path range root', () => {
   const fixture = readRangeCapture('range-delete-across-three-blocks@root')
   const schema = compileSchema(fixture.schema)
-  const points = collectRangePoints(fixture.seedValue, schema)
-  const removed = {path: points[1]!.path.slice(0, -2), offset: 0}
-  const start = {path: points[0]!.path, offset: 1}
-  const gap = {path: points[0]!.path, offset: 2}
+  const spans = [
+    ...getNodes(
+      {context: {schema, containers: new Map(), value: fixture.seedValue}},
+      {match: (node) => isSpan({schema}, node)},
+    ),
+  ]
+  const removed = {path: spans[1]!.path.slice(0, -2), offset: 0}
+  const start = {path: spans[0]!.path, offset: 1}
+  const gap = {path: spans[0]!.path, offset: 2}
   const change = interpretChange(
     {schema, value: fixture.seedValue},
     fixture.patches,
@@ -1482,12 +1585,21 @@ test('removed block path range root', () => {
 test('nearest merged gap annotation-remove container', () => {
   const fixture = readRangeCapture('annotation-remove@container')
   const schema = compileSchema(fixture.schema)
-  const points = collectRangePoints(fixture.seedValue, schema)
-  const start = {path: points[1]!.path, offset: 3}
-  const end = {path: points[2]!.path, offset: 0}
-  const expected = {path: points[0]!.path, offset: 7}
+  const containers = compileContainers(schema, [
+    {kind: 'container', type: 'callout', arrayField: 'content'},
+    {kind: 'container', type: 'aside', arrayField: 'content'},
+  ])
+  const spans = [
+    ...getNodes(
+      {context: {schema, containers, value: fixture.seedValue}},
+      {match: (node) => isSpan({schema}, node)},
+    ),
+  ]
+  const start = {path: spans[1]!.path, offset: 3}
+  const end = {path: spans[2]!.path, offset: 0}
+  const expected = {path: spans[0]!.path, offset: 7}
   const change = interpretChange(
-    {schema, value: fixture.seedValue},
+    {schema, containers, value: fixture.seedValue},
     fixture.patches,
   )
   expect(mapRange(change, {anchor: start, focus: end})).toEqual({
@@ -1504,12 +1616,21 @@ test('nearest merged gap annotation-remove container', () => {
 test('nearest merged gap decorator-remove-whole-span container', () => {
   const fixture = readRangeCapture('decorator-remove-whole-span@container')
   const schema = compileSchema(fixture.schema)
-  const points = collectRangePoints(fixture.seedValue, schema)
-  const start = {path: points[1]!.path, offset: 3}
-  const end = {path: points[2]!.path, offset: 0}
-  const expected = {path: points[0]!.path, offset: 7}
+  const containers = compileContainers(schema, [
+    {kind: 'container', type: 'callout', arrayField: 'content'},
+    {kind: 'container', type: 'aside', arrayField: 'content'},
+  ])
+  const spans = [
+    ...getNodes(
+      {context: {schema, containers, value: fixture.seedValue}},
+      {match: (node) => isSpan({schema}, node)},
+    ),
+  ]
+  const start = {path: spans[1]!.path, offset: 3}
+  const end = {path: spans[2]!.path, offset: 0}
+  const expected = {path: spans[0]!.path, offset: 7}
   const change = interpretChange(
-    {schema, value: fixture.seedValue},
+    {schema, containers, value: fixture.seedValue},
     fixture.patches,
   )
   expect(mapRange(change, {anchor: start, focus: end})).toEqual({
@@ -1524,28 +1645,9 @@ test('nearest merged gap decorator-remove-whole-span container', () => {
 })
 
 test('nearest removed span container', () => {
-  const fixture = readRangeCapture('type-text@container')
-  const schema = compileSchema(fixture.schema)
-  const first = collectRangePoints(fixture.seedValue, schema)[0]!
-  const parentPath = first.path.slice(0, -2)
-  const parent = walkNodes(fixture.seedValue, [], schema).find(
-    ({path}) => JSON.stringify(path) === JSON.stringify(parentPath),
-  )!
+  const parentPath = [{_key: 'k2'}, 'content', {_key: 'k0'}]
   const keyGenerator = createTestKeyGenerator('gap')
   const keys = [keyGenerator(), keyGenerator(), keyGenerator(), keyGenerator()]
-  parent.node['children'] = keys.map((key) => ({
-    _type: 'span',
-    _key: key,
-    text: 'foo',
-    marks: [],
-  }))
-  const after = structuredClone(fixture.seedValue)
-  const afterParent = walkNodes(after, [], schema).find(
-    ({path}) => JSON.stringify(path) === JSON.stringify(parentPath),
-  )!
-  afterParent.node['children'] = keys
-    .filter((_, index) => index !== 2)
-    .map((key) => ({_type: 'span', _key: key, text: 'foo', marks: []}))
   const path = [...parentPath, 'children', {_key: keys[2]!}]
   const expected = {
     path: [...parentPath, 'children', {_key: keys[1]!}],
@@ -1566,16 +1668,21 @@ test('surviving inline object unrelated container', () => {
     ...fixture.schema,
     inlineObjects: [{name: 'stock'}],
   })
-  const points = collectRangePoints(fixture.seedValue, schema)
-  const parentPath = points[0]!.path.slice(0, -2)
-  const parent = walkNodes(fixture.seedValue, [], schema).find(
-    ({path}) => JSON.stringify(path) === JSON.stringify(parentPath),
-  )!
+  const containers = compileContainers(schema, [
+    {kind: 'container', type: 'callout', arrayField: 'content'},
+    {kind: 'container', type: 'aside', arrayField: 'content'},
+  ])
+  const snapshot = {context: {schema, containers, value: fixture.seedValue}}
+  const spans = [
+    ...getNodes(snapshot, {match: (node) => isSpan({schema}, node)}),
+  ]
+  const parentPath = spans[0]!.path.slice(0, -2)
+  const parent = getTextBlock(snapshot, parentPath)!
   const keyGenerator = createTestKeyGenerator('inline')
   const firstKey = keyGenerator()
   const inlineKey = keyGenerator()
   const lastKey = keyGenerator()
-  parent.node['children'] = [
+  parent.node.children = [
     {_type: 'span', _key: firstKey, text: 'foo', marks: []},
     {_type: 'stock', _key: inlineKey},
     {_type: 'span', _key: lastKey, text: 'bar', marks: []},
@@ -1585,13 +1692,16 @@ test('surviving inline object unrelated container', () => {
     offset: 0,
   }
   const end = {path: [...parentPath, 'children', {_key: lastKey}], offset: 0}
-  const change = interpretChange({schema, value: fixture.seedValue}, [
-    {
-      type: 'diffMatchPatch',
-      path: [...points[1]!.path, 'text'],
-      value: '@@ -1,3 +1,4 @@\n+X\n bar\n',
-    },
-  ])
+  const change = interpretChange(
+    {schema, containers, value: fixture.seedValue},
+    [
+      {
+        type: 'diffMatchPatch',
+        path: [...spans[1]!.path, 'text'],
+        value: '@@ -1,3 +1,4 @@\n+X\n bar\n',
+      },
+    ],
+  )
   expect(mapRange(change, {anchor: inline, focus: end})).toEqual({
     anchor: inline,
     focus: end,
@@ -1615,16 +1725,21 @@ test('surviving inline object adjacent container', () => {
     ...fixture.schema,
     inlineObjects: [{name: 'stock'}],
   })
-  const points = collectRangePoints(fixture.seedValue, schema)
-  const parentPath = points[0]!.path.slice(0, -2)
-  const parent = walkNodes(fixture.seedValue, [], schema).find(
-    ({path}) => JSON.stringify(path) === JSON.stringify(parentPath),
-  )!
+  const containers = compileContainers(schema, [
+    {kind: 'container', type: 'callout', arrayField: 'content'},
+    {kind: 'container', type: 'aside', arrayField: 'content'},
+  ])
+  const snapshot = {context: {schema, containers, value: fixture.seedValue}}
+  const spans = [
+    ...getNodes(snapshot, {match: (node) => isSpan({schema}, node)}),
+  ]
+  const parentPath = spans[0]!.path.slice(0, -2)
+  const parent = getTextBlock(snapshot, parentPath)!
   const keyGenerator = createTestKeyGenerator('inline')
   const firstKey = keyGenerator()
   const inlineKey = keyGenerator()
   const lastKey = keyGenerator()
-  parent.node['children'] = [
+  parent.node.children = [
     {_type: 'span', _key: firstKey, text: 'foo', marks: []},
     {_type: 'stock', _key: inlineKey},
     {_type: 'span', _key: lastKey, text: 'bar', marks: []},
@@ -1634,13 +1749,16 @@ test('surviving inline object adjacent container', () => {
     offset: 0,
   }
   const end = {path: [...parentPath, 'children', {_key: lastKey}], offset: 0}
-  const change = interpretChange({schema, value: fixture.seedValue}, [
-    {
-      type: 'diffMatchPatch',
-      path: [...end.path, 'text'],
-      value: '@@ -1,3 +1,4 @@\n+X\n bar\n',
-    },
-  ])
+  const change = interpretChange(
+    {schema, containers, value: fixture.seedValue},
+    [
+      {
+        type: 'diffMatchPatch',
+        path: [...end.path, 'text'],
+        value: '@@ -1,3 +1,4 @@\n+X\n bar\n',
+      },
+    ],
+  )
   expect(mapRange(change, {anchor: inline, focus: end})).toEqual({
     anchor: inline,
     focus: end,
@@ -1661,12 +1779,21 @@ test('surviving inline object adjacent container', () => {
 test('removed block path collapsed container', () => {
   const fixture = readRangeCapture('range-delete-across-three-blocks@container')
   const schema = compileSchema(fixture.schema)
-  const points = collectRangePoints(fixture.seedValue, schema)
-  const removed = {path: points[1]!.path.slice(0, -2), offset: 0}
+  const containers = compileContainers(schema, [
+    {kind: 'container', type: 'callout', arrayField: 'content'},
+    {kind: 'container', type: 'aside', arrayField: 'content'},
+  ])
+  const spans = [
+    ...getNodes(
+      {context: {schema, containers, value: fixture.seedValue}},
+      {match: (node) => isSpan({schema}, node)},
+    ),
+  ]
+  const removed = {path: spans[1]!.path.slice(0, -2), offset: 0}
   const start = removed
-  const gap = {path: points[0]!.path, offset: 2}
+  const gap = {path: spans[0]!.path, offset: 2}
   const change = interpretChange(
-    {schema, value: fixture.seedValue},
+    {schema, containers, value: fixture.seedValue},
     fixture.patches,
   )
   expect(mapRange(change, {anchor: start, focus: removed})).toEqual({
@@ -1678,12 +1805,21 @@ test('removed block path collapsed container', () => {
 test('removed block path range container', () => {
   const fixture = readRangeCapture('range-delete-across-three-blocks@container')
   const schema = compileSchema(fixture.schema)
-  const points = collectRangePoints(fixture.seedValue, schema)
-  const removed = {path: points[1]!.path.slice(0, -2), offset: 0}
-  const start = {path: points[0]!.path, offset: 1}
-  const gap = {path: points[0]!.path, offset: 2}
+  const containers = compileContainers(schema, [
+    {kind: 'container', type: 'callout', arrayField: 'content'},
+    {kind: 'container', type: 'aside', arrayField: 'content'},
+  ])
+  const spans = [
+    ...getNodes(
+      {context: {schema, containers, value: fixture.seedValue}},
+      {match: (node) => isSpan({schema}, node)},
+    ),
+  ]
+  const removed = {path: spans[1]!.path.slice(0, -2), offset: 0}
+  const start = {path: spans[0]!.path, offset: 1}
+  const gap = {path: spans[0]!.path, offset: 2}
   const change = interpretChange(
-    {schema, value: fixture.seedValue},
+    {schema, containers, value: fixture.seedValue},
     fixture.patches,
   )
   expect(mapRange(change, {anchor: start, focus: removed})).toEqual({
@@ -1695,12 +1831,21 @@ test('removed block path range container', () => {
 test('nearest merged gap annotation-remove nested', () => {
   const fixture = readRangeCapture('annotation-remove@nested')
   const schema = compileSchema(fixture.schema)
-  const points = collectRangePoints(fixture.seedValue, schema)
-  const start = {path: points[1]!.path, offset: 3}
-  const end = {path: points[2]!.path, offset: 0}
-  const expected = {path: points[0]!.path, offset: 7}
+  const containers = compileContainers(schema, [
+    {kind: 'container', type: 'callout', arrayField: 'content'},
+    {kind: 'container', type: 'aside', arrayField: 'content'},
+  ])
+  const spans = [
+    ...getNodes(
+      {context: {schema, containers, value: fixture.seedValue}},
+      {match: (node) => isSpan({schema}, node)},
+    ),
+  ]
+  const start = {path: spans[1]!.path, offset: 3}
+  const end = {path: spans[2]!.path, offset: 0}
+  const expected = {path: spans[0]!.path, offset: 7}
   const change = interpretChange(
-    {schema, value: fixture.seedValue},
+    {schema, containers, value: fixture.seedValue},
     fixture.patches,
   )
   expect(mapRange(change, {anchor: start, focus: end})).toEqual({
@@ -1717,12 +1862,21 @@ test('nearest merged gap annotation-remove nested', () => {
 test('nearest merged gap decorator-remove-whole-span nested', () => {
   const fixture = readRangeCapture('decorator-remove-whole-span@nested')
   const schema = compileSchema(fixture.schema)
-  const points = collectRangePoints(fixture.seedValue, schema)
-  const start = {path: points[1]!.path, offset: 3}
-  const end = {path: points[2]!.path, offset: 0}
-  const expected = {path: points[0]!.path, offset: 7}
+  const containers = compileContainers(schema, [
+    {kind: 'container', type: 'callout', arrayField: 'content'},
+    {kind: 'container', type: 'aside', arrayField: 'content'},
+  ])
+  const spans = [
+    ...getNodes(
+      {context: {schema, containers, value: fixture.seedValue}},
+      {match: (node) => isSpan({schema}, node)},
+    ),
+  ]
+  const start = {path: spans[1]!.path, offset: 3}
+  const end = {path: spans[2]!.path, offset: 0}
+  const expected = {path: spans[0]!.path, offset: 7}
   const change = interpretChange(
-    {schema, value: fixture.seedValue},
+    {schema, containers, value: fixture.seedValue},
     fixture.patches,
   )
   expect(mapRange(change, {anchor: start, focus: end})).toEqual({
@@ -1737,28 +1891,15 @@ test('nearest merged gap decorator-remove-whole-span nested', () => {
 })
 
 test('nearest removed span nested', () => {
-  const fixture = readRangeCapture('type-text@nested')
-  const schema = compileSchema(fixture.schema)
-  const first = collectRangePoints(fixture.seedValue, schema)[0]!
-  const parentPath = first.path.slice(0, -2)
-  const parent = walkNodes(fixture.seedValue, [], schema).find(
-    ({path}) => JSON.stringify(path) === JSON.stringify(parentPath),
-  )!
+  const parentPath = [
+    {_key: 'k3'},
+    'content',
+    {_key: 'k2'},
+    'content',
+    {_key: 'k0'},
+  ]
   const keyGenerator = createTestKeyGenerator('gap')
   const keys = [keyGenerator(), keyGenerator(), keyGenerator(), keyGenerator()]
-  parent.node['children'] = keys.map((key) => ({
-    _type: 'span',
-    _key: key,
-    text: 'foo',
-    marks: [],
-  }))
-  const after = structuredClone(fixture.seedValue)
-  const afterParent = walkNodes(after, [], schema).find(
-    ({path}) => JSON.stringify(path) === JSON.stringify(parentPath),
-  )!
-  afterParent.node['children'] = keys
-    .filter((_, index) => index !== 2)
-    .map((key) => ({_type: 'span', _key: key, text: 'foo', marks: []}))
   const path = [...parentPath, 'children', {_key: keys[2]!}]
   const expected = {
     path: [...parentPath, 'children', {_key: keys[1]!}],
@@ -1779,16 +1920,21 @@ test('surviving inline object unrelated nested', () => {
     ...fixture.schema,
     inlineObjects: [{name: 'stock'}],
   })
-  const points = collectRangePoints(fixture.seedValue, schema)
-  const parentPath = points[0]!.path.slice(0, -2)
-  const parent = walkNodes(fixture.seedValue, [], schema).find(
-    ({path}) => JSON.stringify(path) === JSON.stringify(parentPath),
-  )!
+  const containers = compileContainers(schema, [
+    {kind: 'container', type: 'callout', arrayField: 'content'},
+    {kind: 'container', type: 'aside', arrayField: 'content'},
+  ])
+  const snapshot = {context: {schema, containers, value: fixture.seedValue}}
+  const spans = [
+    ...getNodes(snapshot, {match: (node) => isSpan({schema}, node)}),
+  ]
+  const parentPath = spans[0]!.path.slice(0, -2)
+  const parent = getTextBlock(snapshot, parentPath)!
   const keyGenerator = createTestKeyGenerator('inline')
   const firstKey = keyGenerator()
   const inlineKey = keyGenerator()
   const lastKey = keyGenerator()
-  parent.node['children'] = [
+  parent.node.children = [
     {_type: 'span', _key: firstKey, text: 'foo', marks: []},
     {_type: 'stock', _key: inlineKey},
     {_type: 'span', _key: lastKey, text: 'bar', marks: []},
@@ -1798,13 +1944,16 @@ test('surviving inline object unrelated nested', () => {
     offset: 0,
   }
   const end = {path: [...parentPath, 'children', {_key: lastKey}], offset: 0}
-  const change = interpretChange({schema, value: fixture.seedValue}, [
-    {
-      type: 'diffMatchPatch',
-      path: [...points[1]!.path, 'text'],
-      value: '@@ -1,3 +1,4 @@\n+X\n bar\n',
-    },
-  ])
+  const change = interpretChange(
+    {schema, containers, value: fixture.seedValue},
+    [
+      {
+        type: 'diffMatchPatch',
+        path: [...spans[1]!.path, 'text'],
+        value: '@@ -1,3 +1,4 @@\n+X\n bar\n',
+      },
+    ],
+  )
   expect(mapRange(change, {anchor: inline, focus: end})).toEqual({
     anchor: inline,
     focus: end,
@@ -1828,16 +1977,21 @@ test('surviving inline object adjacent nested', () => {
     ...fixture.schema,
     inlineObjects: [{name: 'stock'}],
   })
-  const points = collectRangePoints(fixture.seedValue, schema)
-  const parentPath = points[0]!.path.slice(0, -2)
-  const parent = walkNodes(fixture.seedValue, [], schema).find(
-    ({path}) => JSON.stringify(path) === JSON.stringify(parentPath),
-  )!
+  const containers = compileContainers(schema, [
+    {kind: 'container', type: 'callout', arrayField: 'content'},
+    {kind: 'container', type: 'aside', arrayField: 'content'},
+  ])
+  const snapshot = {context: {schema, containers, value: fixture.seedValue}}
+  const spans = [
+    ...getNodes(snapshot, {match: (node) => isSpan({schema}, node)}),
+  ]
+  const parentPath = spans[0]!.path.slice(0, -2)
+  const parent = getTextBlock(snapshot, parentPath)!
   const keyGenerator = createTestKeyGenerator('inline')
   const firstKey = keyGenerator()
   const inlineKey = keyGenerator()
   const lastKey = keyGenerator()
-  parent.node['children'] = [
+  parent.node.children = [
     {_type: 'span', _key: firstKey, text: 'foo', marks: []},
     {_type: 'stock', _key: inlineKey},
     {_type: 'span', _key: lastKey, text: 'bar', marks: []},
@@ -1847,13 +2001,16 @@ test('surviving inline object adjacent nested', () => {
     offset: 0,
   }
   const end = {path: [...parentPath, 'children', {_key: lastKey}], offset: 0}
-  const change = interpretChange({schema, value: fixture.seedValue}, [
-    {
-      type: 'diffMatchPatch',
-      path: [...end.path, 'text'],
-      value: '@@ -1,3 +1,4 @@\n+X\n bar\n',
-    },
-  ])
+  const change = interpretChange(
+    {schema, containers, value: fixture.seedValue},
+    [
+      {
+        type: 'diffMatchPatch',
+        path: [...end.path, 'text'],
+        value: '@@ -1,3 +1,4 @@\n+X\n bar\n',
+      },
+    ],
+  )
   expect(mapRange(change, {anchor: inline, focus: end})).toEqual({
     anchor: inline,
     focus: end,
@@ -1874,12 +2031,21 @@ test('surviving inline object adjacent nested', () => {
 test('removed block path collapsed nested', () => {
   const fixture = readRangeCapture('range-delete-across-three-blocks@nested')
   const schema = compileSchema(fixture.schema)
-  const points = collectRangePoints(fixture.seedValue, schema)
-  const removed = {path: points[1]!.path.slice(0, -2), offset: 0}
+  const containers = compileContainers(schema, [
+    {kind: 'container', type: 'callout', arrayField: 'content'},
+    {kind: 'container', type: 'aside', arrayField: 'content'},
+  ])
+  const spans = [
+    ...getNodes(
+      {context: {schema, containers, value: fixture.seedValue}},
+      {match: (node) => isSpan({schema}, node)},
+    ),
+  ]
+  const removed = {path: spans[1]!.path.slice(0, -2), offset: 0}
   const start = removed
-  const gap = {path: points[0]!.path, offset: 2}
+  const gap = {path: spans[0]!.path, offset: 2}
   const change = interpretChange(
-    {schema, value: fixture.seedValue},
+    {schema, containers, value: fixture.seedValue},
     fixture.patches,
   )
   expect(mapRange(change, {anchor: start, focus: removed})).toEqual({
@@ -1891,12 +2057,21 @@ test('removed block path collapsed nested', () => {
 test('removed block path range nested', () => {
   const fixture = readRangeCapture('range-delete-across-three-blocks@nested')
   const schema = compileSchema(fixture.schema)
-  const points = collectRangePoints(fixture.seedValue, schema)
-  const removed = {path: points[1]!.path.slice(0, -2), offset: 0}
-  const start = {path: points[0]!.path, offset: 1}
-  const gap = {path: points[0]!.path, offset: 2}
+  const containers = compileContainers(schema, [
+    {kind: 'container', type: 'callout', arrayField: 'content'},
+    {kind: 'container', type: 'aside', arrayField: 'content'},
+  ])
+  const spans = [
+    ...getNodes(
+      {context: {schema, containers, value: fixture.seedValue}},
+      {match: (node) => isSpan({schema}, node)},
+    ),
+  ]
+  const removed = {path: spans[1]!.path.slice(0, -2), offset: 0}
+  const start = {path: spans[0]!.path, offset: 1}
+  const gap = {path: spans[0]!.path, offset: 2}
   const change = interpretChange(
-    {schema, value: fixture.seedValue},
+    {schema, containers, value: fixture.seedValue},
     fixture.patches,
   )
   expect(mapRange(change, {anchor: start, focus: removed})).toEqual({
@@ -1939,23 +2114,22 @@ test('surviving inline endpoint root', () => {
     ...fixture.schema,
     inlineObjects: [{name: 'stock'}],
   })
-  const points = collectRangePoints(fixture.seedValue, schema)
-  const parentPath = points[0]!.path.slice(0, -2)
-  const parent = walkNodes(fixture.seedValue, [], schema).find(
-    ({path}) => JSON.stringify(path) === JSON.stringify(parentPath),
-  )!
+  const snapshot = {
+    context: {schema, containers: new Map(), value: fixture.seedValue},
+  }
+  const spans = [
+    ...getNodes(snapshot, {match: (node) => isSpan({schema}, node)}),
+  ]
+  const parentPath = spans[0]!.path.slice(0, -2)
+  const parent = getTextBlock(snapshot, parentPath)!
   const keyGenerator = createTestKeyGenerator('inline')
   const inlineKey = keyGenerator()
-  const children = parent.node['children']
-  if (!Array.isArray(children)) {
-    throw new Error('Expected children')
-  }
-  children.push({_type: 'stock', _key: inlineKey})
+  parent.node.children.push({_type: 'stock', _key: inlineKey})
   const inline = {
     path: [...parentPath, 'children', {_key: inlineKey}],
     offset: 0,
   }
-  const start = {path: points[0]!.path, offset: 1}
+  const start = {path: spans[0]!.path, offset: 1}
   const end = inline
   const change = interpretChange(
     {schema, value: fixture.seedValue},
@@ -1976,30 +2150,29 @@ test('surviving removed next block root', () => {
     ...fixture.schema,
     inlineObjects: [{name: 'stock'}],
   })
-  const points = collectRangePoints(fixture.seedValue, schema)
-  const parentPath = points[0]!.path.slice(0, -2)
-  const parent = walkNodes(fixture.seedValue, [], schema).find(
-    ({path}) => JSON.stringify(path) === JSON.stringify(parentPath),
-  )!
+  const snapshot = {
+    context: {schema, containers: new Map(), value: fixture.seedValue},
+  }
+  const spans = [
+    ...getNodes(snapshot, {match: (node) => isSpan({schema}, node)}),
+  ]
+  const parentPath = spans[0]!.path.slice(0, -2)
+  const parent = getTextBlock(snapshot, parentPath)!
   const keyGenerator = createTestKeyGenerator('inline')
   const inlineKey = keyGenerator()
-  const children = parent.node['children']
-  if (!Array.isArray(children)) {
-    throw new Error('Expected children')
-  }
-  children.push({_type: 'stock', _key: inlineKey})
-  const start = {path: points[0]!.path, offset: 1}
-  const end = {path: points[1]!.path, offset: 3}
+  parent.node.children.push({_type: 'stock', _key: inlineKey})
+  const start = {path: spans[0]!.path, offset: 1}
+  const end = {path: spans[1]!.path, offset: 3}
   const change = interpretChange(
     {schema, value: fixture.seedValue},
     fixture.patches,
   )
   expect(mapRange(change, {anchor: start, focus: end})).toEqual({
     anchor: start,
-    focus: {path: points[0]!.path, offset: 2},
+    focus: {path: spans[0]!.path, offset: 2},
   })
   expect(mapRange(change, {backward: true, anchor: end, focus: start})).toEqual(
-    {backward: true, anchor: {path: points[0]!.path, offset: 2}, focus: start},
+    {backward: true, anchor: {path: spans[0]!.path, offset: 2}, focus: start},
   )
 })
 
@@ -2009,26 +2182,27 @@ test('surviving inline endpoint container', () => {
     ...fixture.schema,
     inlineObjects: [{name: 'stock'}],
   })
-  const points = collectRangePoints(fixture.seedValue, schema)
-  const parentPath = points[0]!.path.slice(0, -2)
-  const parent = walkNodes(fixture.seedValue, [], schema).find(
-    ({path}) => JSON.stringify(path) === JSON.stringify(parentPath),
-  )!
+  const containers = compileContainers(schema, [
+    {kind: 'container', type: 'callout', arrayField: 'content'},
+    {kind: 'container', type: 'aside', arrayField: 'content'},
+  ])
+  const snapshot = {context: {schema, containers, value: fixture.seedValue}}
+  const spans = [
+    ...getNodes(snapshot, {match: (node) => isSpan({schema}, node)}),
+  ]
+  const parentPath = spans[0]!.path.slice(0, -2)
+  const parent = getTextBlock(snapshot, parentPath)!
   const keyGenerator = createTestKeyGenerator('inline')
   const inlineKey = keyGenerator()
-  const children = parent.node['children']
-  if (!Array.isArray(children)) {
-    throw new Error('Expected children')
-  }
-  children.push({_type: 'stock', _key: inlineKey})
+  parent.node.children.push({_type: 'stock', _key: inlineKey})
   const inline = {
     path: [...parentPath, 'children', {_key: inlineKey}],
     offset: 0,
   }
-  const start = {path: points[0]!.path, offset: 1}
+  const start = {path: spans[0]!.path, offset: 1}
   const end = inline
   const change = interpretChange(
-    {schema, value: fixture.seedValue},
+    {schema, containers, value: fixture.seedValue},
     fixture.patches,
   )
   expect(mapRange(change, {anchor: start, focus: end})).toEqual({
@@ -2046,30 +2220,31 @@ test('surviving removed next block container', () => {
     ...fixture.schema,
     inlineObjects: [{name: 'stock'}],
   })
-  const points = collectRangePoints(fixture.seedValue, schema)
-  const parentPath = points[0]!.path.slice(0, -2)
-  const parent = walkNodes(fixture.seedValue, [], schema).find(
-    ({path}) => JSON.stringify(path) === JSON.stringify(parentPath),
-  )!
+  const containers = compileContainers(schema, [
+    {kind: 'container', type: 'callout', arrayField: 'content'},
+    {kind: 'container', type: 'aside', arrayField: 'content'},
+  ])
+  const snapshot = {context: {schema, containers, value: fixture.seedValue}}
+  const spans = [
+    ...getNodes(snapshot, {match: (node) => isSpan({schema}, node)}),
+  ]
+  const parentPath = spans[0]!.path.slice(0, -2)
+  const parent = getTextBlock(snapshot, parentPath)!
   const keyGenerator = createTestKeyGenerator('inline')
   const inlineKey = keyGenerator()
-  const children = parent.node['children']
-  if (!Array.isArray(children)) {
-    throw new Error('Expected children')
-  }
-  children.push({_type: 'stock', _key: inlineKey})
-  const start = {path: points[0]!.path, offset: 1}
-  const end = {path: points[1]!.path, offset: 3}
+  parent.node.children.push({_type: 'stock', _key: inlineKey})
+  const start = {path: spans[0]!.path, offset: 1}
+  const end = {path: spans[1]!.path, offset: 3}
   const change = interpretChange(
-    {schema, value: fixture.seedValue},
+    {schema, containers, value: fixture.seedValue},
     fixture.patches,
   )
   expect(mapRange(change, {anchor: start, focus: end})).toEqual({
     anchor: start,
-    focus: {path: points[0]!.path, offset: 2},
+    focus: {path: spans[0]!.path, offset: 2},
   })
   expect(mapRange(change, {backward: true, anchor: end, focus: start})).toEqual(
-    {backward: true, anchor: {path: points[0]!.path, offset: 2}, focus: start},
+    {backward: true, anchor: {path: spans[0]!.path, offset: 2}, focus: start},
   )
 })
 
@@ -2079,26 +2254,27 @@ test('surviving inline endpoint nested', () => {
     ...fixture.schema,
     inlineObjects: [{name: 'stock'}],
   })
-  const points = collectRangePoints(fixture.seedValue, schema)
-  const parentPath = points[0]!.path.slice(0, -2)
-  const parent = walkNodes(fixture.seedValue, [], schema).find(
-    ({path}) => JSON.stringify(path) === JSON.stringify(parentPath),
-  )!
+  const containers = compileContainers(schema, [
+    {kind: 'container', type: 'callout', arrayField: 'content'},
+    {kind: 'container', type: 'aside', arrayField: 'content'},
+  ])
+  const snapshot = {context: {schema, containers, value: fixture.seedValue}}
+  const spans = [
+    ...getNodes(snapshot, {match: (node) => isSpan({schema}, node)}),
+  ]
+  const parentPath = spans[0]!.path.slice(0, -2)
+  const parent = getTextBlock(snapshot, parentPath)!
   const keyGenerator = createTestKeyGenerator('inline')
   const inlineKey = keyGenerator()
-  const children = parent.node['children']
-  if (!Array.isArray(children)) {
-    throw new Error('Expected children')
-  }
-  children.push({_type: 'stock', _key: inlineKey})
+  parent.node.children.push({_type: 'stock', _key: inlineKey})
   const inline = {
     path: [...parentPath, 'children', {_key: inlineKey}],
     offset: 0,
   }
-  const start = {path: points[0]!.path, offset: 1}
+  const start = {path: spans[0]!.path, offset: 1}
   const end = inline
   const change = interpretChange(
-    {schema, value: fixture.seedValue},
+    {schema, containers, value: fixture.seedValue},
     fixture.patches,
   )
   expect(mapRange(change, {anchor: start, focus: end})).toEqual({
@@ -2116,30 +2292,31 @@ test('surviving removed next block nested', () => {
     ...fixture.schema,
     inlineObjects: [{name: 'stock'}],
   })
-  const points = collectRangePoints(fixture.seedValue, schema)
-  const parentPath = points[0]!.path.slice(0, -2)
-  const parent = walkNodes(fixture.seedValue, [], schema).find(
-    ({path}) => JSON.stringify(path) === JSON.stringify(parentPath),
-  )!
+  const containers = compileContainers(schema, [
+    {kind: 'container', type: 'callout', arrayField: 'content'},
+    {kind: 'container', type: 'aside', arrayField: 'content'},
+  ])
+  const snapshot = {context: {schema, containers, value: fixture.seedValue}}
+  const spans = [
+    ...getNodes(snapshot, {match: (node) => isSpan({schema}, node)}),
+  ]
+  const parentPath = spans[0]!.path.slice(0, -2)
+  const parent = getTextBlock(snapshot, parentPath)!
   const keyGenerator = createTestKeyGenerator('inline')
   const inlineKey = keyGenerator()
-  const children = parent.node['children']
-  if (!Array.isArray(children)) {
-    throw new Error('Expected children')
-  }
-  children.push({_type: 'stock', _key: inlineKey})
-  const start = {path: points[0]!.path, offset: 1}
-  const end = {path: points[1]!.path, offset: 3}
+  parent.node.children.push({_type: 'stock', _key: inlineKey})
+  const start = {path: spans[0]!.path, offset: 1}
+  const end = {path: spans[1]!.path, offset: 3}
   const change = interpretChange(
-    {schema, value: fixture.seedValue},
+    {schema, containers, value: fixture.seedValue},
     fixture.patches,
   )
   expect(mapRange(change, {anchor: start, focus: end})).toEqual({
     anchor: start,
-    focus: {path: points[0]!.path, offset: 2},
+    focus: {path: spans[0]!.path, offset: 2},
   })
   expect(mapRange(change, {backward: true, anchor: end, focus: start})).toEqual(
-    {backward: true, anchor: {path: points[0]!.path, offset: 2}, focus: start},
+    {backward: true, anchor: {path: spans[0]!.path, offset: 2}, focus: start},
   )
 })
 
@@ -2192,8 +2369,11 @@ test('maps the real editor range-delete comment at callout depth', () => {
     ),
   )
   const schema = compileSchema(fixture.schemaDefinition)
+  const containers = compileContainers(schema, [
+    {kind: 'container', type: 'callout', arrayField: 'content'},
+  ])
   const steps = interpretChange(
-    {schema, value: fixture.before},
+    {schema, containers, value: fixture.before},
     fixture.patches,
   )
   expect(steps === undefined).toEqual(false)
@@ -2220,8 +2400,11 @@ test('maps the real editor drag-block comment at callout depth', () => {
     ),
   )
   const schema = compileSchema(fixture.schemaDefinition)
+  const containers = compileContainers(schema, [
+    {kind: 'container', type: 'callout', arrayField: 'content'},
+  ])
   const steps = interpretChange(
-    {schema, value: fixture.before},
+    {schema, containers, value: fixture.before},
     fixture.patches,
   )
   expect(steps === undefined).toEqual(false)
@@ -2248,8 +2431,13 @@ test('maps the real editor range-delete comment at table depth', () => {
     ),
   )
   const schema = compileSchema(fixture.schemaDefinition)
+  const containers = compileContainers(schema, [
+    {kind: 'container', type: 'table', arrayField: 'rows'},
+    {kind: 'container', type: 'row', arrayField: 'cells'},
+    {kind: 'container', type: 'cell', arrayField: 'content'},
+  ])
   const steps = interpretChange(
-    {schema, value: fixture.before},
+    {schema, containers, value: fixture.before},
     fixture.patches,
   )
   expect(steps === undefined).toEqual(false)
@@ -2340,8 +2528,11 @@ test('collapses a deleted comment before the remaining paste steps at callout de
     ),
   )
   const schema = compileSchema(fixture.schemaDefinition)
+  const containers = compileContainers(schema, [
+    {kind: 'container', type: 'callout', arrayField: 'content'},
+  ])
   const steps = interpretChange(
-    {schema, value: fixture.before},
+    {schema, containers, value: fixture.before},
     fixture.patches,
   )
   expect(steps === undefined).toEqual(false)
@@ -2379,8 +2570,23 @@ test('collapses a deleted comment before the remaining paste steps at table dept
     ),
   )
   const schema = compileSchema(fixture.schemaDefinition)
+  const containers = compileContainers(schema, [
+    {
+      kind: 'container',
+      type: 'table',
+      arrayField: 'rows',
+      of: [
+        {
+          kind: 'container',
+          type: 'row',
+          arrayField: 'cells',
+          of: [{kind: 'container', type: 'cell', arrayField: 'content'}],
+        },
+      ],
+    },
+  ])
   const steps = interpretChange(
-    {schema, value: fixture.before},
+    {schema, containers, value: fixture.before},
     fixture.patches,
   )
   expect(steps === undefined).toEqual(false)
