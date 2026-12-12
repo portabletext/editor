@@ -45,8 +45,6 @@ export default defineConfig({
             'tests/**/*.test.tsx',
             'src/editor/*.test.ts',
             'src/plugins/*.test.tsx',
-            'src/history/**/*.test.ts',
-            'src/history/**/*.test.tsx',
           ],
           browser: {
             enabled: true,
@@ -82,7 +80,6 @@ export default defineConfig({
             'tests',
             'src/editor/*.test.ts',
             'src/plugins/*.test.tsx',
-            'src/history',
           ],
           environment: 'jsdom',
           typecheck: {
