@@ -1,6 +1,7 @@
 import {getAncestor, hasNode, isLeafObject} from '@portabletext/traversal'
 import {getDomNode} from '../../../dom-traversal/get-dom-node'
 import {getDomNodePath} from '../../../dom-traversal/get-dom-node-path'
+import {isValidFieldPoint} from '../../../internal-utils/apply-selection'
 import {safeStringify} from '../../../internal-utils/safe-json'
 import {path as editorPath} from '../../editor/path'
 import {start as editorStart} from '../../editor/start'
@@ -326,10 +327,7 @@ export const DOMEditor: DOMEditorInterface = {
 
   hasRange: (editor, range) => {
     const {anchor, focus} = range
-    return (
-      hasNode(editor.snapshot, anchor.path) &&
-      hasNode(editor.snapshot, focus.path)
-    )
+    return hasRangePoint(editor, anchor) && hasRangePoint(editor, focus)
   },
 
   hasSelectableTarget: (editor, target) =>
@@ -937,4 +935,13 @@ export const DOMEditor: DOMEditorInterface = {
 
     return range as unknown as T extends true ? Range | null : Range
   },
+}
+
+function hasRangePoint(editor: Editor, point: Point): boolean {
+  const lastSegment = point.path.at(-1)
+  if (point.path.length === 0 || typeof lastSegment === 'string') {
+    return isValidFieldPoint(editor.snapshot, point)
+  }
+
+  return hasNode(editor.snapshot, point.path)
 }

@@ -136,6 +136,10 @@ export function createEditableAPI(
 
       const focusPath = editor.snapshot.context.selection.focus.path
 
+      if (focusPath.length === 0) {
+        return undefined
+      }
+
       return (
         getBlock(editor.snapshot, focusPath)?.node ??
         getBlock(editor.snapshot, parentPath(focusPath))?.node
