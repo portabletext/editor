@@ -1,6 +1,15 @@
-import {describe, expect, test} from 'vitest'
+import {createTestKeyGenerator} from '@portabletext/test'
+import {createRef} from 'react'
+import {describe, expect, test, vi} from 'vitest'
 import {defineSchema, type EditorSnapshot} from '../src'
+import {InternalEditorEngineRefPlugin} from '../src/plugins/plugin.internal.editor-engine-ref'
+import {NodePlugin} from '../src/plugins/plugin.node'
 import {createTestEditor} from '../src/test/vitest'
+import type {PortableTextEditorEngine} from '../src/types/editor-engine'
+import {
+  textBlockDepthsContainers,
+  textBlockDepthsSchemaDefinition,
+} from '../test-utils/text-block-depths'
 
 const initialValue = [
   {
@@ -80,5 +89,76 @@ describe('editor.dom.getSelectionRect', () => {
         withCaret(editor.getSnapshot(), 'does-not-exist', 'x'),
       ),
     ).toBeNull()
+  })
+
+  test('Scenario: `getSelectionRect` returns a rect for a root field-point selection on an empty root', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const editorEngineRef = createRef<PortableTextEditorEngine>()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: textBlockDepthsSchemaDefinition,
+      children: (
+        <>
+          <NodePlugin nodes={textBlockDepthsContainers} />
+          <InternalEditorEngineRefPlugin ref={editorEngineRef} />
+        </>
+      ),
+    })
+
+    const editorEngine = editorEngineRef.current!
+    editorEngine.snapshot.context.value = []
+    editorEngine.snapshot.context.selection = {
+      anchor: {path: [], offset: 0},
+      focus: {path: [], offset: 0},
+      backward: false,
+    }
+    editorEngine.forceRender?.()
+    await vi.waitFor(() => {
+      expect(editorEngine.domElement?.innerHTML).toEqual('')
+    })
+
+    const rect = editor.dom.getSelectionRect(editor.getSnapshot())
+
+    expect(rect).not.toBeNull()
+    expect(Number.isFinite(rect!.top)).toBe(true)
+  })
+
+  test('Scenario: `getSelectionRect` returns a rect for a container field-point selection on an empty container field', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const editorEngineRef = createRef<PortableTextEditorEngine>()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: textBlockDepthsSchemaDefinition,
+      initialValue: [{_type: 'callout', _key: calloutKey, content: []}],
+      children: (
+        <>
+          <NodePlugin nodes={textBlockDepthsContainers} />
+          <InternalEditorEngineRefPlugin ref={editorEngineRef} />
+        </>
+      ),
+    })
+
+    const editorEngine = editorEngineRef.current!
+    editorEngine.snapshot.context.value = [
+      {_type: 'callout', _key: calloutKey, content: []},
+    ]
+    editorEngine.snapshot.context.selection = {
+      anchor: {path: [{_key: calloutKey}, 'content'], offset: 0},
+      focus: {path: [{_key: calloutKey}, 'content'], offset: 0},
+      backward: false,
+    }
+    editorEngine.forceRender?.()
+    await vi.waitFor(() => {
+      const el = editorEngine.domElement?.querySelector(
+        `[data-pt-path="[_key==\\"${calloutKey}\\"]"]`,
+      )
+      expect(el?.innerHTML).toEqual('')
+    })
+
+    const rect = editor.dom.getSelectionRect(editor.getSnapshot())
+
+    expect(rect).not.toBeNull()
+    expect(Number.isFinite(rect!.top)).toBe(true)
   })
 })

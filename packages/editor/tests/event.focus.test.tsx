@@ -1,9 +1,17 @@
 import {defineSchema} from '@portabletext/schema'
 import {createTestKeyGenerator, toTextspec} from '@portabletext/test'
+import {createRef} from 'react'
 import {describe, expect, test, vi} from 'vitest'
 import {page, userEvent, type Locator} from 'vitest/browser'
 import {useEditor, type Editor} from '../src'
+import {InternalEditorEngineRefPlugin} from '../src/plugins/plugin.internal.editor-engine-ref'
+import {NodePlugin} from '../src/plugins/plugin.node'
 import {createTestEditor} from '../src/test/vitest'
+import type {PortableTextEditorEngine} from '../src/types/editor-engine'
+import {
+  textBlockDepthsContainers,
+  textBlockDepthsSchemaDefinition,
+} from '../test-utils/text-block-depths'
 import {getTextSelection} from '../test-utils/text-selection'
 
 describe('event.focus', () => {
@@ -114,6 +122,123 @@ describe('event.focus', () => {
     // And "world" is selected in the DOM
     await vi.waitFor(() => {
       expect(document.getSelection()?.toString()).toBe('world')
+    })
+  })
+
+  test('Scenario: Focusing an empty root with no selection places the caret at the root field point', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const editorEngineRef = createRef<PortableTextEditorEngine>()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: textBlockDepthsSchemaDefinition,
+      children: (
+        <>
+          <NodePlugin nodes={textBlockDepthsContainers} />
+          <InternalEditorEngineRefPlugin ref={editorEngineRef} />
+        </>
+      ),
+    })
+
+    const editorEngine = editorEngineRef.current!
+    editorEngine.snapshot.context.value = []
+    editorEngine.snapshot.context.selection = null
+    editorEngine.forceRender?.()
+    await vi.waitFor(() => {
+      expect(editorEngine.domElement?.innerHTML).toEqual('')
+    })
+
+    editor.send({type: 'focus'})
+
+    await vi.waitFor(() => {
+      expect(editorEngine.focused).toEqual(true)
+      expect(editor.getSnapshot().context.selection).toEqual({
+        anchor: {path: [], offset: 0},
+        focus: {path: [], offset: 0},
+        backward: false,
+      })
+    })
+  })
+
+  test('Scenario: Focusing an empty root with a root field-point selection keeps it', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const editorEngineRef = createRef<PortableTextEditorEngine>()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: textBlockDepthsSchemaDefinition,
+      children: (
+        <>
+          <NodePlugin nodes={textBlockDepthsContainers} />
+          <InternalEditorEngineRefPlugin ref={editorEngineRef} />
+        </>
+      ),
+    })
+
+    const editorEngine = editorEngineRef.current!
+    editorEngine.snapshot.context.value = []
+    editorEngine.snapshot.context.selection = {
+      anchor: {path: [], offset: 0},
+      focus: {path: [], offset: 0},
+      backward: false,
+    }
+    editorEngine.forceRender?.()
+    await vi.waitFor(() => {
+      expect(editorEngine.domElement?.innerHTML).toEqual('')
+    })
+
+    editor.send({type: 'focus'})
+
+    await vi.waitFor(() => {
+      expect(editorEngine.focused).toEqual(true)
+      expect(editor.getSnapshot().context.selection).toEqual({
+        anchor: {path: [], offset: 0},
+        focus: {path: [], offset: 0},
+        backward: false,
+      })
+    })
+  })
+
+  test('Scenario: Focusing an empty container with a container field-point selection keeps it', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const editorEngineRef = createRef<PortableTextEditorEngine>()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: textBlockDepthsSchemaDefinition,
+      initialValue: [{_type: 'callout', _key: calloutKey, content: []}],
+      children: (
+        <>
+          <NodePlugin nodes={textBlockDepthsContainers} />
+          <InternalEditorEngineRefPlugin ref={editorEngineRef} />
+        </>
+      ),
+    })
+
+    const editorEngine = editorEngineRef.current!
+    editorEngine.snapshot.context.value = [
+      {_type: 'callout', _key: calloutKey, content: []},
+    ]
+    editorEngine.snapshot.context.selection = {
+      anchor: {path: [{_key: calloutKey}, 'content'], offset: 0},
+      focus: {path: [{_key: calloutKey}, 'content'], offset: 0},
+      backward: false,
+    }
+    editorEngine.forceRender?.()
+    await vi.waitFor(() => {
+      const el = editorEngine.domElement?.querySelector(
+        `[data-pt-path="[_key==\\"${calloutKey}\\"]"]`,
+      )
+      expect(el?.innerHTML).toEqual('')
+    })
+
+    editor.send({type: 'focus'})
+
+    await vi.waitFor(() => {
+      expect(editorEngine.focused).toEqual(true)
+      expect(editor.getSnapshot().context.selection).toEqual({
+        anchor: {path: [{_key: calloutKey}, 'content'], offset: 0},
+        focus: {path: [{_key: calloutKey}, 'content'], offset: 0},
+        backward: false,
+      })
     })
   })
 })
