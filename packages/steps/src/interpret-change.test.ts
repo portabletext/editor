@@ -11,7 +11,7 @@ import {
   type SchemaDefinition,
 } from '@portabletext/schema'
 import {createTestKeyGenerator} from '@portabletext/test'
-import {pathEquals} from '@portabletext/traversal'
+import {compileContainers, pathEquals} from '@portabletext/traversal'
 import {makePatches, stringifyPatches} from '@sanity/diff-match-patch'
 import {describe, expect, test} from 'vitest'
 import {interpretChange, mapPoint, mapRange, type Point} from './index'
@@ -1733,6 +1733,38 @@ describe('change validation', () => {
           },
         ],
       ),
+    ).toEqual(undefined)
+  })
+
+  test('does not treat a span as moved when only its key and text joined together match', () => {
+    const schema = compileSchema({})
+    const value: Array<PortableTextBlock> = [
+      {
+        _key: 'receiver',
+        _type: 'block',
+        children: [{_key: 'anchor', _type: 'span', marks: [], text: 'bar'}],
+        markDefs: [],
+        style: 'normal',
+      },
+      {
+        _key: 'source',
+        _type: 'block',
+        children: [{_key: 's\u0000t', _type: 'span', marks: [], text: 'foo'}],
+        markDefs: [],
+        style: 'normal',
+      },
+    ]
+
+    expect(
+      interpretChange({value, schema}, [
+        {
+          type: 'insert',
+          path: [{_key: 'receiver'}, 'children', {_key: 'anchor'}],
+          position: 'after',
+          items: [{_key: 's', _type: 'span', marks: [], text: 't\u0000foo'}],
+        },
+        {type: 'unset', path: [{_key: 'source'}]},
+      ]),
     ).toEqual(undefined)
   })
 })
@@ -8505,5 +8537,239 @@ describe('editor-emitted compositional changes', () => {
         {affinity: 'backward'},
       ),
     ).toEqual({path: [{_key: 'k5'}, 'children', {_key: 'k6'}], offset: 3})
+  })
+})
+
+describe('containers', () => {
+  test('maps a point inside a declared container when containers are passed', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const schema = compileSchema({
+      blockObjects: [
+        {
+          name: 'callout',
+          fields: [
+            {
+              name: 'content',
+              type: 'array',
+              of: [{type: 'block'}],
+            },
+          ],
+        },
+      ],
+    })
+    const containers = compileContainers(schema, [
+      {kind: 'container', type: 'callout', arrayField: 'content'},
+    ])
+    const value: Array<PortableTextBlock> = [
+      {
+        _key: calloutKey,
+        _type: 'callout',
+        content: [
+          {
+            _key: blockKey,
+            _type: 'block',
+            children: [{_key: spanKey, _type: 'span', marks: [], text: 'foo'}],
+            markDefs: [],
+            style: 'normal',
+          },
+        ],
+      },
+    ]
+    const spanPath = [
+      {_key: calloutKey},
+      'content',
+      {_key: blockKey},
+      'children',
+      {_key: spanKey},
+    ]
+    const patches: Array<Patch> = [
+      {
+        type: 'diffMatchPatch',
+        path: [...spanPath, 'text'],
+        value: '@@ -1,3 +1,7 @@\n+bar \n foo\n',
+      },
+    ]
+    // @ts-expect-error `containers` is not yet accepted by `interpretChange`.
+    const steps = interpretChange({value, schema, containers}, patches)
+
+    expect(steps).toEqual([
+      {
+        type: 'insert.text',
+        path: spanPath,
+        offset: 0,
+        length: 4,
+      },
+    ])
+    expect(mapPoint(steps, {path: spanPath, offset: 3})).toEqual({
+      path: spanPath,
+      offset: 7,
+    })
+  })
+
+  test('treats a change inside a container as outside readable content without containers', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const schema = compileSchema({
+      blockObjects: [
+        {
+          name: 'callout',
+          fields: [
+            {
+              name: 'content',
+              type: 'array',
+              of: [{type: 'block'}],
+            },
+          ],
+        },
+      ],
+    })
+    const value: Array<PortableTextBlock> = [
+      {
+        _key: calloutKey,
+        _type: 'callout',
+        content: [
+          {
+            _key: blockKey,
+            _type: 'block',
+            children: [{_key: spanKey, _type: 'span', marks: [], text: 'foo'}],
+            markDefs: [],
+            style: 'normal',
+          },
+        ],
+      },
+    ]
+    const spanPath = [
+      {_key: calloutKey},
+      'content',
+      {_key: blockKey},
+      'children',
+      {_key: spanKey},
+    ]
+    const patches: Array<Patch> = [
+      {
+        type: 'diffMatchPatch',
+        path: [...spanPath, 'text'],
+        value: '@@ -1,3 +1,7 @@\n+bar \n foo\n',
+      },
+    ]
+    const steps = interpretChange({value, schema}, patches)
+
+    expect(steps).toEqual(undefined)
+    expect(mapPoint(steps, {path: spanPath, offset: 3})).toEqual(null)
+  })
+
+  test('does not read nested content behind an object field on the way to content', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const faqKey = keyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const schema = compileSchema({
+      blockObjects: [
+        {
+          name: 'faq',
+          fields: [{name: 'details', type: 'object'}],
+        },
+      ],
+    })
+    const containers = compileContainers(schema, [])
+    const value: Array<PortableTextBlock> = [
+      {
+        _key: faqKey,
+        _type: 'faq',
+        details: {
+          body: [
+            {
+              _key: blockKey,
+              _type: 'block',
+              children: [
+                {_key: spanKey, _type: 'span', marks: [], text: 'foo'},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      },
+    ]
+    const spanPath = [
+      {_key: faqKey},
+      'details',
+      'body',
+      {_key: blockKey},
+      'children',
+      {_key: spanKey},
+    ]
+    const patches: Array<Patch> = [
+      {
+        type: 'diffMatchPatch',
+        path: [...spanPath, 'text'],
+        value: '@@ -1,3 +1,7 @@\n+bar \n foo\n',
+      },
+    ]
+    // @ts-expect-error `containers` is not yet accepted by `interpretChange`.
+    const steps = interpretChange({value, schema, containers}, patches)
+
+    expect(steps).toEqual(undefined)
+    expect(mapPoint(steps, {path: spanPath, offset: 3})).toEqual(null)
+  })
+
+  test('does not carry a removed inline object into an inserted block object', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const inlineKey = keyGenerator()
+    const objectKey = keyGenerator()
+    const schema = compileSchema({
+      inlineObjects: [{name: 'stock'}],
+      blockObjects: [{name: 'image'}],
+    })
+    const inlineObject = {_key: inlineKey, _type: 'stock'}
+    const value: Array<PortableTextBlock> = [
+      {
+        _key: blockKey,
+        _type: 'block',
+        children: [
+          {_key: spanKey, _type: 'span', marks: [], text: 'foo'},
+          inlineObject,
+        ],
+        markDefs: [],
+        style: 'normal',
+      },
+    ]
+    const steps = interpretChange({value, schema}, [
+      {
+        type: 'insert',
+        path: [{_key: blockKey}],
+        position: 'after',
+        items: [{_key: objectKey, _type: 'image', children: [inlineObject]}],
+      },
+      {type: 'unset', path: [{_key: blockKey}, 'children', {_key: inlineKey}]},
+    ])
+
+    expect(steps).toEqual([
+      {
+        type: 'move.text',
+        from: {
+          path: [{_key: blockKey}, 'children', {_key: inlineKey}],
+          offset: 0,
+          length: 0,
+        },
+        to: {path: [{_key: blockKey}, 'children', {_key: spanKey}], offset: 3},
+      },
+    ])
+    expect(
+      mapPoint(steps, {
+        path: [{_key: objectKey}, 'children', {_key: inlineKey}],
+        offset: 0,
+      }),
+    ).toEqual({
+      path: [{_key: objectKey}, 'children', {_key: inlineKey}],
+      offset: 0,
+    })
   })
 })
