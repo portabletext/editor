@@ -1,28 +1,52 @@
 import {applyAll, type Patch, type Path} from '@portabletext/patches'
 import {
+  compileSchema,
+  defineSchema,
   isSpan,
   isTextBlock,
   type PortableTextBlock,
+  type PortableTextSpan,
+  type PortableTextTextBlock,
   type Schema,
 } from '@portabletext/schema'
-import {isKeyedSegment, pathContains, pathEquals} from '@portabletext/traversal'
+import {
+  getChildren,
+  getNearestSpan,
+  getNode,
+  getSpan,
+  getTextBlock,
+  isKeyedSegment,
+  pathContains,
+  pathEquals,
+  walkPath,
+  type Containers,
+  type Node,
+  type TraversalSnapshot,
+} from '@portabletext/traversal'
 import {
   adjustIndiciesToUcs2,
   applyPatches,
   parsePatch,
   type Patch as TextPatch,
 } from '@sanity/diff-match-patch'
-import {arraySegments, nearestSpans, walkNodes} from './lib/document'
+import {arraySegments, hasIndexedEntry} from './lib/array-index'
 import {getValue} from './lib/get-value'
 import {isRecord} from './lib/is-record'
-import {defaultSchema, isTextSpan, schemaAtPath} from './lib/span'
 import type {Point, Step, StepPath} from './step-mapper'
 
+const defaultSchema = compileSchema(defineSchema({}))
+const emptyContainers: Containers = new Map()
 const textEncoder = new TextEncoder()
 
 /**
- * Turn one edit sent by the Portable Text Editor into steps. Works at any
- * container depth and on string diffs sent in place of the editor's `set`s.
+ * Turn one edit sent by the Portable Text Editor into steps. Works on root
+ * text blocks, on nested content inside declared `containers`, and on string
+ * diffs sent in place of the editor's `set`s.
+ *
+ * Pass `containers` (built with `compileContainers` from
+ * `@portabletext/traversal`) to read nested content inside containers. Without
+ * `containers`, only root text blocks and their children are read, and changes
+ * outside declared containers return `undefined`.
  *
  * Returns `undefined` unless it recognizes every patch. `mapPoint` and
  * `mapRange` map every point or range through `undefined` to `null`. An empty
@@ -37,14 +61,18 @@ const textEncoder = new TextEncoder()
  * @public
  */
 export function interpretChange(
-  input: {value: ReadonlyArray<PortableTextBlock>; schema?: Schema},
+  input: {
+    value: ReadonlyArray<PortableTextBlock>
+    schema?: Schema
+    containers?: Containers
+  },
   patches: ReadonlyArray<Patch>,
 ): ReadonlyArray<Step> | undefined {
   try {
     if (!isRecord(input)) {
       return undefined
     }
-    const {value, schema = defaultSchema} = input
+    const {value, schema = defaultSchema, containers = emptyContainers} = input
     if (!Array.isArray(value)) {
       return undefined
     }
@@ -60,7 +88,7 @@ export function interpretChange(
       patches[1].path[0] === 0 &&
       deepEqual(patches[1].items, value)
     ) {
-      return interpretChange({schema, value}, patches.slice(2))
+      return interpretChange({schema, containers, value}, patches.slice(2))
     }
     const rootUnsetIndex = patches.findIndex(
       (patch) => patch.type === 'unset' && patch.path.length === 0,
@@ -70,7 +98,7 @@ export function interpretChange(
         return undefined
       }
       const preceding = patches.slice(0, rootUnsetIndex)
-      const prefix = interpretChange({schema, value}, preceding)
+      const prefix = interpretChange({schema, containers, value}, preceding)
       if (prefix === undefined) {
         return undefined
       }
@@ -100,7 +128,7 @@ export function interpretChange(
     if (typeof decoded === 'string') {
       return undefined
     }
-    const steps = interpretDecoded(schema, value, decoded)
+    const steps = interpretDecoded(schema, containers, value, decoded)
     return steps === undefined ? undefined : freezeSteps(steps)
   } catch {
     return undefined
@@ -145,19 +173,23 @@ function decodeReceived(
 
 function interpretDecoded(
   schema: Schema,
+  containers: Containers,
   base: ReadonlyArray<PortableTextBlock>,
   patches: ReadonlyArray<Patch>,
 ): Array<Step> | undefined {
   let tokens = ''
   const arrays = new Set<string>()
+  const baseSnapshot = toSnapshot(schema, containers, base)
   let value: unknown = base
+  let snapshot = baseSnapshot
 
   for (const patch of patches) {
-    const shape = tokenOf(patch, value, schema)
+    const shape = tokenOf(patch, snapshot)
     if (!shape) {
       return undefined
     }
     value = applyAll(value, [patch])
+    snapshot = toSnapshot(schema, containers, value)
     tokens += shape.token
     if (shape.blockArray) {
       arrays.add(JSON.stringify(shape.blockArray))
@@ -169,11 +201,11 @@ function interpretDecoded(
   }
   const gesture = gestureOf(tokens, base, patches)
 
-  if (!validGesture(schema, base, patches, tokens, gesture)) {
+  if (!validGesture(baseSnapshot, base, patches, tokens, gesture)) {
     return undefined
   }
 
-  const timeline = readTimeline(schema, base, patches)
+  const timeline = readTimeline(schema, containers, baseSnapshot, patches)
   if (typeof timeline === 'string') {
     return undefined
   }
@@ -191,7 +223,7 @@ function interpretDecoded(
     return undefined
   }
 
-  return emit(timeline.events, timeline.finalValue, schema, timeline.nearest)
+  return emit(timeline.events, timeline.finalSnapshot, timeline.nearest)
 }
 
 function gestureOf(
@@ -216,45 +248,74 @@ function gestureOf(
 
 function tokenOf(
   patch: Patch,
-  value: unknown,
-  schema: Schema,
+  snapshot: TraversalSnapshot,
 ): {token: string; blockArray?: Path} | undefined {
   const path = patch.path
   const last = path.at(-1)
-  const blockPath = enclosingBlockPath(value, path, schema)
-  const childIndex = blockPath?.length ?? -1
+  const walk = walkPath(snapshot, path)
+  if (walk.status !== 'found') {
+    return undefined
+  }
+  // The walk reaches array entries that are not nodes, such as `null`, so
+  // `getNode` is what decides that the path names one.
+  const addressed = getNode(snapshot, path)
+  const walked = walk.nodes.at(-1)
 
   switch (patch.type) {
     case 'setIfMissing':
-      return typeof last === 'string' ? {token: ''} : undefined
-    case 'diffMatchPatch':
-      return last === 'text' &&
-        blockPath &&
-        path[childIndex] === 'children' &&
-        path.length === childIndex + 3
-        ? {token: 't', blockArray: blockPath.slice(0, -1)}
+      return typeof last === 'string' && walk.rest.length === 1 && addressed
+        ? {token: ''}
         : undefined
+    case 'diffMatchPatch': {
+      const parent = walk.nodes.at(-2)
+      return last === 'text' &&
+        walk.rest.length === 1 &&
+        parent?.kind === 'text block' &&
+        walked?.kind === 'span' &&
+        path.at(-3) === 'children'
+        ? {token: 't', blockArray: parent.path.slice(0, -1)}
+        : undefined
+    }
     case 'set': {
       if (last === '_key' && isKeyedSegment(path.at(-2))) {
-        const owner = blockPath
+        const isDirectNodeKey = walk.rest.length === 1
+        const isMarkDefKey =
+          walked?.kind === 'text block' &&
+          walk.rest.length === 3 &&
+          walk.rest[0] === 'markDefs' &&
+          isKeyedSegment(walk.rest[1])
+        if (!isDirectNodeKey && !isMarkDefKey) {
+          return undefined
+        }
+        const owner = walk.nodes.findLast(
+          (node) =>
+            node.kind === 'text block' && node.path.length < path.length,
+        )
         if (!owner) {
           return undefined
         }
-        return {token: 'k', blockArray: owner.slice(0, -1)}
+        return {token: 'k', blockArray: owner.path.slice(0, -1)}
       }
-      if (last === 'markDefs' && isKeyedSegment(path.at(-2))) {
+      if (
+        last === 'markDefs' &&
+        walk.rest.length === 1 &&
+        walked?.kind === 'text block' &&
+        isKeyedSegment(path.at(-2))
+      ) {
         return {token: 'm', blockArray: path.slice(0, -2)}
       }
       if (
         last === 'marks' &&
-        blockPath &&
-        path[childIndex] === 'children' &&
-        path.length === childIndex + 3
+        walk.rest.length === 1 &&
+        walk.nodes.at(-2)?.kind === 'text block' &&
+        path.at(-3) === 'children'
       ) {
-        return {token: 'n', blockArray: blockPath.slice(0, -1)}
+        return {token: 'n', blockArray: walk.nodes.at(-2)!.path.slice(0, -1)}
       }
       if (
         (last === 'style' || last === 'level' || last === 'listItem') &&
+        walk.rest.length === 1 &&
+        walked?.kind === 'text block' &&
         isKeyedSegment(path.at(-2))
       ) {
         return {token: 'p', blockArray: path.slice(0, -2)}
@@ -269,14 +330,17 @@ function tokenOf(
           last === 'level' ||
           last === 'style' ||
           last === 'markDefs') &&
+        walk.rest.length === 1 &&
+        walked?.kind === 'text block' &&
         isKeyedSegment(path.at(-2))
       ) {
         return {token: 'p', blockArray: path.slice(0, -2)}
       }
-      if (!isKeyedSegment(last)) {
+      if (!isKeyedSegment(last) || walk.rest.length !== 0 || !addressed) {
         return undefined
       }
-      const isSpanLevel = isSpanArray(value, path, schema)
+      const isSpanLevel =
+        walk.nodes.at(-2)?.kind === 'text block' && path.at(-2) === 'children'
       const token =
         patch.type === 'insert'
           ? isSpanLevel
@@ -354,18 +418,25 @@ type Event =
 
 function readTimeline(
   schema: Schema,
-  base: ReadonlyArray<PortableTextBlock>,
+  containers: Containers,
+  baseSnapshot: TraversalSnapshot,
   patches: ReadonlyArray<Patch>,
 ):
   | {
       events: Array<Event>
-      finalValue: unknown
+      finalSnapshot: TraversalSnapshot
       nearest: Map<number, () => Point | null>
     }
   | string {
+  const base = baseSnapshot.context.value
   const nearest = new Map<number, () => Point | null>()
   const events: Array<Event> = []
+  // The spans a removed span could have moved to are the same for every
+  // arrival read against one value, so each value answers the question
+  // once, in `spanSources`.
+  const sources = new Map<TraversalSnapshot, SpanSources>()
   let value: unknown = base
+  let snapshot = baseSnapshot
   let finalValue: unknown
   try {
     finalValue = applyAll(base, [...patches])
@@ -376,19 +447,38 @@ function readTimeline(
   if (hasInvalidPatchedArrays(finalValue, patches)) {
     return 'patches leave invalid arrays'
   }
+  const finalSnapshot = toSnapshot(schema, containers, finalValue)
+  // The document right after each patch, read only for the inserts that may
+  // carry an inline object, so a carried object is checked where its insert
+  // put it, whatever later patches do to the block holding it.
+  const afterPatch = new Map<number, TraversalSnapshot>()
+  const snapshotAfter = (index: number): TraversalSnapshot => {
+    let found = afterPatch.get(index)
+    if (found === undefined) {
+      found = toSnapshot(
+        schema,
+        containers,
+        applyAll(base, patches.slice(0, index + 1)),
+      )
+      afterPatch.set(index, found)
+    }
+    return found
+  }
 
   for (const [index, patch] of patches.entries()) {
     const at = index
     const path = patch.path as StepPath
     const before = value
+    const beforeSnapshot = snapshot
     if (patch.type === 'unset') {
-      nearest.set(at, () => nearestPoint(before, path, schema))
+      nearest.set(at, () => nearestPoint(beforeSnapshot, path))
     }
     try {
       value = applyAll(before, [patch])
     } catch (error) {
       return `patch ${index} does not apply: ${String(error)}`
     }
+    snapshot = toSnapshot(schema, containers, value)
     if (
       hasInvalidChangedArrays(value, path) ||
       (patch.type === 'insert' && hasInvalidArrays(patch.items, true)) ||
@@ -492,40 +582,46 @@ function readTimeline(
       ) {
         return `patch ${index} inserts ${patch.position} a missing or replaced anchor`
       }
+      const afterSnapshot = snapshot
       const arrayPath = path.slice(0, -1)
-      const isBlockLevel = !isSpanArray(before, path as Path, schema)
+      const isBlockLevel = !isSpanArray(beforeSnapshot, path as Path)
       for (const item of patch.items) {
         if (!isRecord(item) || typeof item['_key'] !== 'string') {
           return `patch ${index} inserts an item without a key`
         }
         const itemPath = [...arrayPath, {_key: item['_key']}]
+        const insertedBlock = isBlockLevel
+          ? isTextBlockAt(afterSnapshot, itemPath as Path)
+          : undefined
         const spans = !isBlockLevel
           ? [{path: itemPath, node: item}]
-          : isTextBlock({schema: schemaAtPath(before, path, schema)}, item)
-            ? item.children.map((child) => ({
+          : insertedBlock
+            ? insertedBlock.node.children.map((child) => ({
                 path: [...itemPath, 'children', {_key: child._key}],
                 node: child,
               }))
             : []
         const arrivals: Array<Arrival> = []
         for (const span of spans) {
-          if (
-            !isTextSpan(span.node, value, span.path as Path, schema) ||
-            span.node['text'] === ''
-          ) {
+          const spanEntry = isTextSpanAt(afterSnapshot, span.path as Path)
+          if (!spanEntry || spanEntry.node.text === '') {
             continue
           }
-          const existing = findSpanElsewhere(
-            schema,
-            patches,
-            before,
-            span.path,
-            keyOf(span.path),
-            span.node['text'],
+          const elsewhere = (
+            spanSources(beforeSnapshot, patches, sources).get(
+              sourceKey(keyOf(span.path), spanEntry.node.text),
+            ) ?? []
+          ).filter(
+            (candidate) =>
+              !pathEquals(
+                candidate.slice(0, -2) as Path,
+                span.path.slice(0, -2) as Path,
+              ),
           )
-          if (existing === null) {
+          if (elsewhere.length > 1) {
             return 'ambiguous span source'
           }
+          const existing = elsewhere[0]
           const arrival: Arrival = {
             type: 'arrival',
             at,
@@ -533,18 +629,14 @@ function readTimeline(
             path: span.path,
             key: keyOf(span.path),
             offset: 0,
-            text: span.node['text'],
+            text: spanEntry.node.text,
             existing,
             anchor: path,
           }
           arrivals.push(arrival)
           events.push(arrival)
         }
-        if (
-          isBlockLevel &&
-          patch.position === 'after' &&
-          isTextBlock({schema: schemaAtPath(before, path, schema)}, item)
-        ) {
+        if (isBlockLevel && patch.position === 'after' && insertedBlock) {
           events.push({
             type: 'new-block',
             at,
@@ -570,11 +662,9 @@ function readTimeline(
       if (node === undefined) {
         return `patch ${index} unsets a missing node`
       }
-      if (isSpanArray(before, path as Path, schema)) {
-        if (
-          isTextSpan(node, before, path as Path, schema) &&
-          node.text !== ''
-        ) {
+      if (isSpanArray(beforeSnapshot, path as Path)) {
+        const spanEntry = isTextSpanAt(beforeSnapshot, path as Path)
+        if (spanEntry && spanEntry.node.text !== '') {
           events.push({
             type: 'departure',
             at,
@@ -582,13 +672,13 @@ function readTimeline(
             path,
             key: keyOf(path),
             offset: 0,
-            text: node.text,
+            text: spanEntry.node.text,
           })
         } else {
           const carried = carriedInlineObject(
-            schema,
+            beforeSnapshot,
+            snapshotAfter,
             patches,
-            before,
             path,
             node,
           )
@@ -603,19 +693,20 @@ function readTimeline(
                   type: 'collapse',
                   at,
                   path,
-                  to: neighborEnd(schema, before, path),
+                  to: neighborEnd(beforeSnapshot, path),
                 },
           )
         }
         continue
       }
-      if (isTextBlock({schema: schemaAtPath(before, path, schema)}, node)) {
-        for (const child of node.children) {
+      const blockEntry = isTextBlockAt(beforeSnapshot, path as Path)
+      if (blockEntry) {
+        for (const child of blockEntry.node.children) {
           const childPath = [...path, 'children', {_key: child._key}]
           const carried = carriedInlineObject(
-            schema,
+            beforeSnapshot,
+            snapshotAfter,
             patches,
-            before,
             childPath,
             child,
           )
@@ -627,10 +718,7 @@ function readTimeline(
             })
           }
           if (
-            isSpan(
-              {schema: schemaAtPath(before, path as Path, schema)},
-              child,
-            ) &&
+            isSpan({schema}, child) &&
             child.text !== '' &&
             !events.some(
               (event) =>
@@ -666,7 +754,7 @@ function readTimeline(
   }
 
   pairEvents(events)
-  return {events, finalValue, nearest}
+  return {events, finalSnapshot, nearest}
 }
 
 function pairEvents(events: Array<Event>) {
@@ -758,8 +846,7 @@ function link(departure: Departure, arrival: Arrival) {
 
 function emit(
   events: Array<Event>,
-  finalValue: unknown,
-  schema: Schema,
+  finalSnapshot: TraversalSnapshot,
   nearest: ReadonlyMap<number, () => Point | null>,
 ): Array<Step> {
   const steps: Array<Step> = []
@@ -929,7 +1016,7 @@ function emit(
     }
   }
 
-  steps.push(...carryBlockEnds(events, finalValue, schema))
+  steps.push(...carryBlockEnds(events, finalSnapshot))
   return steps
 }
 
@@ -949,8 +1036,7 @@ function isTransient(events: Array<Event>, departure: Departure): boolean {
 
 function carryBlockEnds(
   events: Array<Event>,
-  finalValue: unknown,
-  schema: Schema,
+  finalSnapshot: TraversalSnapshot,
 ): Array<Step> {
   const steps: Array<Step> = []
   for (const event of events) {
@@ -975,8 +1061,8 @@ function carryBlockEnds(
     if (hadTail || !textGrew) {
       continue
     }
-    const from = lastSpanEnd(schema, finalValue, event.after)
-    const to = lastSpanEnd(schema, finalValue, lastNewBlock(events, event))
+    const from = lastSpanEnd(finalSnapshot, event.after)
+    const to = lastSpanEnd(finalSnapshot, lastNewBlock(events, event))
     if (from && to) {
       steps.push({type: 'move.text', from: {...from, length: 0}, to})
     }
@@ -1001,16 +1087,15 @@ function lastNewBlock(
 }
 
 function lastSpanEnd(
-  schema: Schema,
-  value: unknown,
+  snapshot: TraversalSnapshot,
   blockPath: StepPath,
 ): {path: StepPath; offset: number} | undefined {
-  const block = getValue(value, blockPath as Path)
-  if (!isTextBlock({schema: schemaAtPath(value, blockPath, schema)}, block)) {
+  const block = isTextBlockAt(snapshot, blockPath as Path)
+  if (!block) {
     return undefined
   }
-  const span = block.children.at(-1)
-  return isSpan({schema: schemaAtPath(value, blockPath, schema)}, span)
+  const span = block.node.children.at(-1)
+  return isSpan({schema: snapshot.context.schema}, span)
     ? {
         path: [...blockPath, 'children', {_key: span._key}],
         offset: span.text.length,
@@ -1025,61 +1110,77 @@ function emitTime(event: Event): number {
   return event.at
 }
 
-function findSpanElsewhere(
-  schema: Schema,
+/**
+ * Where a span an insert could have moved could have come from, by key and
+ * text. Only a span the change removes can be a source, so the index is
+ * read out of the removals rather than out of the document.
+ */
+type SpanSources = ReadonlyMap<string, Array<StepPath>>
+
+function spanSources(
+  snapshot: TraversalSnapshot,
   patches: ReadonlyArray<Patch>,
-  value: unknown,
-  arrivalPath: StepPath,
-  key: string,
-  text: string,
-): StepPath | undefined | null {
-  let found: StepPath | undefined
-  for (const {path, node, text: candidateText} of walkNodes(
-    value,
-    [],
-    schema,
-  )) {
-    const blockPath = path.slice(0, -2)
-    if (
-      candidateText !== text ||
-      node['_key'] !== key ||
-      pathEquals(blockPath as Path, arrivalPath.slice(0, -2) as Path) ||
-      !patches.some(
-        (patch) =>
-          patch.type === 'unset' &&
-          (pathEquals(patch.path, blockPath as Path) ||
-            pathEquals(patch.path, path as Path)),
-      )
-    ) {
+  built: Map<TraversalSnapshot, SpanSources>,
+): SpanSources {
+  const cached = built.get(snapshot)
+  if (cached) {
+    return cached
+  }
+  const sources = new Map<string, Array<StepPath>>()
+  const seen = new Set<string>()
+  for (const patch of patches) {
+    const removed =
+      patch.type === 'unset' ? getNode(snapshot, patch.path) : undefined
+    if (!removed || removed.path.length !== patch.path.length) {
       continue
     }
-    if (found) {
-      return null
+    for (const entry of [removed, ...getChildren(snapshot, removed.path)]) {
+      const serialized = JSON.stringify(entry.path)
+      if (
+        entry.path.length < 3 ||
+        entry.path.at(-2) !== 'children' ||
+        !isSpan({schema: snapshot.context.schema}, entry.node) ||
+        seen.has(serialized)
+      ) {
+        continue
+      }
+      seen.add(serialized)
+      const key = sourceKey(entry.node._key, entry.node.text)
+      const found = sources.get(key)
+      if (found) {
+        found.push(entry.path as StepPath)
+      } else {
+        sources.set(key, [entry.path as StepPath])
+      }
     }
-    found = path
   }
-  return found
+  built.set(snapshot, sources)
+  return sources
+}
+
+function sourceKey(key: string, text: string): string {
+  return JSON.stringify([key, text])
 }
 
 function carriedInlineObject(
-  schema: Schema,
+  snapshot: TraversalSnapshot,
+  snapshotAfter: (index: number) => TraversalSnapshot,
   patches: ReadonlyArray<Patch>,
-  value: unknown,
   path: StepPath,
   node: unknown,
 ): StepPath | undefined {
   if (
-    isTextSpan(node, value, path as Path, schema) ||
+    isTextSpanAt(snapshot, path as Path) !== undefined ||
     !isRecord(node) ||
     typeof node['_key'] !== 'string'
   ) {
     return undefined
   }
-  for (const patch of patches) {
+  for (const [index, patch] of patches.entries()) {
     if (patch.type !== 'insert') {
       continue
     }
-    if (isSpanArray(value, patch.path, schema)) {
+    if (isSpanArray(snapshot, patch.path)) {
       if (patch.items.some((item) => deepEqual(item, node))) {
         return [...(patch.path.slice(0, -1) as StepPath), {_key: node['_key']}]
       }
@@ -1092,13 +1193,23 @@ function carriedInlineObject(
       const copy = item['children'].find(
         (child) => isRecord(child) && child['_key'] === node['_key'],
       )
-      if (copy !== undefined && deepEqual(copy, node)) {
-        return [
-          ...(patch.path.slice(0, -1) as StepPath),
-          {_key: String(item['_key'])},
-          'children',
-          {_key: node['_key']},
-        ]
+      if (copy === undefined || !deepEqual(copy, node)) {
+        continue
+      }
+      const destination = [
+        ...(patch.path.slice(0, -1) as StepPath),
+        {_key: String(item['_key'])},
+        'children',
+        {_key: node['_key']},
+      ]
+      const inserted = snapshotAfter(index)
+      const arrived = getNode(inserted, destination as Path)
+      if (
+        arrived &&
+        pathEquals(arrived.path, destination as Path) &&
+        isTextBlockAt(inserted, destination.slice(0, -2) as Path)
+      ) {
+        return destination
       }
     }
   }
@@ -1106,27 +1217,26 @@ function carriedInlineObject(
 }
 
 function neighborEnd(
-  schema: Schema,
-  value: unknown,
+  snapshot: TraversalSnapshot,
   spanPath: StepPath,
 ): {path: StepPath; offset: number} | undefined {
   const blockPath = spanPath.slice(0, -2)
-  const block = getValue(value, blockPath as Path)
-  if (!isTextBlock({schema: schemaAtPath(value, blockPath, schema)}, block)) {
+  const block = isTextBlockAt(snapshot, blockPath as Path)
+  if (!block) {
     return undefined
   }
-  const index = block.children.findIndex(
+  const index = block.node.children.findIndex(
     (child) => child._key === keyOf(spanPath),
   )
-  const previous = block.children[index - 1]
-  if (isSpan({schema: schemaAtPath(value, blockPath, schema)}, previous)) {
+  const previous = block.node.children[index - 1]
+  if (isSpan({schema: snapshot.context.schema}, previous)) {
     return {
       path: [...blockPath, 'children', {_key: previous._key}],
       offset: previous.text.length,
     }
   }
-  const next = block.children[index + 1]
-  if (isSpan({schema: schemaAtPath(value, blockPath, schema)}, next)) {
+  const next = block.node.children[index + 1]
+  if (isSpan({schema: snapshot.context.schema}, next)) {
     return {path: [...blockPath, 'children', {_key: next._key}], offset: 0}
   }
   return undefined
@@ -1146,7 +1256,7 @@ function hasInvalidPatchedArrays(
   ) {
     return hasInvalidArrays(value, true)
   }
-  if (arraySegments(value).some((segment) => typeof segment === 'number')) {
+  if (hasIndexedEntry(value)) {
     return true
   }
   const paths = new Map(
@@ -1168,7 +1278,7 @@ function hasInvalidChangedArrays(value: unknown, path: Path): boolean {
       (depth === 0 ||
         path[depth - 1] === 'children' ||
         node.some((item) => typeof item === 'object' && item !== null)) &&
-      arraySegments(node).some((segment) => typeof segment === 'number')
+      hasIndexedEntry(node)
     ) {
       return true
     }
@@ -1181,7 +1291,7 @@ function hasInvalidArrays(node: unknown, strict = false): boolean {
     return (
       ((strict ||
         node.some((item) => typeof item === 'object' && item !== null)) &&
-        arraySegments(node).some((segment) => typeof segment === 'number')) ||
+        hasIndexedEntry(node)) ||
       node.some((item) => hasInvalidArrays(item))
     )
   }
@@ -1255,7 +1365,7 @@ function deepEqual(left: unknown, right: unknown): boolean {
 }
 
 function validGesture(
-  schema: Schema,
+  baseSnapshot: TraversalSnapshot,
   base: unknown,
   patches: ReadonlyArray<Patch>,
   tokens: string,
@@ -1298,11 +1408,11 @@ function validGesture(
   const removed = patches
     .filter(
       (patch) =>
-        patch.type === 'unset' && !isSpanArray(base, patch.path, schema),
+        patch.type === 'unset' && !isSpanArray(baseSnapshot, patch.path),
     )
     .map((patch) => patch.path)
   const receiver = patches
-    .map((patch) => enclosingBlockPath(base, patch.path, schema))
+    .map((patch) => enclosingBlockPath(baseSnapshot, patch.path))
     .find((path) => path && !removed.some((other) => pathEquals(other, path)))
   if (!receiver) {
     return false
@@ -1374,60 +1484,97 @@ function keyOf(path: StepPath): string {
   return isKeyedSegment(last) ? last._key : ''
 }
 
-function enclosingBlockPath(
-  value: unknown,
-  path: Path,
+function toSnapshot(
   schema: Schema,
-): Path | undefined {
-  for (let length = path.length - 1; length > 0; length--) {
-    const prefix = path.slice(0, length)
-    if (
-      isTextBlock(
-        {schema: schemaAtPath(value, prefix, schema)},
-        getValue(value, prefix),
-      )
-    ) {
-      return prefix
-    }
+  containers: Containers,
+  value: unknown,
+): TraversalSnapshot {
+  return {
+    context: {
+      schema,
+      containers,
+      value: Array.isArray(value) ? (value as Array<Node>) : [],
+    },
   }
-  return undefined
 }
 
-function isSpanArray(value: unknown, path: Path, schema: Schema): boolean {
+function isTextBlockAt(
+  snapshot: TraversalSnapshot,
+  path: Path,
+): {node: PortableTextTextBlock; path: Path} | undefined {
+  const block = getTextBlock(snapshot, path)
+  return block && block.path.length === path.length ? block : undefined
+}
+
+function isTextSpanAt(
+  snapshot: TraversalSnapshot,
+  path: Path,
+): {node: PortableTextSpan; path: Path} | undefined {
+  const span = getSpan(snapshot, path)
+  return span && span.path.length === path.length ? span : undefined
+}
+
+function enclosingBlockPath(
+  snapshot: TraversalSnapshot,
+  path: Path,
+): Path | undefined {
+  const walk = walkPath(snapshot, path)
+  if (walk.status !== 'found') {
+    return undefined
+  }
+  const block = walk.nodes.findLast(
+    (node) => node.kind === 'text block' && node.path.length < path.length,
+  )
+  return block && isTextBlockAt(snapshot, block.path) ? block.path : undefined
+}
+
+function isSpanArray(snapshot: TraversalSnapshot, path: Path): boolean {
   return (
     path.at(-2) === 'children' &&
-    isTextBlock(
-      {schema: schemaAtPath(value, path.slice(0, -2), schema)},
-      getValue(value, path.slice(0, -2)),
-    )
+    isTextBlockAt(snapshot, path.slice(0, -2)) !== undefined
   )
 }
 
 // A copy of the caret rule in `moveSelectionOutOfNode` (`packages/editor/src/engine/core/apply-operation.ts` on `next`) with `getNearestSpan` from `@portabletext/traversal`, `commonPath` and `isSiblingPath`, kept in sync by hand.
 function nearestPoint(
-  value: unknown,
+  snapshot: TraversalSnapshot,
   removedPath: StepPath,
-  schema: Schema,
 ): Point | null {
-  const {previous, next} = nearestSpans(value, removedPath, schema)
+  // Every span shares no path segment with a removed root block, so the span
+  // after it wins any tie and the span before it is never needed.
+  if (removedPath.length === 1) {
+    const following = getNearestSpan(snapshot, removedPath, {
+      direction: 'forward',
+    })
+    if (following !== undefined) {
+      return {path: following.path, offset: 0}
+    }
+  }
+  const previous = getNearestSpan(snapshot, removedPath, {
+    direction: 'backward',
+  })
   const previousIsSibling =
     previous !== undefined &&
     previous.path.length === removedPath.length &&
     pathEquals(previous.path.slice(0, -1), removedPath.slice(0, -1))
+  // A sibling before the removed node always wins, so the span after it is
+  // never asked for: looking forward reads the whole document again.
+  const next = previousIsSibling
+    ? undefined
+    : getNearestSpan(snapshot, removedPath, {direction: 'forward'})
   const preferNext =
     next !== undefined &&
     (previous === undefined ||
-      (!previousIsSibling &&
-        commonPathLength(previous.path, removedPath) <=
-          commonPathLength(next.path, removedPath)))
+      commonPathLength(previous.path, removedPath) <=
+        commonPathLength(next.path, removedPath))
   return preferNext && next
     ? {path: next.path, offset: 0}
     : previous
-      ? {path: previous.path, offset: previous.text!.length}
+      ? {path: previous.path, offset: previous.node.text.length}
       : null
 }
 
-function commonPathLength(left: StepPath, right: StepPath): number {
+function commonPathLength(left: Path, right: Path): number {
   let length = 0
   while (
     length < left.length &&

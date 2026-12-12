@@ -11,7 +11,11 @@ import {
   type SchemaDefinition,
 } from '@portabletext/schema'
 import {createTestKeyGenerator} from '@portabletext/test'
-import {compileContainers, pathEquals} from '@portabletext/traversal'
+import {
+  compileContainers,
+  pathEquals,
+  type ContainerDeclaration,
+} from '@portabletext/traversal'
 import {makePatches, stringifyPatches} from '@sanity/diff-match-patch'
 import {describe, expect, test} from 'vitest'
 import {interpretChange, mapPoint, mapRange, type Point} from './index'
@@ -41,6 +45,15 @@ const captures = readdirSync(join(fixtures, 'wire-catalogue'))
   .sort()
 
 describe(interpretChange.name, () => {
+  const calloutContainer: Array<ContainerDeclaration> = [
+    {kind: 'container', type: 'callout', arrayField: 'content'},
+  ]
+  const tableContainers: Array<ContainerDeclaration> = [
+    {kind: 'container', type: 'table', arrayField: 'rows'},
+    {kind: 'container', type: 'row', arrayField: 'cells'},
+    {kind: 'container', type: 'cell', arrayField: 'content'},
+  ]
+
   test('returns undefined for missing input', () => {
     const patches: Array<Patch> = []
     // @ts-expect-error Invalid input from a JavaScript caller.
@@ -156,9 +169,12 @@ describe(interpretChange.name, () => {
         'utf8',
       ),
     )
+    const schema = compileSchema(capture.schemaDefinition)
+    const containers = compileContainers(schema, calloutContainer)
     const steps = interpretChange(
       {
-        schema: compileSchema(capture.schemaDefinition),
+        schema,
+        containers,
         value: capture.seedValue,
       },
       capture.patches,
@@ -182,9 +198,12 @@ describe(interpretChange.name, () => {
         'utf8',
       ),
     )
+    const schema = compileSchema(capture.schemaDefinition)
+    const containers = compileContainers(schema, calloutContainer)
     const steps = interpretChange(
       {
-        schema: compileSchema(capture.schemaDefinition),
+        schema,
+        containers,
         value: capture.seedValue,
       },
       capture.patches,
@@ -208,9 +227,12 @@ describe(interpretChange.name, () => {
         'utf8',
       ),
     )
+    const schema = compileSchema(capture.schemaDefinition)
+    const containers = compileContainers(schema, calloutContainer)
     const steps = interpretChange(
       {
-        schema: compileSchema(capture.schemaDefinition),
+        schema,
+        containers,
         value: capture.seedValue,
       },
       capture.patches,
@@ -234,9 +256,12 @@ describe(interpretChange.name, () => {
         'utf8',
       ),
     )
+    const schema = compileSchema(capture.schemaDefinition)
+    const containers = compileContainers(schema, tableContainers)
     const steps = interpretChange(
       {
-        schema: compileSchema(capture.schemaDefinition),
+        schema,
+        containers,
         value: capture.seedValue,
       },
       capture.patches,
@@ -260,9 +285,12 @@ describe(interpretChange.name, () => {
         'utf8',
       ),
     )
+    const schema = compileSchema(capture.schemaDefinition)
+    const containers = compileContainers(schema, tableContainers)
     const steps = interpretChange(
       {
-        schema: compileSchema(capture.schemaDefinition),
+        schema,
+        containers,
         value: capture.seedValue,
       },
       capture.patches,
@@ -286,9 +314,12 @@ describe(interpretChange.name, () => {
         'utf8',
       ),
     )
+    const schema = compileSchema(capture.schemaDefinition)
+    const containers = compileContainers(schema, tableContainers)
     const steps = interpretChange(
       {
-        schema: compileSchema(capture.schemaDefinition),
+        schema,
+        containers,
         value: capture.seedValue,
       },
       capture.patches,
@@ -388,10 +419,13 @@ describe(interpretChange.name, () => {
         'utf8',
       ),
     )
+    const schema = compileSchema(capture.schemaDefinition)
+    const containers = compileContainers(schema, calloutContainer)
     expect(
       interpretChange(
         {
-          schema: compileSchema(capture.schemaDefinition),
+          schema,
+          containers,
           value: capture.seedValue,
         },
         capture.patches.filter((_, index) => index !== 2),
@@ -410,10 +444,13 @@ describe(interpretChange.name, () => {
         'utf8',
       ),
     )
+    const schema = compileSchema(capture.schemaDefinition)
+    const containers = compileContainers(schema, calloutContainer)
     expect(
       interpretChange(
         {
-          schema: compileSchema(capture.schemaDefinition),
+          schema,
+          containers,
           value: capture.seedValue,
         },
         [
@@ -436,10 +473,13 @@ describe(interpretChange.name, () => {
         'utf8',
       ),
     )
+    const schema = compileSchema(capture.schemaDefinition)
+    const containers = compileContainers(schema, calloutContainer)
     expect(
       interpretChange(
         {
-          schema: compileSchema(capture.schemaDefinition),
+          schema,
+          containers,
           value: capture.seedValue,
         },
         [
@@ -466,10 +506,13 @@ describe(interpretChange.name, () => {
         'utf8',
       ),
     )
+    const schema = compileSchema(capture.schemaDefinition)
+    const containers = compileContainers(schema, tableContainers)
     expect(
       interpretChange(
         {
-          schema: compileSchema(capture.schemaDefinition),
+          schema,
+          containers,
           value: capture.seedValue,
         },
         capture.patches.filter((_, index) => index !== 2),
@@ -488,10 +531,13 @@ describe(interpretChange.name, () => {
         'utf8',
       ),
     )
+    const schema = compileSchema(capture.schemaDefinition)
+    const containers = compileContainers(schema, tableContainers)
     expect(
       interpretChange(
         {
-          schema: compileSchema(capture.schemaDefinition),
+          schema,
+          containers,
           value: capture.seedValue,
         },
         [
@@ -514,10 +560,13 @@ describe(interpretChange.name, () => {
         'utf8',
       ),
     )
+    const schema = compileSchema(capture.schemaDefinition)
+    const containers = compileContainers(schema, tableContainers)
     expect(
       interpretChange(
         {
-          schema: compileSchema(capture.schemaDefinition),
+          schema,
+          containers,
           value: capture.seedValue,
         },
         [
@@ -609,9 +658,14 @@ describe(interpretChange.name, () => {
       for (const affinity of ['backward', 'forward'] as const) {
         test(`keeps every ${affinity} caret valid in ${file} with ${containerField} fields`, () => {
           const schema = compileSchema(capture.schema)
+          const containers = compileContainers(schema, [
+            {kind: 'container', type: 'callout', arrayField: containerField},
+            {kind: 'container', type: 'aside', arrayField: containerField},
+          ])
           const change = interpretChange(
             {
               schema,
+              containers,
               value: capture.seedValue,
             },
             capture.patches,
@@ -642,9 +696,14 @@ describe(interpretChange.name, () => {
       }
       test(`keeps every range valid in ${file} with ${containerField} fields`, () => {
         const schema = compileSchema(capture.schema)
+        const containers = compileContainers(schema, [
+          {kind: 'container', type: 'callout', arrayField: containerField},
+          {kind: 'container', type: 'aside', arrayField: containerField},
+        ])
         const change = interpretChange(
           {
             schema,
+            containers,
             value: capture.seedValue,
           },
           capture.patches,
@@ -691,9 +750,14 @@ describe(interpretChange.name, () => {
       if (capture.scenario === 'annotation-remove') {
         test(`preserves a comment ending at the joined span's start in ${file} with ${containerField} fields`, () => {
           const schema = compileSchema(capture.schema)
+          const containers = compileContainers(schema, [
+            {kind: 'container', type: 'callout', arrayField: containerField},
+            {kind: 'container', type: 'aside', arrayField: containerField},
+          ])
           const change = interpretChange(
             {
               schema,
+              containers,
               value: capture.seedValue,
             },
             capture.patches,
@@ -721,9 +785,14 @@ describe(interpretChange.name, () => {
         for (const affinity of ['forward', 'backward'] as const) {
           test(`preserves surviving text positions with ${affinity} affinity in ${file} with ${containerField} fields`, () => {
             const schema = compileSchema(capture.schema)
+            const containers = compileContainers(schema, [
+              {kind: 'container', type: 'callout', arrayField: containerField},
+              {kind: 'container', type: 'aside', arrayField: containerField},
+            ])
             const change = interpretChange(
               {
                 schema,
+                containers,
                 value: capture.seedValue,
               },
               capture.patches,
@@ -776,9 +845,14 @@ describe(interpretChange.name, () => {
           expect(table.result).toEqual(capture.result)
         }
         const schema = compileSchema(capture.schema)
+        const containers = compileContainers(schema, [
+          {kind: 'container', type: 'callout', arrayField: containerField},
+          {kind: 'container', type: 'aside', arrayField: containerField},
+        ])
         const change = interpretChange(
           {
             schema,
+            containers,
             value: capture.seedValue,
           },
           capture.patches,
@@ -829,9 +903,14 @@ describe(interpretChange.name, () => {
         ),
       )
       const schema = compileSchema(capture.schema)
+      const containers = compileContainers(schema, [
+        {kind: 'container', type: 'callout', arrayField: 'content'},
+        {kind: 'container', type: 'aside', arrayField: 'content'},
+      ])
       const change = interpretChange(
         {
           schema,
+          containers,
           value: capture.seedValue,
         },
         received.patches,
@@ -955,6 +1034,23 @@ describe('change validation', () => {
     ).toEqual({path: [{_key: 'k4'}, 'children', {_key: 'k1'}], offset: 2})
   })
   test('keeps untouched split spans in place inside children', () => {
+    const schema = compileSchema({
+      blockObjects: [
+        {
+          name: 'callout',
+          fields: [
+            {
+              name: 'children',
+              type: 'array',
+              of: [{type: 'block'}],
+            },
+          ],
+        },
+      ],
+    })
+    const containers = compileContainers(schema, [
+      {kind: 'container', type: 'callout', arrayField: 'children'},
+    ])
     const base = [
       {
         _key: 'c0',
@@ -962,7 +1058,7 @@ describe('change validation', () => {
         children: [regressionBlock('foo'), regressionBlock('foo', 'k4', 'k1')],
       },
     ]
-    const change = interpretChange({value: base}, [
+    const change = interpretChange({schema, containers, value: base}, [
       {type: 'unset', path: [{_key: 'c0'}, 'children', {_key: 'k0'}]},
       {
         type: 'insert',
@@ -1397,7 +1493,10 @@ describe('change validation', () => {
       ...patch,
       path: [{_key: 'c0'}, 'content', ...patch.path],
     }))
-    const change = interpretChange({schema, value: base}, patches)
+    const containers = compileContainers(schema, [
+      {kind: 'container', type: 'callout', arrayField: 'content'},
+    ])
+    const change = interpretChange({schema, containers, value: base}, patches)
     expect(
       mapPoint(change, {
         path: [{_key: 'c0'}, 'content', {_key: 'b0'}, 'children', {_key: 's1'}],
@@ -1423,6 +1522,9 @@ describe('change validation', () => {
         },
       ],
     })
+    const containers = compileContainers(schema, [
+      {kind: 'container', type: 'callout', arrayField: 'content'},
+    ])
     const base = [
       {
         _type: 'callout',
@@ -1437,7 +1539,7 @@ describe('change validation', () => {
       'children',
       {_key: 'k1'},
     ]
-    const change = interpretChange({schema, value: base}, [
+    const change = interpretChange({schema, containers, value: base}, [
       {
         type: 'diffMatchPatch',
         path: [...path, 'text'],
@@ -1562,6 +1664,9 @@ describe('change validation', () => {
         },
       ],
     })
+    const calloutContainers = compileContainers(calloutSchema, [
+      {kind: 'container', type: 'callout', arrayField: 'content'},
+    ])
     const calloutKey = keyGenerator()
     const targetBlockKey = keyGenerator()
     const targetSpanKey = keyGenerator()
@@ -1569,6 +1674,7 @@ describe('change validation', () => {
     const removeBeforeDuplicateContainer = interpretChange(
       {
         schema: calloutSchema,
+        containers: calloutContainers,
         value: [
           {
             _key: targetBlockKey,
@@ -1648,6 +1754,7 @@ describe('change validation', () => {
     const removeAfterDuplicateContainer = interpretChange(
       {
         schema: calloutSchema,
+        containers: calloutContainers,
         value: [
           {
             _key: calloutKey,
@@ -2014,6 +2121,10 @@ function regressionDiff(before: string, after: string) {
 }
 
 describe('editor-emitted compositional changes', () => {
+  const calloutContainer: Array<ContainerDeclaration> = [
+    {kind: 'container', type: 'callout', arrayField: 'content'},
+  ]
+
   test('recognizes root control-replace type-after', () => {
     const capture = JSON.parse(
       readFileSync(
@@ -2081,9 +2192,12 @@ describe('editor-emitted compositional changes', () => {
         'utf8',
       ),
     )
+    const schema = compileSchema(capture.schemaDefinition)
+    const containers = compileContainers(schema, calloutContainer)
     const change = interpretChange(
       {
-        schema: compileSchema(capture.schemaDefinition),
+        schema,
+        containers,
         value: capture.before,
       },
       capture.patches,
@@ -2198,9 +2312,12 @@ describe('editor-emitted compositional changes', () => {
         'utf8',
       ),
     )
+    const schema = compileSchema(capture.schemaDefinition)
+    const containers = compileContainers(schema, calloutContainer)
     const change = interpretChange(
       {
-        schema: compileSchema(capture.schemaDefinition),
+        schema,
+        containers,
         value: capture.before,
       },
       capture.patches,
@@ -2380,9 +2497,12 @@ describe('editor-emitted compositional changes', () => {
         'utf8',
       ),
     )
+    const schema = compileSchema(capture.schemaDefinition)
+    const containers = compileContainers(schema, calloutContainer)
     const change = interpretChange(
       {
-        schema: compileSchema(capture.schemaDefinition),
+        schema,
+        containers,
         value: capture.before,
       },
       capture.patches,
@@ -2410,9 +2530,12 @@ describe('editor-emitted compositional changes', () => {
         'utf8',
       ),
     )
+    const schema = compileSchema(capture.schemaDefinition)
+    const containers = compileContainers(schema, calloutContainer)
     const change = interpretChange(
       {
-        schema: compileSchema(capture.schemaDefinition),
+        schema,
+        containers,
         value: capture.before,
       },
       capture.patches,
@@ -2492,9 +2615,12 @@ describe('editor-emitted compositional changes', () => {
         'utf8',
       ),
     )
+    const schema = compileSchema(capture.schemaDefinition)
+    const containers = compileContainers(schema, calloutContainer)
     const change = interpretChange(
       {
-        schema: compileSchema(capture.schemaDefinition),
+        schema,
+        containers,
         value: capture.before,
       },
       capture.patches,
@@ -2531,9 +2657,12 @@ describe('editor-emitted compositional changes', () => {
         'utf8',
       ),
     )
+    const schema = compileSchema(capture.schemaDefinition)
+    const containers = compileContainers(schema, calloutContainer)
     const change = interpretChange(
       {
-        schema: compileSchema(capture.schemaDefinition),
+        schema,
+        containers,
         value: capture.before,
       },
       capture.patches,
@@ -2642,9 +2771,12 @@ describe('editor-emitted compositional changes', () => {
         'utf8',
       ),
     )
+    const schema = compileSchema(capture.schemaDefinition)
+    const containers = compileContainers(schema, calloutContainer)
     const change = interpretChange(
       {
-        schema: compileSchema(capture.schemaDefinition),
+        schema,
+        containers,
         value: capture.before,
       },
       capture.patches,
@@ -2685,9 +2817,12 @@ describe('editor-emitted compositional changes', () => {
         'utf8',
       ),
     )
+    const schema = compileSchema(capture.schemaDefinition)
+    const containers = compileContainers(schema, calloutContainer)
     const change = interpretChange(
       {
-        schema: compileSchema(capture.schemaDefinition),
+        schema,
+        containers,
         value: capture.before,
       },
       capture.patches,
@@ -2829,9 +2964,12 @@ describe('editor-emitted compositional changes', () => {
         'utf8',
       ),
     )
+    const schema = compileSchema(capture.schemaDefinition)
+    const containers = compileContainers(schema, calloutContainer)
     const change = interpretChange(
       {
-        schema: compileSchema(capture.schemaDefinition),
+        schema,
+        containers,
         value: capture.before,
       },
       capture.patches,
@@ -2970,9 +3108,12 @@ describe('editor-emitted compositional changes', () => {
         'utf8',
       ),
     )
+    const schema = compileSchema(capture.schemaDefinition)
+    const containers = compileContainers(schema, calloutContainer)
     const change = interpretChange(
       {
-        schema: compileSchema(capture.schemaDefinition),
+        schema,
+        containers,
         value: capture.before,
       },
       capture.patches,
@@ -3273,9 +3414,12 @@ describe('editor-emitted compositional changes', () => {
         'utf8',
       ),
     )
+    const schema = compileSchema(capture.schemaDefinition)
+    const containers = compileContainers(schema, calloutContainer)
     const change = interpretChange(
       {
-        schema: compileSchema(capture.schemaDefinition),
+        schema,
+        containers,
         value: capture.before,
       },
       capture.patches,
@@ -3568,9 +3712,12 @@ describe('editor-emitted compositional changes', () => {
         'utf8',
       ),
     )
+    const schema = compileSchema(capture.schemaDefinition)
+    const containers = compileContainers(schema, calloutContainer)
     const change = interpretChange(
       {
-        schema: compileSchema(capture.schemaDefinition),
+        schema,
+        containers,
         value: capture.before,
       },
       capture.patches,
@@ -4003,9 +4150,12 @@ describe('editor-emitted compositional changes', () => {
         'utf8',
       ),
     )
+    const schema = compileSchema(capture.schemaDefinition)
+    const containers = compileContainers(schema, calloutContainer)
     const change = interpretChange(
       {
-        schema: compileSchema(capture.schemaDefinition),
+        schema,
+        containers,
         value: capture.before,
       },
       capture.patches,
@@ -4126,9 +4276,12 @@ describe('editor-emitted compositional changes', () => {
         'utf8',
       ),
     )
+    const schema = compileSchema(capture.schemaDefinition)
+    const containers = compileContainers(schema, calloutContainer)
     const change = interpretChange(
       {
-        schema: compileSchema(capture.schemaDefinition),
+        schema,
+        containers,
         value: capture.before,
       },
       capture.patches,
@@ -4304,9 +4457,12 @@ describe('editor-emitted compositional changes', () => {
         'utf8',
       ),
     )
+    const schema = compileSchema(capture.schemaDefinition)
+    const containers = compileContainers(schema, calloutContainer)
     const change = interpretChange(
       {
-        schema: compileSchema(capture.schemaDefinition),
+        schema,
+        containers,
         value: capture.before,
       },
       capture.patches,
@@ -4330,9 +4486,12 @@ describe('editor-emitted compositional changes', () => {
         'utf8',
       ),
     )
+    const schema = compileSchema(capture.schemaDefinition)
+    const containers = compileContainers(schema, calloutContainer)
     const change = interpretChange(
       {
-        schema: compileSchema(capture.schemaDefinition),
+        schema,
+        containers,
         value: capture.before,
       },
       capture.patches,
@@ -4447,9 +4606,12 @@ describe('editor-emitted compositional changes', () => {
         'utf8',
       ),
     )
+    const schema = compileSchema(capture.schemaDefinition)
+    const containers = compileContainers(schema, calloutContainer)
     const change = interpretChange(
       {
-        schema: compileSchema(capture.schemaDefinition),
+        schema,
+        containers,
         value: capture.before,
       },
       capture.patches,
@@ -4594,9 +4756,12 @@ describe('editor-emitted compositional changes', () => {
         'utf8',
       ),
     )
+    const schema = compileSchema(capture.schemaDefinition)
+    const containers = compileContainers(schema, calloutContainer)
     const change = interpretChange(
       {
-        schema: compileSchema(capture.schemaDefinition),
+        schema,
+        containers,
         value: capture.before,
       },
       capture.patches,
@@ -4847,9 +5012,12 @@ describe('editor-emitted compositional changes', () => {
         'utf8',
       ),
     )
+    const schema = compileSchema(capture.schemaDefinition)
+    const containers = compileContainers(schema, calloutContainer)
     const change = interpretChange(
       {
-        schema: compileSchema(capture.schemaDefinition),
+        schema,
+        containers,
         value: capture.before,
       },
       capture.patches,
@@ -4970,9 +5138,12 @@ describe('editor-emitted compositional changes', () => {
         'utf8',
       ),
     )
+    const schema = compileSchema(capture.schemaDefinition)
+    const containers = compileContainers(schema, calloutContainer)
     const change = interpretChange(
       {
-        schema: compileSchema(capture.schemaDefinition),
+        schema,
+        containers,
         value: capture.before,
       },
       capture.patches,
@@ -5148,9 +5319,12 @@ describe('editor-emitted compositional changes', () => {
         'utf8',
       ),
     )
+    const schema = compileSchema(capture.schemaDefinition)
+    const containers = compileContainers(schema, calloutContainer)
     const change = interpretChange(
       {
-        schema: compileSchema(capture.schemaDefinition),
+        schema,
+        containers,
         value: capture.before,
       },
       capture.patches,
@@ -5174,9 +5348,12 @@ describe('editor-emitted compositional changes', () => {
         'utf8',
       ),
     )
+    const schema = compileSchema(capture.schemaDefinition)
+    const containers = compileContainers(schema, calloutContainer)
     const change = interpretChange(
       {
-        schema: compileSchema(capture.schemaDefinition),
+        schema,
+        containers,
         value: capture.before,
       },
       capture.patches,
@@ -5246,9 +5423,12 @@ describe('editor-emitted compositional changes', () => {
         'utf8',
       ),
     )
+    const schema = compileSchema(capture.schemaDefinition)
+    const containers = compileContainers(schema, calloutContainer)
     const change = interpretChange(
       {
-        schema: compileSchema(capture.schemaDefinition),
+        schema,
+        containers,
         value: capture.before,
       },
       capture.patches,
@@ -5279,9 +5459,12 @@ describe('editor-emitted compositional changes', () => {
         'utf8',
       ),
     )
+    const schema = compileSchema(capture.schemaDefinition)
+    const containers = compileContainers(schema, calloutContainer)
     const change = interpretChange(
       {
-        schema: compileSchema(capture.schemaDefinition),
+        schema,
+        containers,
         value: capture.before,
       },
       capture.patches,
@@ -5479,9 +5662,12 @@ describe('editor-emitted compositional changes', () => {
         'utf8',
       ),
     )
+    const schema = compileSchema(capture.schemaDefinition)
+    const containers = compileContainers(schema, calloutContainer)
     const change = interpretChange(
       {
-        schema: compileSchema(capture.schemaDefinition),
+        schema,
+        containers,
         value: capture.before,
       },
       capture.patches,
@@ -5829,9 +6015,12 @@ describe('editor-emitted compositional changes', () => {
         'utf8',
       ),
     )
+    const schema = compileSchema(capture.schemaDefinition)
+    const containers = compileContainers(schema, calloutContainer)
     const change = interpretChange(
       {
-        schema: compileSchema(capture.schemaDefinition),
+        schema,
+        containers,
         value: capture.before,
       },
       capture.patches,
@@ -6325,9 +6514,12 @@ describe('editor-emitted compositional changes', () => {
         'utf8',
       ),
     )
+    const schema = compileSchema(capture.schemaDefinition)
+    const containers = compileContainers(schema, calloutContainer)
     const change = interpretChange(
       {
-        schema: compileSchema(capture.schemaDefinition),
+        schema,
+        containers,
         value: capture.before,
       },
       capture.patches,
@@ -6431,9 +6623,12 @@ describe('editor-emitted compositional changes', () => {
         'utf8',
       ),
     )
+    const schema = compileSchema(capture.schemaDefinition)
+    const containers = compileContainers(schema, calloutContainer)
     const change = interpretChange(
       {
-        schema: compileSchema(capture.schemaDefinition),
+        schema,
+        containers,
         value: capture.before,
       },
       capture.patches,
@@ -6630,9 +6825,12 @@ describe('editor-emitted compositional changes', () => {
         'utf8',
       ),
     )
+    const schema = compileSchema(capture.schemaDefinition)
+    const containers = compileContainers(schema, calloutContainer)
     const change = interpretChange(
       {
-        schema: compileSchema(capture.schemaDefinition),
+        schema,
+        containers,
         value: capture.before,
       },
       capture.patches,
@@ -6656,9 +6854,12 @@ describe('editor-emitted compositional changes', () => {
         'utf8',
       ),
     )
+    const schema = compileSchema(capture.schemaDefinition)
+    const containers = compileContainers(schema, calloutContainer)
     const change = interpretChange(
       {
-        schema: compileSchema(capture.schemaDefinition),
+        schema,
+        containers,
         value: capture.before,
       },
       capture.patches,
@@ -6727,9 +6928,12 @@ describe('editor-emitted compositional changes', () => {
         'utf8',
       ),
     )
+    const schema = compileSchema(capture.schemaDefinition)
+    const containers = compileContainers(schema, calloutContainer)
     const change = interpretChange(
       {
-        schema: compileSchema(capture.schemaDefinition),
+        schema,
+        containers,
         value: capture.before,
       },
       capture.patches,
@@ -6768,9 +6972,12 @@ describe('editor-emitted compositional changes', () => {
         'utf8',
       ),
     )
+    const schema = compileSchema(capture.schemaDefinition)
+    const containers = compileContainers(schema, calloutContainer)
     const change = interpretChange(
       {
-        schema: compileSchema(capture.schemaDefinition),
+        schema,
+        containers,
         value: capture.before,
       },
       capture.patches,
@@ -6850,9 +7057,12 @@ describe('editor-emitted compositional changes', () => {
         'utf8',
       ),
     )
+    const schema = compileSchema(capture.schemaDefinition)
+    const containers = compileContainers(schema, calloutContainer)
     const change = interpretChange(
       {
-        schema: compileSchema(capture.schemaDefinition),
+        schema,
+        containers,
         value: capture.before,
       },
       capture.patches,
@@ -6876,9 +7086,12 @@ describe('editor-emitted compositional changes', () => {
         'utf8',
       ),
     )
+    const schema = compileSchema(capture.schemaDefinition)
+    const containers = compileContainers(schema, calloutContainer)
     const change = interpretChange(
       {
-        schema: compileSchema(capture.schemaDefinition),
+        schema,
+        containers,
         value: capture.before,
       },
       capture.patches,
@@ -6949,9 +7162,12 @@ describe('editor-emitted compositional changes', () => {
         'utf8',
       ),
     )
+    const schema = compileSchema(capture.schemaDefinition)
+    const containers = compileContainers(schema, calloutContainer)
     const change = interpretChange(
       {
-        schema: compileSchema(capture.schemaDefinition),
+        schema,
+        containers,
         value: capture.before,
       },
       capture.patches,
@@ -6979,9 +7195,12 @@ describe('editor-emitted compositional changes', () => {
         'utf8',
       ),
     )
+    const schema = compileSchema(capture.schemaDefinition)
+    const containers = compileContainers(schema, calloutContainer)
     const change = interpretChange(
       {
-        schema: compileSchema(capture.schemaDefinition),
+        schema,
+        containers,
         value: capture.before,
       },
       capture.patches,
@@ -7044,9 +7263,12 @@ describe('editor-emitted compositional changes', () => {
         'utf8',
       ),
     )
+    const schema = compileSchema(capture.schemaDefinition)
+    const containers = compileContainers(schema, calloutContainer)
     const change = interpretChange(
       {
-        schema: compileSchema(capture.schemaDefinition),
+        schema,
+        containers,
         value: capture.before,
       },
       capture.patches,
@@ -7070,9 +7292,12 @@ describe('editor-emitted compositional changes', () => {
         'utf8',
       ),
     )
+    const schema = compileSchema(capture.schemaDefinition)
+    const containers = compileContainers(schema, calloutContainer)
     const change = interpretChange(
       {
-        schema: compileSchema(capture.schemaDefinition),
+        schema,
+        containers,
         value: capture.before,
       },
       capture.patches,
@@ -7145,9 +7370,12 @@ describe('editor-emitted compositional changes', () => {
         'utf8',
       ),
     )
+    const schema = compileSchema(capture.schemaDefinition)
+    const containers = compileContainers(schema, calloutContainer)
     const change = interpretChange(
       {
-        schema: compileSchema(capture.schemaDefinition),
+        schema,
+        containers,
         value: capture.before,
       },
       capture.patches,
@@ -7186,9 +7414,12 @@ describe('editor-emitted compositional changes', () => {
         'utf8',
       ),
     )
+    const schema = compileSchema(capture.schemaDefinition)
+    const containers = compileContainers(schema, calloutContainer)
     const change = interpretChange(
       {
-        schema: compileSchema(capture.schemaDefinition),
+        schema,
+        containers,
         value: capture.before,
       },
       capture.patches,
@@ -7308,9 +7539,12 @@ describe('editor-emitted compositional changes', () => {
         'utf8',
       ),
     )
+    const schema = compileSchema(capture.schemaDefinition)
+    const containers = compileContainers(schema, calloutContainer)
     const change = interpretChange(
       {
-        schema: compileSchema(capture.schemaDefinition),
+        schema,
+        containers,
         value: capture.before,
       },
       capture.patches,
@@ -7412,9 +7646,12 @@ describe('editor-emitted compositional changes', () => {
         'utf8',
       ),
     )
+    const schema = compileSchema(capture.schemaDefinition)
+    const containers = compileContainers(schema, calloutContainer)
     const change = interpretChange(
       {
-        schema: compileSchema(capture.schemaDefinition),
+        schema,
+        containers,
         value: capture.before,
       },
       capture.patches,
@@ -7591,9 +7828,12 @@ describe('editor-emitted compositional changes', () => {
         'utf8',
       ),
     )
+    const schema = compileSchema(capture.schemaDefinition)
+    const containers = compileContainers(schema, calloutContainer)
     const change = interpretChange(
       {
-        schema: compileSchema(capture.schemaDefinition),
+        schema,
+        containers,
         value: capture.before,
       },
       capture.patches,
@@ -7617,9 +7857,12 @@ describe('editor-emitted compositional changes', () => {
         'utf8',
       ),
     )
+    const schema = compileSchema(capture.schemaDefinition)
+    const containers = compileContainers(schema, calloutContainer)
     const change = interpretChange(
       {
-        schema: compileSchema(capture.schemaDefinition),
+        schema,
+        containers,
         value: capture.before,
       },
       capture.patches,
@@ -7728,9 +7971,12 @@ describe('editor-emitted compositional changes', () => {
         'utf8',
       ),
     )
+    const schema = compileSchema(capture.schemaDefinition)
+    const containers = compileContainers(schema, calloutContainer)
     const change = interpretChange(
       {
-        schema: compileSchema(capture.schemaDefinition),
+        schema,
+        containers,
         value: capture.before,
       },
       capture.patches,
@@ -7884,9 +8130,12 @@ describe('editor-emitted compositional changes', () => {
         'utf8',
       ),
     )
+    const schema = compileSchema(capture.schemaDefinition)
+    const containers = compileContainers(schema, calloutContainer)
     const change = interpretChange(
       {
-        schema: compileSchema(capture.schemaDefinition),
+        schema,
+        containers,
         value: capture.before,
       },
       capture.patches,
@@ -8221,9 +8470,12 @@ describe('editor-emitted compositional changes', () => {
         'utf8',
       ),
     )
+    const schema = compileSchema(capture.schemaDefinition)
+    const containers = compileContainers(schema, calloutContainer)
     const change = interpretChange(
       {
-        schema: compileSchema(capture.schemaDefinition),
+        schema,
+        containers,
         value: capture.before,
       },
       capture.patches,
@@ -8344,9 +8596,12 @@ describe('editor-emitted compositional changes', () => {
         'utf8',
       ),
     )
+    const schema = compileSchema(capture.schemaDefinition)
+    const containers = compileContainers(schema, calloutContainer)
     const change = interpretChange(
       {
-        schema: compileSchema(capture.schemaDefinition),
+        schema,
+        containers,
         value: capture.before,
       },
       capture.patches,
@@ -8592,7 +8847,6 @@ describe('containers', () => {
         value: '@@ -1,3 +1,7 @@\n+bar \n foo\n',
       },
     ]
-    // @ts-expect-error `containers` is not yet accepted by `interpretChange`.
     const steps = interpretChange({value, schema, containers}, patches)
 
     expect(steps).toEqual([
@@ -8711,11 +8965,117 @@ describe('containers', () => {
         value: '@@ -1,3 +1,7 @@\n+bar \n foo\n',
       },
     ]
-    // @ts-expect-error `containers` is not yet accepted by `interpretChange`.
     const steps = interpretChange({value, schema, containers}, patches)
 
     expect(steps).toEqual(undefined)
     expect(mapPoint(steps, {path: spanPath, offset: 3})).toEqual(null)
+  })
+
+  test('does not read a second array field on a declared container type', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const schema = compileSchema({
+      blockObjects: [
+        {
+          name: 'callout',
+          fields: [
+            {name: 'content', type: 'array', of: [{type: 'block'}]},
+            {name: 'notes', type: 'array', of: [{type: 'block'}]},
+          ],
+        },
+      ],
+    })
+    const containers = compileContainers(schema, [
+      {kind: 'container', type: 'callout', arrayField: 'content'},
+    ])
+    const value: Array<PortableTextBlock> = [
+      {
+        _key: calloutKey,
+        _type: 'callout',
+        content: [],
+        notes: [
+          {
+            _key: blockKey,
+            _type: 'block',
+            children: [{_key: spanKey, _type: 'span', marks: [], text: 'foo'}],
+            markDefs: [],
+            style: 'normal',
+          },
+        ],
+      },
+    ]
+    const spanPath = [
+      {_key: calloutKey},
+      'notes',
+      {_key: blockKey},
+      'children',
+      {_key: spanKey},
+    ]
+    const patches: Array<Patch> = [
+      {
+        type: 'diffMatchPatch',
+        path: [...spanPath, 'text'],
+        value: '@@ -1,3 +1,7 @@\n+bar \n foo\n',
+      },
+    ]
+    const steps = interpretChange({value, schema, containers}, patches)
+
+    expect(steps).toEqual(undefined)
+    expect(mapPoint(steps, {path: spanPath, offset: 3})).toEqual(null)
+  })
+
+  test('does not pick a nearest span inside an undeclared container', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const calloutKey = keyGenerator()
+    const nestedBlockKey = keyGenerator()
+    const nestedSpanKey = keyGenerator()
+    const schema = compileSchema({
+      blockObjects: [
+        {
+          name: 'callout',
+          fields: [{name: 'content', type: 'array', of: [{type: 'block'}]}],
+        },
+      ],
+    })
+    const value: Array<PortableTextBlock> = [
+      {
+        _key: blockKey,
+        _type: 'block',
+        children: [{_key: spanKey, _type: 'span', marks: [], text: 'foo'}],
+        markDefs: [],
+        style: 'normal',
+      },
+      {
+        _key: calloutKey,
+        _type: 'callout',
+        content: [
+          {
+            _key: nestedBlockKey,
+            _type: 'block',
+            children: [
+              {_key: nestedSpanKey, _type: 'span', marks: [], text: 'bar'},
+            ],
+            markDefs: [],
+            style: 'normal',
+          },
+        ],
+      },
+    ]
+    const steps = interpretChange({value, schema}, [
+      {type: 'unset', path: [{_key: blockKey}]},
+    ])
+
+    expect(steps).toEqual([
+      {
+        type: 'remove.node',
+        path: [{_key: blockKey}],
+        nearest: null,
+      },
+    ])
   })
 
   test('does not carry a removed inline object into an inserted block object', () => {
@@ -8769,6 +9129,61 @@ describe('containers', () => {
       }),
     ).toEqual({
       path: [{_key: objectKey}, 'children', {_key: inlineKey}],
+      offset: 0,
+    })
+  })
+
+  test('moves an inline object into a split-off block that is rekeyed later in the change', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const inlineKey = keyGenerator()
+    const tailKey = keyGenerator()
+    const splitKey = keyGenerator()
+    const rekeyedKey = keyGenerator()
+    const schema = compileSchema({inlineObjects: [{name: 'stock'}]})
+    const inlineObject = {_key: inlineKey, _type: 'stock'}
+    const tail = {_key: tailKey, _type: 'span', marks: [], text: 'bar'}
+    const value: Array<PortableTextBlock> = [
+      {
+        _key: blockKey,
+        _type: 'block',
+        children: [
+          {_key: spanKey, _type: 'span', marks: [], text: 'foo'},
+          inlineObject,
+          tail,
+        ],
+        markDefs: [],
+        style: 'normal',
+      },
+    ]
+    const steps = interpretChange({value, schema}, [
+      {type: 'unset', path: [{_key: blockKey}, 'children', {_key: inlineKey}]},
+      {type: 'unset', path: [{_key: blockKey}, 'children', {_key: tailKey}]},
+      {
+        type: 'insert',
+        path: [{_key: blockKey}],
+        position: 'after',
+        items: [
+          {
+            _key: splitKey,
+            _type: 'block',
+            children: [inlineObject, tail],
+            markDefs: [],
+            style: 'normal',
+          },
+        ],
+      },
+      {type: 'set', path: [{_key: splitKey}, '_key'], value: rekeyedKey},
+    ])
+
+    expect(
+      mapPoint(steps, {
+        path: [{_key: blockKey}, 'children', {_key: inlineKey}],
+        offset: 0,
+      }),
+    ).toEqual({
+      path: [{_key: rekeyedKey}, 'children', {_key: inlineKey}],
       offset: 0,
     })
   })
