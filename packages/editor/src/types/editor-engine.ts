@@ -2,9 +2,9 @@ import type {Patch} from '@portabletext/patches'
 import type {PortableTextBlock} from '@portabletext/schema'
 import type {EditorSnapshot} from '../editor/editor-snapshot'
 import type {DecoratedRange} from '../editor/range-decorations-machine'
-import type {HistoryOperation} from '../editor/undo-step'
 import type {ApplyContextFrame} from '../engine/core/apply-context'
 import type {DOMEditor} from '../engine/dom/plugin/dom-editor'
+import type {History} from '../history'
 import type {IndexMap} from '../internal-utils/index-map'
 import type {
   AnnotationConfig,
@@ -15,16 +15,6 @@ import type {
   TextBlockConfig,
 } from '../renderers/renderer.types'
 import type {ResolvedContainers} from '../schema/resolve-containers'
-
-type HistoryItem = {
-  operations: HistoryOperation[]
-  timestamp: Date
-}
-
-interface History {
-  redos: HistoryItem[]
-  undos: HistoryItem[]
-}
 
 export type RemotePatch = {
   patch: Patch

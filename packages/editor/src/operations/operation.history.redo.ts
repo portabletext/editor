@@ -2,6 +2,7 @@ import {pluginRedoing} from '../engine-plugins/engine-plugin.redoing'
 import {pluginWithoutHistory} from '../engine-plugins/engine-plugin.without-history'
 import {withoutPatching} from '../engine-plugins/engine-plugin.without-patching'
 import {withoutNormalizing} from '../engine/editor/normalize'
+import {createHistory, redo} from '../history'
 import {applyDeselect} from '../internal-utils/apply-selection'
 import {transformOperation} from '../internal-utils/transform-operation'
 import type {OperationImplementation} from './operation.types'
@@ -10,12 +11,10 @@ export const historyRedoOperationImplementation: OperationImplementation<
   'history.redo'
 > = ({operation}) => {
   const editor = operation.editor
-  const {redos} = editor.history
 
-  if (redos.length > 0) {
-    const step = redos[redos.length - 1]!
-
-    if (step.operations.length > 0) {
+  redo(
+    () => editor.history,
+    (step) => {
       const otherPatches = editor.remotePatches.filter(
         (item) => item.time >= step.timestamp,
       )
@@ -25,6 +24,7 @@ export const historyRedoOperationImplementation: OperationImplementation<
           transformOperation(editor, item.patch, op),
         )
       })
+
       try {
         withoutNormalizing(editor, () => {
           pluginRedoing(editor, () => {
@@ -61,12 +61,11 @@ export const historyRedoOperationImplementation: OperationImplementation<
 
         editor.remotePatches.splice(0, editor.remotePatches.length)
         applyDeselect(editor)
-        editor.history = {undos: [], redos: []}
+        editor.history = createHistory()
         editor.onChange()
-        return
+        return false
       }
-      editor.history.undos.push(step)
-      editor.history.redos.pop()
-    }
-  }
+      return undefined
+    },
+  )
 }

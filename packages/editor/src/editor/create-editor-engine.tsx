@@ -1,6 +1,7 @@
 import {plugins} from '../engine-plugins/engine-plugins'
 import {createEditor} from '../engine/create-editor'
 import {withDOM} from '../engine/dom/plugin/with-dom'
+import {createHistory} from '../history'
 import {buildIndexMaps} from '../internal-utils/build-index-maps'
 import {createPlaceholderBlock} from '../internal-utils/create-placeholder-block'
 import {debug} from '../internal-utils/debug'
@@ -68,7 +69,7 @@ export function createEditorEngine(
 
   editor.decoratedRanges = []
   editor.indexMap = indexMap
-  editor.history = {undos: [], redos: []}
+  editor.history = createHistory()
 
   editor.selectorChannelsPending = {registrations: false}
   editor.verifiedUniqueChildGroups = new Set<string>()

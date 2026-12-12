@@ -4,6 +4,7 @@ import {pluginWithoutHistory} from '../engine-plugins/engine-plugin.without-hist
 import {withoutPatching} from '../engine-plugins/engine-plugin.without-patching'
 import {withChange} from '../engine/core/change'
 import {normalize, withoutNormalizing} from '../engine/editor/normalize'
+import {createHistory} from '../history'
 import {
   createApplyPatch,
   resolveNegativeIndexes,
@@ -106,7 +107,7 @@ export function setupRemotePatches({
     })
 
     if (reset) {
-      editor.history = {undos: [], redos: []}
+      editor.history = createHistory()
       editor.remotePatches.splice(0, editor.remotePatches.length)
       editor.withHistory = true
     }
