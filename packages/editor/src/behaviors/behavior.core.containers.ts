@@ -1,6 +1,7 @@
 import {createKeyboardShortcut} from '@portabletext/keyboard-shortcuts'
 import {
   getAncestor,
+  getContainer,
   getEnclosingBlock,
   getLeaf,
   getSibling,
@@ -11,7 +12,6 @@ import {defaultKeyboardShortcuts} from '../editor/default-keyboard-shortcuts'
 import type {Path} from '../engine/interfaces/path'
 import {createPlaceholderBlock} from '../internal-utils/create-placeholder-block'
 import {getEnclosingContainer} from '../schema/get-enclosing-container'
-import {isEditableContainer} from '../schema/is-editable-container'
 import {getFocusTextBlock} from '../selectors/selector.get-focus-text-block'
 import {getLastBlock} from '../selectors/selector.get-last-block'
 import {isAtTheEndOfBlock} from '../selectors/selector.is-at-the-end-of-block'
@@ -133,7 +133,7 @@ function isAtContainerDeadEnd(
   }
 
   const container = getAncestor(snapshot, focusTextBlock.path, {
-    match: (_node, path) => isEditableContainer(snapshot, path),
+    match: (_node, path) => getContainer(snapshot, path) !== undefined,
   })
 
   if (!container) {
@@ -252,7 +252,7 @@ function getEscapeTarget(
 ): Path | undefined {
   return getAncestor(snapshot, path, {
     match: (_node, ancestorPath) => {
-      if (!isEditableContainer(snapshot, ancestorPath)) {
+      if (getContainer(snapshot, ancestorPath) === undefined) {
         return false
       }
       const enclosing = getEnclosingContainer(snapshot, ancestorPath)

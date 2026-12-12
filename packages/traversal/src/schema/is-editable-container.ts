@@ -1,4 +1,3 @@
-// Keep in sync with `packages/editor/src/schema/is-editable-container.ts`.
 import type {Path} from '../engine/interfaces/path'
 import {getNode} from '../traversal/get-node'
 import type {TraversalSnapshot} from '../traversal/traversal-snapshot'

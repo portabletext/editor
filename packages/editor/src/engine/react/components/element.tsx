@@ -29,7 +29,7 @@ import type {
  * `isContainer` (prop): this element resolves as an editable container at
  * this position. Governs the `data-pt-block="container"` literal.
  * Resolved by `useChildren` at dispatch time (avoids a second
- * `isEditableContainer` walk).
+ * `getContainer` walk).
  */
 const Element = (props: {
   decorations: DecoratedRange[]
