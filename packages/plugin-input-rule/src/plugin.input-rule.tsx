@@ -38,7 +38,7 @@ import {
  * @public
  */
 export function defineInputRuleBehavior(config: {
-  rules: Array<InputRule<any>>
+  rules: ReadonlyArray<InputRule<any>>
   onApply?: ({
     endOffsets,
     endSelection,
@@ -278,7 +278,7 @@ export function defineInputRuleBehavior(config: {
 }
 
 type InputRulePluginProps = {
-  rules: Array<InputRule<any>>
+  rules: ReadonlyArray<InputRule<any>>
 }
 
 /**
@@ -327,7 +327,7 @@ const inputRuleListenerCallback: CallbackLogicFunction<
   InputRuleMachineEvent,
   {
     editor: Editor
-    rules: Array<InputRule>
+    rules: ReadonlyArray<InputRule>
   }
 > = ({input, sendBack}) => {
   const unregister = input.editor.registerBehavior({
@@ -411,13 +411,13 @@ const inputRuleSetup = setup({
   types: {
     context: {} as {
       editor: Editor
-      rules: Array<InputRule>
+      rules: ReadonlyArray<InputRule>
       endOffsets: {start: BlockOffset; end: BlockOffset} | undefined
       endSelection: EditorSelection
     },
     input: {} as {
       editor: Editor
-      rules: Array<InputRule>
+      rules: ReadonlyArray<InputRule>
     },
     events: {} as InputRuleMachineEvent,
   },
