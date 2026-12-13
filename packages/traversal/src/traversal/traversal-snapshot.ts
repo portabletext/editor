@@ -12,10 +12,10 @@ import type {Containers} from '../schema/resolve-containers'
  * @public
  */
 export type TraversalSnapshot = {
-  context: {
-    schema: EditorSchema
-    containers: Containers
-    value: Array<Node>
+  readonly context: {
+    readonly schema: EditorSchema
+    readonly containers: Containers
+    readonly value: Array<Node>
   }
-  indexMap?: ReadonlyMap<string, number>
+  readonly indexMap?: ReadonlyMap<string, number>
 }

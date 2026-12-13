@@ -22,11 +22,11 @@ import {
  * @public
  */
 export type ContainerDeclaration = {
-  kind: 'container'
-  type: string
-  arrayField: string
-  render?: unknown
-  of?: ReadonlyArray<
+  readonly kind: 'container'
+  readonly type: string
+  readonly arrayField: string
+  readonly render?: unknown
+  readonly of?: ReadonlyArray<
     ContainerDeclaration | TextBlockDeclaration | BlockObjectDeclaration
   >
 }
@@ -40,9 +40,9 @@ export type ContainerDeclaration = {
  * @public
  */
 export type BlockObjectDeclaration = {
-  kind: 'blockObject'
-  type: string
-  render?: unknown
+  readonly kind: 'blockObject'
+  readonly type: string
+  readonly render?: unknown
 }
 
 /**
@@ -53,10 +53,10 @@ export type BlockObjectDeclaration = {
  * @public
  */
 export type TextBlockDeclaration = {
-  kind: 'textBlock'
-  type: string
-  render?: unknown
-  of?: ReadonlyArray<
+  readonly kind: 'textBlock'
+  readonly type: string
+  readonly render?: unknown
+  readonly of?: ReadonlyArray<
     | SpanDeclaration
     | InlineObjectDeclaration
     | DecoratorDeclaration
@@ -70,9 +70,9 @@ export type TextBlockDeclaration = {
  * @public
  */
 export type SpanDeclaration = {
-  kind: 'span'
-  type: string
-  render?: unknown
+  readonly kind: 'span'
+  readonly type: string
+  readonly render?: unknown
 }
 
 /**
@@ -81,9 +81,9 @@ export type SpanDeclaration = {
  * @public
  */
 export type InlineObjectDeclaration = {
-  kind: 'inlineObject'
-  type: string
-  render?: unknown
+  readonly kind: 'inlineObject'
+  readonly type: string
+  readonly render?: unknown
 }
 
 /**
@@ -92,9 +92,9 @@ export type InlineObjectDeclaration = {
  * @public
  */
 export type DecoratorDeclaration = {
-  kind: 'decorator'
-  type: string
-  render?: unknown
+  readonly kind: 'decorator'
+  readonly type: string
+  readonly render?: unknown
 }
 
 /**
@@ -103,9 +103,9 @@ export type DecoratorDeclaration = {
  * @public
  */
 export type AnnotationDeclaration = {
-  kind: 'annotation'
-  type: string
-  render?: unknown
+  readonly kind: 'annotation'
+  readonly type: string
+  readonly render?: unknown
 }
 
 /**

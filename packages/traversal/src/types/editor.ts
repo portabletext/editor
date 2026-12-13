@@ -2,10 +2,13 @@
 import type {Path} from './paths'
 
 /** @public */
-export type EditorSelectionPoint = {path: Path; offset: number}
+export type EditorSelectionPoint = {
+  readonly path: Path
+  readonly offset: number
+}
 /** @public */
 export type EditorSelection = {
-  anchor: EditorSelectionPoint
-  focus: EditorSelectionPoint
-  backward?: boolean
+  readonly anchor: EditorSelectionPoint
+  readonly focus: EditorSelectionPoint
+  readonly backward?: boolean
 } | null
