@@ -49,7 +49,7 @@ Guidance for coding agents working on the Portable Text Editor monorepo.
   docs.
 - Use full, easily understood variable names; never one-character names.
 - Type casting is a last resort.
-- Use `readonly` fields, `ReadonlyArray<T>` (or `readonly T[]`), `ReadonlyMap` and `ReadonlySet` wherever nothing mutates the value. A parameter or option that the function and its callees only read takes a readonly type; callers can still pass mutable values. Making a value consumers receive readonly is a breaking change (`feat!`): return values, callback arguments, and any type shared between input and output. No lint rule checks this; review does.
+- Use `ReadonlyArray<T>` (or `readonly T[]`), `ReadonlyMap` and `ReadonlySet` for collections that nothing mutates. A parameter or option that the function and its callees only read takes readonly collections, including collections nested in input objects; callers can still pass mutable values. Don't add the `readonly` modifier to scalar or plain object properties: it changes nothing for callers and breaks consumers who assign. Making a collection consumers receive readonly is a breaking change (`feat!`): return values, callback arguments, and any type shared between input and output. No lint rule checks this; review does.
 - Place helper functions below the main functions they serve.
 - Before writing a walk, a node guard, a path or key helper or a plain
   util, look for the existing one: `src/traversal`, `src/selectors`,
