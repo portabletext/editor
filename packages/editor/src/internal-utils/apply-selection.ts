@@ -7,6 +7,7 @@ import {
   walkPath,
   type TraversalSnapshot,
 } from '@portabletext/traversal'
+import type {EditorSnapshot} from '../editor/editor-snapshot'
 import {end as editorEnd} from '../engine/editor/end'
 import {start as editorStart} from '../engine/editor/start'
 import type {Path} from '../engine/interfaces/path'
@@ -22,7 +23,9 @@ import {blockOffsetToSpanSelectionPoint} from '../utils/util.block-offset'
 import {isEqualSelectionPoints} from '../utils/util.is-equal-selection-points'
 import {getBlockKeyFromSelectionPoint} from '../utils/util.selection-point'
 
-type ResolveSelectionEditor = Pick<PortableTextEditorEngine, 'snapshot'>
+// These resolvers only read, so they take the public snapshot: a caller
+// holding one needs no engine to resolve a selection against it.
+type ResolveSelectionEditor = {snapshot: EditorSnapshot}
 
 /**
  * Normalize a selection so that each point resolves to a valid leaf path.

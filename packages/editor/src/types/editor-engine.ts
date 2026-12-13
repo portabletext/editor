@@ -1,6 +1,6 @@
 import type {Patch} from '@portabletext/patches'
 import type {PortableTextBlock} from '@portabletext/schema'
-import type {EditorSnapshot} from '../editor/editor-snapshot'
+import type {EngineSnapshot} from '../editor/editor-snapshot'
 import type {DecoratedRange} from '../editor/range-decorations-machine'
 import type {ApplyContextFrame} from '../engine/core/apply-context'
 import type {DOMEditor} from '../engine/dom/plugin/dom-editor'
@@ -99,13 +99,14 @@ export interface PortableTextEditorEngine extends DOMEditor {
   withHistory: boolean
 
   /**
-   * The current {@link EditorSnapshot}. Reassigned (new object reference)
-   * whenever the editor's observable state changes, and only then. Reads
-   * are reference-stable between mutations, which lets
-   * `useSyncExternalStore` short-circuit before invoking selectors.
+   * The engine's live state, handed to consumers unchanged as the public
+   * `EditorSnapshot`. Reassigned (new object reference) whenever the
+   * editor's observable state changes, and only then. Reads are
+   * reference-stable between mutations, which lets `useSyncExternalStore`
+   * short-circuit before invoking selectors.
    *
    * `editor.getSnapshot()` returns this property. Internal callers can
    * also read it directly to avoid building snapshots ad-hoc.
    */
-  snapshot: EditorSnapshot
+  snapshot: EngineSnapshot
 }
