@@ -113,8 +113,8 @@ const styleSelectorMachine = setup({
  * @beta
  */
 export type StyleSelectorEvent = {
-  type: 'toggle'
-  style: StyleSchemaType['name']
+  readonly type: 'toggle'
+  readonly style: StyleSchemaType['name']
 }
 
 /**

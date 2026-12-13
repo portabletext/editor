@@ -129,14 +129,14 @@ const inlineObjectButtonMachine = setup({
  */
 export type InlineObjectButtonEvent =
   | {
-      type: 'close dialog'
+      readonly type: 'close dialog'
     }
   | {
-      type: 'open dialog'
+      readonly type: 'open dialog'
     }
   | {
-      type: 'insert'
-      value: {[key: string]: unknown}
+      readonly type: 'insert'
+      readonly value: {[key: string]: unknown}
     }
 
 /**

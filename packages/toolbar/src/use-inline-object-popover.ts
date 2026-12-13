@@ -231,16 +231,16 @@ const inlineObjectPopoverMachine = setup({
  */
 export type InlineObjectPopoverEvent =
   | {
-      type: 'remove'
-      at: ChildPath
+      readonly type: 'remove'
+      readonly at: ChildPath
     }
   | {
-      type: 'edit'
-      at: ChildPath
-      props: {[key: string]: unknown}
+      readonly type: 'edit'
+      readonly at: ChildPath
+      readonly props: {[key: string]: unknown}
     }
   | {
-      type: 'close'
+      readonly type: 'close'
     }
 
 /**

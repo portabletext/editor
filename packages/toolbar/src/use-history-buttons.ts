@@ -61,10 +61,10 @@ const historyButtonsMachine = setup({
  */
 export type HistoryButtonsEvent =
   | {
-      type: 'history.undo'
+      readonly type: 'history.undo'
     }
   | {
-      type: 'history.redo'
+      readonly type: 'history.redo'
     }
 
 /**

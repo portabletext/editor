@@ -151,7 +151,7 @@ const decoratorButtonMachine = setup({
  * @beta
  */
 export type DecoratorButtonEvent = {
-  type: 'toggle'
+  readonly type: 'toggle'
 }
 
 /**

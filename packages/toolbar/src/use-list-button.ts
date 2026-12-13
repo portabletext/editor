@@ -145,7 +145,7 @@ const listButtonMachine = setup({
  * @beta
  */
 export type ListButtonEvent = {
-  type: 'toggle'
+  readonly type: 'toggle'
 }
 
 /**
