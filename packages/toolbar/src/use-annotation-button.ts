@@ -260,15 +260,15 @@ const annotationButtonMachine = setup({
  * @beta
  */
 export type AnnotationButtonEvent =
-  | {type: 'close dialog'}
-  | {type: 'open dialog'}
+  | {readonly type: 'close dialog'}
+  | {readonly type: 'open dialog'}
   | {
-      type: 'add'
-      annotation: {
-        value: Record<string, unknown>
+      readonly type: 'add'
+      readonly annotation: {
+        readonly value: Record<string, unknown>
       }
     }
-  | {type: 'remove'}
+  | {readonly type: 'remove'}
 
 /**
  * @beta

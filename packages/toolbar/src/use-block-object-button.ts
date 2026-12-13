@@ -134,15 +134,15 @@ const blockObjectButtonMachine = setup({
  */
 export type BlockObjectButtonEvent =
   | {
-      type: 'close dialog'
+      readonly type: 'close dialog'
     }
   | {
-      type: 'open dialog'
+      readonly type: 'open dialog'
     }
   | {
-      type: 'insert'
-      value: {[key: string]: unknown}
-      placement: InsertPlacement | undefined
+      readonly type: 'insert'
+      readonly value: {[key: string]: unknown}
+      readonly placement: InsertPlacement | undefined
     }
 
 /**

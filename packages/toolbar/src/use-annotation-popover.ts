@@ -243,16 +243,16 @@ const annotationPopoverMachine = setup({
  */
 export type AnnotationPopoverEvent =
   | {
-      type: 'remove'
-      schemaType: AnnotationSchemaType
+      readonly type: 'remove'
+      readonly schemaType: AnnotationSchemaType
     }
   | {
-      type: 'edit'
-      at: AnnotationPath
-      props: {[key: string]: unknown}
+      readonly type: 'edit'
+      readonly at: AnnotationPath
+      readonly props: {[key: string]: unknown}
     }
   | {
-      type: 'close'
+      readonly type: 'close'
     }
 
 /**

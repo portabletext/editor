@@ -231,16 +231,16 @@ const blockObjectPopoverMachine = setup({
  */
 export type BlockObjectPopoverEvent =
   | {
-      type: 'remove'
-      at: BlockPath
+      readonly type: 'remove'
+      readonly at: BlockPath
     }
   | {
-      type: 'edit'
-      at: BlockPath
-      props: {[key: string]: unknown}
+      readonly type: 'edit'
+      readonly at: BlockPath
+      readonly props: {[key: string]: unknown}
     }
   | {
-      type: 'close'
+      readonly type: 'close'
     }
 
 /**
