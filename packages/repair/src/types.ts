@@ -38,7 +38,7 @@ export type StructuralRule =
  * @public
  */
 export type StructuralEntry = CorrectionEntry & {
-  siblings: () => ReadonlyArray<{_key?: string}> | undefined
+  readonly siblings: () => ReadonlyArray<{readonly _key?: string}> | undefined
 }
 
 /**
@@ -47,12 +47,12 @@ export type StructuralEntry = CorrectionEntry & {
  * @public
  */
 export type StructuralContext = {
-  schema: Schema
-  keyGenerator: () => string
+  readonly schema: Schema
+  readonly keyGenerator: () => string
 }
 
 export type CorrectionEntry = {
-  node: unknown
-  path: Path
-  parent: {node: unknown; path: Path} | undefined
+  readonly node: unknown
+  readonly path: Path
+  readonly parent: {readonly node: unknown; readonly path: Path} | undefined
 }
