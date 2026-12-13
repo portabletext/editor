@@ -25,12 +25,12 @@
  * ```
  */
 export type KeyboardEventDefinition = (
-  | {key: KeyboardEvent['key']; code: KeyboardEvent['code']}
-  | {key: KeyboardEvent['key']; code?: undefined}
-  | {key?: undefined; code: KeyboardEvent['code']}
+  | {readonly key: KeyboardEvent['key']; readonly code: KeyboardEvent['code']}
+  | {readonly key: KeyboardEvent['key']; readonly code?: undefined}
+  | {readonly key?: undefined; readonly code: KeyboardEvent['code']}
 ) & {
-  alt?: KeyboardEvent['altKey']
-  ctrl?: KeyboardEvent['ctrlKey']
-  meta?: KeyboardEvent['metaKey']
-  shift?: KeyboardEvent['shiftKey']
+  readonly alt?: KeyboardEvent['altKey']
+  readonly ctrl?: KeyboardEvent['ctrlKey']
+  readonly meta?: KeyboardEvent['metaKey']
+  readonly shift?: KeyboardEvent['shiftKey']
 }

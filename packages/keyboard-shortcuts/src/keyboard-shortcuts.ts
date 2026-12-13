@@ -33,8 +33,8 @@ import type {KeyboardEventDefinition} from './keyboard-event-definition'
  * ```
  */
 export type KeyboardShortcutDefinition = {
-  default: ReadonlyArray<KeyboardEventDefinition>
-  apple?: ReadonlyArray<KeyboardEventDefinition>
+  readonly default: ReadonlyArray<KeyboardEventDefinition>
+  readonly apple?: ReadonlyArray<KeyboardEventDefinition>
 }
 
 /**
