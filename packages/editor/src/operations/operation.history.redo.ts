@@ -3,8 +3,8 @@ import {pluginWithoutHistory} from '../engine-plugins/engine-plugin.without-hist
 import {withoutPatching} from '../engine-plugins/engine-plugin.without-patching'
 import {withoutNormalizing} from '../engine/editor/normalize'
 import {createHistory, redo} from '../history'
+import {transformOperation} from '../history/transform-operation'
 import {applyDeselect} from '../internal-utils/apply-selection'
-import {transformOperation} from '../internal-utils/transform-operation'
 import type {OperationImplementation} from './operation.types'
 
 export const historyRedoOperationImplementation: OperationImplementation<

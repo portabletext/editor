@@ -12,10 +12,10 @@ import {
 } from '@sanity/diff-match-patch'
 import type {Node} from '../engine/interfaces/node'
 import type {EngineOperation} from '../engine/interfaces/operation'
-import type {HistoryOperation} from '../history'
+import {debug} from '../internal-utils/debug'
 import type {PortableTextEditorEngine} from '../types/editor-engine'
 import type {Path} from '../types/paths'
-import {debug} from './debug'
+import type {HistoryOperation} from './index'
 
 /**
  * This will adjust the operation paths and offsets according to the
