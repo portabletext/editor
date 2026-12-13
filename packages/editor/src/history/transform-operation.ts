@@ -1,48 +1,36 @@
 import type {InsertPatch, Patch} from '@portabletext/patches'
-import {
-  getEnclosingBlock,
-  pathContains,
-  type TraversalSnapshot,
-} from '@portabletext/traversal'
+import {getEnclosingBlock, pathContains} from '@portabletext/traversal'
 import {
   DIFF_DELETE,
   DIFF_EQUAL,
   DIFF_INSERT,
   parsePatch,
 } from '@sanity/diff-match-patch'
+import type {EditorSnapshot} from '../editor/editor-snapshot'
 import type {Node} from '../engine/interfaces/node'
 import type {EngineOperation} from '../engine/interfaces/operation'
 import {debug} from '../internal-utils/debug'
-import type {PortableTextEditorEngine} from '../types/editor-engine'
 import type {Path} from '../types/paths'
 import type {HistoryOperation} from './index'
 
 /**
- * This will adjust the operation paths and offsets according to the
- * remote patches by other editors since the step operations was performed.
+ * Rebases one undo step operation onto one remote patch, against the value
+ * the patch left behind. An operation the patch made meaningless is
+ * dropped, which is what the empty return means.
  *
  * With keyed paths, block-level path adjustments are no-ops because keys
  * are stable across insertions and removals. Only text offsets within
  * the same node need adjustment (diffMatchPatch).
  */
 export function transformOperation(
-  editor: PortableTextEditorEngine,
+  snapshot: EditorSnapshot,
   patch: Patch,
   operation: HistoryOperation,
-): HistoryOperation[] {
-  const snapshot: TraversalSnapshot = editor.snapshot
+): Array<HistoryOperation> {
   const transformedOperation = {...operation}
 
   if (patch.type === 'insert') {
-    // An `insert` operation's path is the sibling it was placed next to; the
-    // node it created, which undo removes, is at its inverse path.
-    const affectedPath =
-      transformedOperation.type === 'insert'
-        ? transformedOperation.inverse?.path
-        : 'path' in transformedOperation &&
-            Array.isArray(transformedOperation.path)
-          ? transformedOperation.path
-          : undefined
+    const affectedPath = targetPath(transformedOperation)
 
     if (
       affectedPath !== undefined &&
@@ -59,34 +47,35 @@ export function transformOperation(
     return [transformedOperation]
   }
 
-  if (patch.type === 'unset' && patch.path.length > 0) {
-    // If this operation targets anything inside the subtree that got
-    // removed, drop it. With keyed paths, other operations' paths don't
-    // need adjustment. Compare path prefixes rather than resolving
-    // against the tree — `editor.snapshot.context.value` reflects the post-patch state
-    // where the removed subtree is already gone.
-    if (
-      'path' in transformedOperation &&
-      Array.isArray(transformedOperation.path) &&
-      pathContains(patch.path, transformedOperation.path)
-    ) {
-      debug.history('Skipping transformation that targeted removed block')
+  if (patch.type === 'set' || patch.type === 'unset') {
+    if (patch.path.length === 0) {
+      // The patch replaced the whole value, so nothing the step describes is
+      // left to undo, not even where the caret sat.
+      debug.history(
+        `Skipping '${transformedOperation.type}' operation that targeted the replaced value`,
+      )
+      return []
+    }
+
+    // If this operation targets anything inside the subtree the patch
+    // replaced, drop it. With keyed paths, other operations' paths don't
+    // need adjustment. Compare path prefixes rather than resolving against
+    // the tree — `snapshot` is the value after the patch applied, where the
+    // replaced subtree is already gone.
+    const affectedPath = targetPath(transformedOperation)
+
+    if (affectedPath !== undefined && pathContains(patch.path, affectedPath)) {
+      debug.history(
+        `Skipping '${transformedOperation.type}' operation that targeted replaced content`,
+      )
       return []
     }
     return [transformedOperation]
-  }
-  // Someone reset the whole value
-  if (patch.type === 'unset' && patch.path.length === 0) {
-    debug.history(
-      `Adjusting selection for unset everything patch and ${operation.type} operation`,
-    )
-    return []
   }
 
   if (patch.type === 'diffMatchPatch') {
     const operationTargetBlock = findOperationTargetBlock(
       snapshot,
-      editor,
       transformedOperation,
     )
     const patchTargetBlock = getEnclosingBlock(snapshot, patch.path)
@@ -173,6 +162,26 @@ export function transformOperation(
   return [transformedOperation]
 }
 
+/**
+ * The path a patch has to name to make the operation meaningless: the one it
+ * writes. For an `insert` that is the node it created, which undo removes,
+ * at its inverse path rather than the sibling it was placed next to. A text
+ * operation addresses its span but writes the span's `text`.
+ */
+function targetPath(operation: HistoryOperation): Path | undefined {
+  if (operation.type === 'insert') {
+    return operation.inverse?.path
+  }
+
+  if (operation.type === 'insert.text' || operation.type === 'remove.text') {
+    return [...operation.path, 'text']
+  }
+
+  return 'path' in operation && Array.isArray(operation.path)
+    ? operation.path
+    : undefined
+}
+
 function insertPatchReplacesTarget(
   patch: InsertPatch,
   operationPath: Path,
@@ -200,14 +209,13 @@ function insertPatchReplacesTarget(
 }
 
 function findOperationTargetBlock(
-  snapshot: TraversalSnapshot,
-  editor: PortableTextEditorEngine,
+  snapshot: EditorSnapshot,
   operation: EngineOperation,
 ): Node | undefined {
-  if (operation.type === 'set.selection' && editor.snapshot.context.selection) {
+  if (operation.type === 'set.selection' && snapshot.context.selection) {
     const block = getEnclosingBlock(
       snapshot,
-      editor.snapshot.context.selection.focus.path,
+      snapshot.context.selection.focus.path,
     )
     return block?.node
   }

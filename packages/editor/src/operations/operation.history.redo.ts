@@ -3,7 +3,6 @@ import {pluginWithoutHistory} from '../engine-plugins/engine-plugin.without-hist
 import {withoutPatching} from '../engine-plugins/engine-plugin.without-patching'
 import {withoutNormalizing} from '../engine/editor/normalize'
 import {createHistory, redo} from '../history'
-import {transformOperation} from '../history/transform-operation'
 import {applyDeselect} from '../internal-utils/apply-selection'
 import type {OperationImplementation} from './operation.types'
 
@@ -14,22 +13,12 @@ export const historyRedoOperationImplementation: OperationImplementation<
 
   redo(
     () => editor.history,
-    (step) => {
-      const otherPatches = editor.remotePatches.filter(
-        (item) => item.time >= step.timestamp,
-      )
-      let transformedOperations = step.operations
-      otherPatches.forEach((item) => {
-        transformedOperations = transformedOperations.flatMap((op) =>
-          transformOperation(editor, item.patch, op),
-        )
-      })
-
+    (operations) => {
       try {
         withoutNormalizing(editor, () => {
           pluginRedoing(editor, () => {
             pluginWithoutHistory(editor, () => {
-              transformedOperations.forEach((op) => {
+              operations.forEach((op) => {
                 const replayOperation = {...op}
                 if (replayOperation.type === 'insert') {
                   delete replayOperation.patching
@@ -59,7 +48,6 @@ export const historyRedoOperationImplementation: OperationImplementation<
           `Could not perform 'history.redo' operation: ${err instanceof Error ? err.message : err}`,
         )
 
-        editor.remotePatches.splice(0, editor.remotePatches.length)
         applyDeselect(editor)
         editor.history = createHistory()
         editor.onChange()

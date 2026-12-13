@@ -119,7 +119,7 @@ describe('event.apply', () => {
     })
   })
 
-  test('Scenario: A remote whole-value `unset` clears the undo stack', async () => {
+  test('Scenario: Undo after a remote whole-value `unset` keeps the received value', async () => {
     const keyGenerator = createTestKeyGenerator()
     const blockKey = keyGenerator()
     const spanKey = keyGenerator()
@@ -153,6 +153,312 @@ describe('event.apply', () => {
 
     expect(editor.getSnapshot().context.value).toEqual([
       block(blockKey, spanKey, 'foox'),
+    ])
+  })
+
+  test('Scenario: Undo after a remote whole-value `set` keeps the new value', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      initialValue: [block(blockKey, spanKey, 'foo')],
+    })
+    const spanPath = [{_key: blockKey}, 'children', {_key: spanKey}]
+    const end = {path: spanPath, offset: 3}
+
+    editor.send({type: 'focus'})
+    editor.send({type: 'select', at: {anchor: end, focus: end}})
+    editor.send({type: 'insert.text', text: 'x'})
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        block(blockKey, spanKey, 'foox'),
+      ])
+    })
+
+    editor.send({
+      type: 'apply',
+      patches: [set([block(blockKey, spanKey, 'barbaz')], [])],
+    })
+
+    expect(editor.getSnapshot().context.value).toEqual([
+      block(blockKey, spanKey, 'barbaz'),
+    ])
+
+    editor.send({type: 'history.undo'})
+
+    expect(editor.getSnapshot().context.value).toEqual([
+      block(blockKey, spanKey, 'barbaz'),
+    ])
+  })
+
+  test('Scenario: Undo after a remote `set` of the field a local step set keeps the remote value', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const imageKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: defineSchema({
+        blockObjects: [
+          {name: 'image', fields: [{name: 'title', type: 'string'}]},
+        ],
+      }),
+      initialValue: [{_type: 'image', _key: imageKey, title: 'foo'}],
+    })
+
+    editor.send({
+      type: 'block.set',
+      at: [{_key: imageKey}],
+      props: {title: 'baz'},
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {_type: 'image', _key: imageKey, title: 'baz'},
+      ])
+    })
+
+    editor.send({
+      type: 'apply',
+      patches: [set('bar', [{_key: imageKey}, 'title'])],
+    })
+
+    expect(editor.getSnapshot().context.value).toEqual([
+      {_type: 'image', _key: imageKey, title: 'bar'},
+    ])
+
+    editor.send({type: 'history.undo'})
+
+    expect(editor.getSnapshot().context.value).toEqual([
+      {_type: 'image', _key: imageKey, title: 'bar'},
+    ])
+  })
+
+  test('Scenario: Undo after a remote `set` of the block a local step edited keeps the received block', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      initialValue: [block(blockKey, spanKey, 'foo')],
+    })
+    const spanPath = [{_key: blockKey}, 'children', {_key: spanKey}]
+    const end = {path: spanPath, offset: 3}
+
+    editor.send({type: 'focus'})
+    editor.send({type: 'select', at: {anchor: end, focus: end}})
+    editor.send({type: 'insert.text', text: 'x'})
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        block(blockKey, spanKey, 'foox'),
+      ])
+    })
+
+    editor.send({
+      type: 'apply',
+      patches: [set(block(blockKey, spanKey, 'barbaz'), [{_key: blockKey}])],
+    })
+
+    expect(editor.getSnapshot().context.value).toEqual([
+      block(blockKey, spanKey, 'barbaz'),
+    ])
+
+    editor.send({type: 'history.undo'})
+
+    expect(editor.getSnapshot().context.value).toEqual([
+      block(blockKey, spanKey, 'barbaz'),
+    ])
+  })
+
+  test('Scenario: Undo after a remote whole-value `set` undoes a local edit made after it', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      initialValue: [block(blockKey, spanKey, 'foo')],
+    })
+
+    editor.send({
+      type: 'apply',
+      patches: [set([block(blockKey, spanKey, 'bar')], [])],
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        block(blockKey, spanKey, 'bar'),
+      ])
+    })
+
+    const spanPath = [{_key: blockKey}, 'children', {_key: spanKey}]
+    const end = {path: spanPath, offset: 3}
+
+    editor.send({type: 'focus'})
+    editor.send({type: 'select', at: {anchor: end, focus: end}})
+    editor.send({type: 'insert.text', text: 'x'})
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        block(blockKey, spanKey, 'barx'),
+      ])
+    })
+
+    editor.send({type: 'history.undo'})
+
+    expect(editor.getSnapshot().context.value).toEqual([
+      block(blockKey, spanKey, 'bar'),
+    ])
+  })
+
+  test('Scenario: Undo after a remote `set` that leaves the newest step nothing to undo undoes the step before it', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const fooImageKey = keyGenerator()
+    const barImageKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: defineSchema({
+        blockObjects: [
+          {name: 'image', fields: [{name: 'title', type: 'string'}]},
+        ],
+      }),
+      initialValue: [
+        {_type: 'image', _key: fooImageKey, title: 'foo'},
+        {_type: 'image', _key: barImageKey, title: 'bar'},
+      ],
+    })
+
+    editor.send({
+      type: 'block.set',
+      at: [{_key: fooImageKey}],
+      props: {title: 'foobaz'},
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {_type: 'image', _key: fooImageKey, title: 'foobaz'},
+        {_type: 'image', _key: barImageKey, title: 'bar'},
+      ])
+    })
+
+    editor.send({
+      type: 'block.set',
+      at: [{_key: barImageKey}],
+      props: {title: 'barbaz'},
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {_type: 'image', _key: fooImageKey, title: 'foobaz'},
+        {_type: 'image', _key: barImageKey, title: 'barbaz'},
+      ])
+    })
+
+    editor.send({
+      type: 'apply',
+      patches: [
+        set({_type: 'image', _key: barImageKey, title: 'baz'}, [
+          {_key: barImageKey},
+        ]),
+      ],
+    })
+
+    expect(editor.getSnapshot().context.value).toEqual([
+      {_type: 'image', _key: fooImageKey, title: 'foobaz'},
+      {_type: 'image', _key: barImageKey, title: 'baz'},
+    ])
+
+    editor.send({type: 'history.undo'})
+
+    expect(editor.getSnapshot().context.value).toEqual([
+      {_type: 'image', _key: fooImageKey, title: 'foo'},
+      {_type: 'image', _key: barImageKey, title: 'baz'},
+    ])
+  })
+
+  test('Scenario: Undo after a remote `unset` of an array item a local step set keeps the received array', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const imageKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: defineSchema({
+        blockObjects: [
+          {
+            name: 'image',
+            fields: [{name: 'tags', type: 'array', of: [{type: 'string'}]}],
+          },
+        ],
+      }),
+      initialValue: [{_type: 'image', _key: imageKey, tags: ['bar', 'foo']}],
+    })
+
+    editor.send({type: 'set', at: [{_key: imageKey}, 'tags', 0], value: 'foo'})
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {_type: 'image', _key: imageKey, tags: ['foo', 'foo']},
+      ])
+    })
+
+    editor.send({
+      type: 'apply',
+      patches: [unset([{_key: imageKey}, 'tags', 0])],
+    })
+
+    expect(editor.getSnapshot().context.value).toEqual([
+      {_type: 'image', _key: imageKey, tags: ['foo']},
+    ])
+
+    editor.send({type: 'history.undo'})
+
+    expect(editor.getSnapshot().context.value).toEqual([
+      {_type: 'image', _key: imageKey, tags: ['foo']},
+    ])
+  })
+
+  test('Scenario: Redo after a remote `unset` of an array item a local step set keeps the received array', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const imageKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: defineSchema({
+        blockObjects: [
+          {
+            name: 'image',
+            fields: [{name: 'tags', type: 'array', of: [{type: 'string'}]}],
+          },
+        ],
+      }),
+      initialValue: [{_type: 'image', _key: imageKey, tags: ['foo', 'foo']}],
+    })
+
+    editor.send({type: 'set', at: [{_key: imageKey}, 'tags', 0], value: 'bar'})
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {_type: 'image', _key: imageKey, tags: ['bar', 'foo']},
+      ])
+    })
+
+    editor.send({type: 'history.undo'})
+
+    expect(editor.getSnapshot().context.value).toEqual([
+      {_type: 'image', _key: imageKey, tags: ['foo', 'foo']},
+    ])
+
+    editor.send({
+      type: 'apply',
+      patches: [unset([{_key: imageKey}, 'tags', 0])],
+    })
+
+    expect(editor.getSnapshot().context.value).toEqual([
+      {_type: 'image', _key: imageKey, tags: ['foo']},
+    ])
+
+    editor.send({type: 'history.redo'})
+
+    expect(editor.getSnapshot().context.value).toEqual([
+      {_type: 'image', _key: imageKey, tags: ['foo']},
     ])
   })
 

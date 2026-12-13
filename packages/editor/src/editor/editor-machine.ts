@@ -41,9 +41,10 @@ export * from 'xstate/guards'
  * writer's change. They don't become steps in your undo history, and the caret
  * stays put in text they don't touch. If they change the content, the editor
  * emits one remote `change` event, followed by a local change if
- * it had to fix something. An `unset` of the whole value clears the undo
- * history. Every patch counts as another writer's, so none needs an `origin`,
- * and there is no `snapshot` to pass.
+ * it had to fix something. A `set` or `unset` replaces everything under its
+ * path, so undo and redo skip whatever an undo step did in there. Every patch
+ * counts as another writer's, so none needs an `origin`, and there is no
+ * `snapshot` to pass.
  *
  * @public
  */

@@ -4,7 +4,7 @@ import {pluginWithoutHistory} from '../engine-plugins/engine-plugin.without-hist
 import {withoutPatching} from '../engine-plugins/engine-plugin.without-patching'
 import {withChange} from '../engine/core/change'
 import {normalize, withoutNormalizing} from '../engine/editor/normalize'
-import {createHistory} from '../history'
+import {rebase} from '../history'
 import {
   createApplyPatch,
   resolveNegativeIndexes,
@@ -17,11 +17,11 @@ import type {PortableTextEditorEngine} from '../types/editor-engine'
 import type {EditorActor} from './editor-machine'
 
 /**
- * Applies incoming remote patches to the editor and records the ones that
- * changed it in `editor.remotePatches`, which undo and redo rebase against.
- * A patch whose path holds an index range is expanded into the concrete
- * patches it stands for first, so each recorded patch carries the path of
- * the node it changed.
+ * Applies incoming remote patches to the editor and rebases the undo and
+ * redo stacks onto the ones that applied, as each applies. A patch whose
+ * path holds an index range is expanded into the concrete patches it stands
+ * for first, so each patch the stacks rebase onto names the single node it
+ * changed.
  */
 export function setupRemotePatches({
   editorActor,
@@ -43,7 +43,6 @@ export function setupRemotePatches({
     const patches = bufferedPatches
     bufferedPatches = []
     let changed = false
-    let reset = false
 
     withChange(editor, {type: 'remote patches'}, () => {
       withRemoteChanges(editor, () => {
@@ -62,18 +61,8 @@ export function setupRemotePatches({
                     const concreteChanged = applyPatch(editor, concretePatch)
                     patchChanged = concreteChanged || patchChanged
 
-                    if (concreteChanged && !reset) {
-                      if (
-                        concretePatch.type === 'unset' &&
-                        concretePatch.path.length === 0
-                      ) {
-                        reset = true
-                      } else {
-                        editor.remotePatches.push({
-                          patch: recordedPatch,
-                          time: new Date(),
-                        })
-                      }
+                    if (concreteChanged) {
+                      rebase(editor.history, recordedPatch, editor.snapshot)
                     }
 
                     if (debug.syncPatch.enabled) {
@@ -105,12 +94,6 @@ export function setupRemotePatches({
         }
       })
     })
-
-    if (reset) {
-      editor.history = createHistory()
-      editor.remotePatches.splice(0, editor.remotePatches.length)
-      editor.withHistory = true
-    }
   }
 
   const handlePatches = ({patches}: {patches: Patch[]}) => {
@@ -135,8 +118,8 @@ export function setupRemotePatches({
 /**
  * The concrete patches a remote patch stands for: one per item an index
  * range in its path covers, and the patch itself when the path holds no
- * range. Undo and redo rebase against the recorded patches, so each one has
- * to name a single node.
+ * range. The stacks rebase onto one patch at a time, so each one has to
+ * name a single node.
  */
 function toConcretePatches(
   editor: PortableTextEditorEngine,
@@ -151,10 +134,10 @@ function toConcretePatches(
 }
 
 /**
- * Undo and redo match recorded patches against keyed operation paths, so
- * nodes the patch addresses by index are recorded by key wherever the key
- * identifies them. Call it before `patch` applies: an `unset` removes the
- * node its path resolves to.
+ * Rebasing matches patch paths against keyed operation paths, so nodes a
+ * patch addresses by index are keyed wherever the key identifies them.
+ * Call it before `patch` applies: an `unset` removes the node its path
+ * resolves to.
  */
 function keyPatchPath(editor: PortableTextEditorEngine, patch: Patch): Patch {
   return {

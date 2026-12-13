@@ -46,7 +46,7 @@ export function recordUndoStep({
           op,
         ]
 
-  record(history, {operations, timestamp: new Date()}, {merge})
+  record(history, {operations}, {merge})
 }
 
 function shouldMergeIntoLastStep({

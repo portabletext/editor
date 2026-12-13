@@ -1,4 +1,3 @@
-import type {Patch} from '@portabletext/patches'
 import type {PortableTextBlock} from '@portabletext/schema'
 import type {EngineSnapshot} from '../editor/editor-snapshot'
 import type {DecoratedRange} from '../editor/range-decorations-machine'
@@ -15,11 +14,6 @@ import type {
   TextBlockConfig,
 } from '../renderers/renderer.types'
 import type {ResolvedContainers} from '../schema/resolve-containers'
-
-export type RemotePatch = {
-  patch: Patch
-  time: Date
-}
 
 export interface PortableTextEditorEngine extends DOMEditor {
   _key: 'editor'
@@ -65,7 +59,6 @@ export interface PortableTextEditorEngine extends DOMEditor {
    * with the empty path.
    */
   verifiedUniqueChildGroups: Set<string>
-  remotePatches: Array<RemotePatch>
   undoStepId: string | undefined
 
   /**

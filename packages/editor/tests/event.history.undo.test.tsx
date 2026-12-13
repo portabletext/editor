@@ -1206,11 +1206,7 @@ describe('event.history.undo', () => {
         children: [{_type: 'span', _key: spanKey, text: 'barbaz', marks: []}],
       },
     ])
-    expect(editor.getSnapshot().context.selection).toEqual({
-      anchor: {path: spanPath, offset: 3},
-      focus: {path: spanPath, offset: 3},
-      backward: false,
-    })
+    expect(editor.getSnapshot().context.selection).toEqual(null)
   })
 
   test('Scenario: Undo after a collaborator inserts a span after the edited one reusing its key', async () => {
@@ -2028,7 +2024,6 @@ describe('event.history.undo', () => {
 
     const editorEngine = editorEngineRef.current!
     editorEngine.history.undos.push({
-      timestamp: new Date(),
       operations: [
         {
           type: 'set.selection',
