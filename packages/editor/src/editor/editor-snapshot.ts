@@ -49,6 +49,35 @@ export type EditorSnapshot = {
   decoratorState: Record<string, boolean | undefined>
 }
 
+/**
+ * The type of `PortableTextEditorEngine.snapshot`, the engine's live state.
+ * Operations reassign its `context` fields and `decoratorState` in place as
+ * they apply, so it duplicates {@link EditorSnapshot} rather than reusing
+ * it: the public type describes what consumers may do with the object, this
+ * one what the engine does to it, and only the public type goes readonly.
+ *
+ * `getSnapshot` hands this very object out, so it must stay assignable to
+ * `EditorSnapshot`. `create-editor.ts` is where that is checked.
+ */
+export type EngineSnapshot = {
+  context: EngineContext
+  indexMap: ReadonlyMap<string, number>
+  decoratorState: Record<string, boolean | undefined>
+}
+
+/**
+ * The engine's view of {@link EditorContext}. See {@link EngineSnapshot}.
+ */
+type EngineContext = {
+  containers: Containers
+  converters: Array<Converter>
+  keyGenerator: () => string
+  readOnly: boolean
+  schema: EditorSchema
+  selection: EditorSelection
+  value: Array<PortableTextBlock>
+}
+
 export function createEditorSnapshot({
   converters,
   editor,
