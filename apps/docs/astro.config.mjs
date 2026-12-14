@@ -38,6 +38,8 @@ export default defineConfig({
     '/reference/selectors/': '/editor/reference/selectors/',
     '/reference/toolbar/': '/editor/reference/toolbar/',
     '/reference/keyboard-shortcuts/': '/editor/reference/keyboard-shortcuts/',
+    '/editor/concepts/traversal/': '/traversal/',
+    '/editor/reference/traversal/': '/traversal/reference/',
     '/getting-started/': '/introduction/',
     '/rendering/html-to-portable-text/': '/conversion/html-to-portable-text/',
     '/resources/': '/ecosystem/packages/',
@@ -117,7 +119,6 @@ export default defineConfig({
                 {slug: 'editor/concepts/behavior'},
                 {slug: 'editor/concepts/rendering'},
                 {slug: 'editor/concepts/containers'},
-                {slug: 'editor/concepts/traversal'},
                 {slug: 'editor/concepts/clipboard'},
               ],
             },
@@ -175,13 +176,6 @@ export default defineConfig({
                   ],
                 },
                 {
-                  label: 'Traversal',
-                  items: [
-                    {label: 'Overview', slug: 'editor/reference/traversal'},
-                    {...traversalTypeDocSidebar, badge: 'Generated'},
-                  ],
-                },
-                {
                   label: 'Toolbar',
                   items: [
                     {label: 'Overview', slug: 'editor/reference/toolbar'},
@@ -200,6 +194,14 @@ export default defineConfig({
                 },
               ],
             },
+          ],
+        },
+        {
+          label: 'Traversal',
+          items: [
+            {slug: 'traversal', label: 'Overview'},
+            {slug: 'traversal/reference', label: 'API overview'},
+            {...traversalTypeDocSidebar, badge: 'Generated'},
           ],
         },
         {
