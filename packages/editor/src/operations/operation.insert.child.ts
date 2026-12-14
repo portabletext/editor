@@ -4,13 +4,13 @@ import {
   getParent,
   getPathSubSchema,
   getSibling,
+  isKeyedSegment,
 } from '@portabletext/traversal'
 import {
   applyInsertNodeAtPath,
   applyInsertNodeAtPoint,
 } from '../internal-utils/apply-insert-node'
 import {parseInlineObject, parseSpan} from '../utils/parse-blocks'
-import {isKeyedSegment} from '../utils/util.is-keyed-segment'
 import type {OperationImplementation} from './operation.types'
 
 export const insertChildOperationImplementation: OperationImplementation<

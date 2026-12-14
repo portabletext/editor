@@ -7,7 +7,11 @@ import {
   type Patch,
 } from '@portabletext/patches'
 import type {PortableTextBlock} from '@portabletext/schema'
-import {getSpan, type TraversalSnapshot} from '@portabletext/traversal'
+import {
+  getSpan,
+  isKeyedSegment,
+  type TraversalSnapshot,
+} from '@portabletext/traversal'
 import type {Node} from '../engine/interfaces/node'
 import type {
   EngineOperation,
@@ -18,7 +22,6 @@ import type {
 import type {Path} from '../engine/interfaces/path'
 import {hasUsableKey, isAddressableByKey} from '../paths/node-segment'
 import {isRecord} from '../utils/asserters'
-import {isKeyedSegment} from '../utils/util.is-keyed-segment'
 
 export function operationToPatches(
   operation: EngineOperation,

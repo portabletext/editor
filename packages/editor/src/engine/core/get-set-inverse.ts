@@ -1,5 +1,5 @@
+import {isKeyedSegment} from '@portabletext/traversal'
 import {getValue} from '../../internal-utils/get-value'
-import {isKeyedSegment} from '../../utils/util.is-keyed-segment'
 import type {Editor} from '../interfaces/editor'
 import type {
   SetOperationData,

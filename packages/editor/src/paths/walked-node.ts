@@ -1,6 +1,9 @@
-import type {PathWalk, WalkedNode} from '@portabletext/traversal'
+import {
+  isKeyedSegment,
+  type PathWalk,
+  type WalkedNode,
+} from '@portabletext/traversal'
 import type {Path} from '../engine/interfaces/path'
-import {isKeyedSegment} from '../utils/util.is-keyed-segment'
 
 /**
  * The node a walk ends at, when the path addresses a node: every node

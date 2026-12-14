@@ -1,14 +1,14 @@
 import {
-  walkPath,
   type Containers,
+  isKeyedSegment,
   type RegisteredContainer,
   type RegisteredPositional,
   type TraversalSnapshot,
+  walkPath,
 } from '@portabletext/traversal'
 import type {Node} from '../engine/interfaces/node'
 import type {Path} from '../engine/interfaces/path'
 import {isNonArrayObject} from '../utils/is-non-array-object'
-import {isKeyedSegment} from '../utils/util.is-keyed-segment'
 import {isRenamedTextBlockType} from './is-text-block-type'
 
 /**

@@ -1,4 +1,4 @@
-import {isKeyedSegment} from '../../utils/util.is-keyed-segment'
+import {isKeyedSegment} from '@portabletext/traversal'
 import type {Path} from '../interfaces/path'
 
 export function commonPath(path: Path, another: Path): Path {

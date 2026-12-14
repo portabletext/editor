@@ -1,5 +1,5 @@
 import {isTextBlock} from '@portabletext/schema'
-import {isKeyedSegment} from '../../../utils/util.is-keyed-segment'
+import {isKeyedSegment} from '@portabletext/traversal'
 import {isEditor} from '../../editor/is-editor'
 import {range as editorRange} from '../../editor/range'
 import type {Editor} from '../../interfaces/editor'

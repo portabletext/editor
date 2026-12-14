@@ -1,4 +1,5 @@
 import type {Patch} from '@portabletext/patches'
+import {isKeyedSegment} from '@portabletext/traversal'
 import {setChangeEntryPatches} from '../engine/core/change'
 import {
   subscribeToOperations,
@@ -9,7 +10,6 @@ import {addFieldLifecyclePatches} from '../internal-utils/field-lifecycle-patche
 import {operationToPatches} from '../internal-utils/operation-to-patches'
 import {serializePath} from '../paths/serialize-path'
 import type {PortableTextEditorEngine} from '../types/editor-engine'
-import {isKeyedSegment} from '../utils/util.is-keyed-segment'
 import type {EditorActor} from './editor-machine'
 
 /**

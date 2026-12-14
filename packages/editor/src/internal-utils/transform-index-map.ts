@@ -1,5 +1,9 @@
 import type {PortableTextBlock} from '@portabletext/schema'
-import {walkPath, type RegisteredContainer} from '@portabletext/traversal'
+import {
+  isKeyedSegment,
+  type RegisteredContainer,
+  walkPath,
+} from '@portabletext/traversal'
 import type {EditorContext} from '../editor/editor-snapshot'
 import type {Node} from '../engine/interfaces/node'
 import type {EngineOperation} from '../engine/interfaces/operation'
@@ -9,7 +13,6 @@ import {splitNodePath} from '../engine/path/split-node-path'
 import {namedArrayField} from '../paths/named-array-field'
 import {serializePath} from '../paths/serialize-path'
 import {walkedNode} from '../paths/walked-node'
-import {isKeyedSegment} from '../utils/util.is-keyed-segment'
 import {buildIndexMaps, collectDescendantIndexes} from './build-index-maps'
 import {getNodeChildren} from './get-node-children'
 import {getValue} from './get-value'

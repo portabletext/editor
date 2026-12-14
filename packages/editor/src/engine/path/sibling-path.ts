@@ -1,5 +1,5 @@
+import {isKeyedSegment} from '@portabletext/traversal'
 import {safeStringify} from '../../internal-utils/safe-json'
-import {isKeyedSegment} from '../../utils/util.is-keyed-segment'
 import type {Path} from '../interfaces/path'
 
 /**

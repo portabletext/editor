@@ -3,9 +3,9 @@ import {
   type PortableTextChild,
   type PortableTextTextBlock,
 } from '@portabletext/schema'
+import {isKeyedSegment} from '@portabletext/traversal'
 import type {EditorContext} from '../editor/editor-snapshot'
 import type {EditorSelectionPoint} from '../types/editor'
-import {isKeyedSegment} from '../utils/util.is-keyed-segment'
 
 /**
  * Return a shallow copy of `block` that contains the content between

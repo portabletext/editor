@@ -4,7 +4,7 @@ import {
   type PortableTextBlock,
   type PortableTextChild,
 } from '@portabletext/schema'
-import type {RegisteredContainer} from '@portabletext/traversal'
+import {isKeyedSegment, type RegisteredContainer} from '@portabletext/traversal'
 import type {EditorSelector} from '../editor/editor-selector'
 import type {EditorContext} from '../editor/editor-snapshot'
 import type {Path} from '../engine/interfaces/path'
@@ -12,7 +12,6 @@ import {getNodeChildren} from '../internal-utils/get-node-children'
 import type {EditorSelectionPoint} from '../types/editor'
 import {getSelectionEndPoint} from '../utils/util.get-selection-end-point'
 import {getSelectionStartPoint} from '../utils/util.get-selection-start-point'
-import {isKeyedSegment} from '../utils/util.is-keyed-segment'
 import {sliceBlocks} from '../utils/util.slice-blocks'
 
 type Edge = EditorSelectionPoint | 'array-start' | 'array-end'

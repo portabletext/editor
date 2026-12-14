@@ -1,10 +1,14 @@
 import {isSpan, type PortableTextChild} from '@portabletext/schema'
-import {getNode, isInline, getNodes} from '@portabletext/traversal'
+import {
+  getNode,
+  getNodes,
+  isInline,
+  isKeyedSegment,
+} from '@portabletext/traversal'
 import type {EditorSelector} from '../editor/editor-selector'
 import type {Path} from '../engine/interfaces/path'
 import {getSelectionEndPoint} from '../utils/util.get-selection-end-point'
 import {getSelectionStartPoint} from '../utils/util.get-selection-start-point'
-import {isKeyedSegment} from '../utils/util.is-keyed-segment'
 
 type SelectedChild<TChild extends PortableTextChild = PortableTextChild> = {
   node: TChild
