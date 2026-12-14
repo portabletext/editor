@@ -1,9 +1,11 @@
 import type {BaseDefinition, FieldDefinition} from '@portabletext/schema'
-import {type TraversalSnapshot} from '@portabletext/traversal'
+import {
+  getEnclosingContainer,
+  type TraversalSnapshot,
+} from '@portabletext/traversal'
 import type {Node} from '../engine/interfaces/node'
 import type {Path} from '../engine/interfaces/path'
 import {getDeclarationsInScope, resolveOfMember} from './declarations-in-scope'
-import {getEnclosingContainer} from './get-enclosing-container'
 
 /**
  * Minimal view of a block-object schema definition: its name and its

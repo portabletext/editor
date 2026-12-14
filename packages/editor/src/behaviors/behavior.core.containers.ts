@@ -3,6 +3,7 @@ import {
   getAncestor,
   getContainer,
   getEnclosingBlock,
+  getEnclosingContainer,
   getLeaf,
   getSibling,
   pathEquals,
@@ -12,7 +13,6 @@ import {defaultKeyboardShortcuts} from '../editor/default-keyboard-shortcuts'
 import type {Path} from '../engine/interfaces/path'
 import {createPlaceholderBlock} from '../internal-utils/create-placeholder-block'
 import {acceptsTextBlock} from '../schema/accepts-text-block'
-import {getEnclosingContainer} from '../schema/get-enclosing-container'
 import {getFocusTextBlock} from '../selectors/selector.get-focus-text-block'
 import {getLastBlock} from '../selectors/selector.get-last-block'
 import {isAtTheEndOfBlock} from '../selectors/selector.is-at-the-end-of-block'

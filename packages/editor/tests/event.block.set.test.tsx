@@ -6,6 +6,8 @@ import {execute, raise} from '../src/behaviors/behavior.types.action'
 import {defineBehavior} from '../src/behaviors/behavior.types.behavior'
 import {BehaviorPlugin} from '../src/plugins/plugin.behavior'
 import {EventListenerPlugin} from '../src/plugins/plugin.event-listener'
+import {NodePlugin} from '../src/plugins/plugin.node'
+import {defineContainer, defineTextBlock} from '../src/renderers/renderer.types'
 import {createTestEditor} from '../src/test/vitest'
 
 describe('event.block.set', () => {
@@ -996,6 +998,121 @@ describe('event.block.set', () => {
           ],
           markDefs: [{_key: linkKey, _type: 'link', href: 'https://a'}],
           style: 'h1',
+        },
+      ])
+    })
+  })
+
+  test('Scenario: `block.set` on an inline object inside a text block the container field renames sets its declared field', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const paragraphKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const stockTickerKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: defineSchema({
+        blockObjects: [
+          {
+            name: 'callout',
+            fields: [
+              {
+                name: 'content',
+                type: 'array',
+                of: [
+                  {
+                    type: 'block',
+                    name: 'paragraph',
+                    inlineObjects: [
+                      {
+                        name: 'stock-ticker',
+                        fields: [{name: 'symbol', type: 'string'}],
+                      },
+                    ],
+                  },
+                  {
+                    type: 'object',
+                    name: 'stock-ticker',
+                    fields: [{name: 'symbol', type: 'string'}],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: calloutKey,
+          content: [
+            {
+              _type: 'paragraph',
+              _key: paragraphKey,
+              children: [
+                {_type: 'span', _key: spanKey, text: 'foo', marks: []},
+                {
+                  _type: 'stock-ticker',
+                  _key: stockTickerKey,
+                  symbol: 'AAPL',
+                },
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ],
+      children: (
+        <NodePlugin
+          nodes={[
+            defineContainer({
+              type: 'callout',
+              arrayField: 'content',
+              of: [defineTextBlock({type: 'paragraph'})],
+              render: ({attributes, children}) => (
+                <div {...attributes}>{children}</div>
+              ),
+            }),
+          ]}
+        />
+      ),
+    })
+
+    editor.send({
+      type: 'block.set',
+      at: [
+        {_key: calloutKey},
+        'content',
+        {_key: paragraphKey},
+        'children',
+        {_key: stockTickerKey},
+      ],
+      props: {symbol: 'MSFT'},
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: calloutKey,
+          content: [
+            {
+              _type: 'paragraph',
+              _key: paragraphKey,
+              children: [
+                {_type: 'span', _key: spanKey, text: 'foo', marks: []},
+                {
+                  _type: 'stock-ticker',
+                  _key: stockTickerKey,
+                  symbol: 'MSFT',
+                },
+                {_type: 'span', _key: 'k6', text: '', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
         },
       ])
     })
