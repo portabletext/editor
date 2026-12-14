@@ -5,8 +5,8 @@ import {
   type EditorSnapshot,
 } from '@portabletext/editor'
 import {createTestEditor} from '@portabletext/editor/test/vitest'
-import {getEnclosingBlock} from '@portabletext/editor/traversal'
 import {createTestKeyGenerator} from '@portabletext/test'
+import {getEnclosingBlock} from '@portabletext/traversal'
 import {afterAll, beforeAll, describe, expect, test, vi} from 'vitest'
 import {userEvent} from 'vitest/browser'
 import {TablePlugin} from '../plugin.table'

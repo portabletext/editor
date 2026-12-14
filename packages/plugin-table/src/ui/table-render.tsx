@@ -6,18 +6,18 @@ import {
   type Path,
 } from '@portabletext/editor'
 import {
-  getBlock,
-  getChildren,
-  getEnclosingBlock,
-  getFirstChild,
-  getParent,
-} from '@portabletext/editor/traversal'
-import {
   getBlockStartPoint,
   isEqualPaths,
   isSpan,
   isTextBlock,
 } from '@portabletext/editor/utils'
+import {
+  getBlock,
+  getChildren,
+  getEnclosingBlock,
+  getFirstChild,
+  getParent,
+} from '@portabletext/traversal'
 import {
   createContext,
   type CSSProperties,

@@ -12,18 +12,18 @@ import {
   isSelectionCollapsed,
 } from '@portabletext/editor/selectors'
 import {
-  getChildren,
-  getEnclosingBlock,
-  getFirstChild,
-  getLastChild,
-  getSibling,
-} from '@portabletext/editor/traversal'
-import {
   getBlockEndPoint,
   getBlockStartPoint,
   isEqualPaths,
 } from '@portabletext/editor/utils'
 import {createKeyboardShortcut} from '@portabletext/keyboard-shortcuts'
+import {
+  getChildren,
+  getEnclosingBlock,
+  getFirstChild,
+  getLastChild,
+  getSibling,
+} from '@portabletext/traversal'
 import {cellEndPoint, cellStartPoint} from '../cell-points'
 import {resolveCell} from '../resolve-cell'
 import type {TableConfig} from '../table-config'

@@ -1,6 +1,6 @@
 import {defineBehavior, raise} from '@portabletext/editor/behaviors'
-import {comparePoints, getEnclosingBlock} from '@portabletext/editor/traversal'
 import {isEqualPaths} from '@portabletext/editor/utils'
+import {comparePoints, getEnclosingBlock} from '@portabletext/traversal'
 import {cellEndPoint, cellStartPoint} from '../cell-points'
 import {createTableGuards, type TableConfig} from '../table-config'
 

@@ -10,7 +10,7 @@ import {
   getParent,
   getSibling,
   pathContains,
-} from '@portabletext/editor/traversal'
+} from '@portabletext/traversal'
 import {
   createTableGuards,
   rowCells,

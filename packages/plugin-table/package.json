@@ -79,7 +79,8 @@
   },
   "dependencies": {
     "@floating-ui/dom": "catalog:",
-    "@portabletext/keyboard-shortcuts": "workspace:^"
+    "@portabletext/keyboard-shortcuts": "workspace:^",
+    "@portabletext/traversal": "workspace:^"
   },
   "devDependencies": {
     "@portabletext/editor": "workspace:^",
