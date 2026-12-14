@@ -1,20 +1,24 @@
-// Keep in sync with `packages/editor/src/schema/get-enclosing-container.ts`.
 import type {OfDefinition} from '@portabletext/schema'
 import type {Path} from '../engine/interfaces/path'
 import type {TraversalSnapshot} from '../traversal/traversal-snapshot'
 import {descendToParent} from './descend-to-parent'
 
 /**
- * Return the immediate registered-container ancestor of `path` along
- * with its `of` array (the schema definitions accepted at this position).
+ * Get the registered container a path sits inside, with the `of` of the
+ * field that holds the node: the array of schema definitions the field
+ * accepts at this position.
  *
- * Position-aware: nested-only registrations (e.g. `cell` registered
- * only inside `table.row.of`) are recognized via the same descent
- * primitive used by all parent-aware traversal.
+ * The container is the nearest ancestor that is a registered container at
+ * its own position, so a positional registration (a `cell` registered only
+ * inside a `table`'s `row`) is found where it applies. Text blocks and
+ * spans on the way up are skipped: the enclosing container of a span is the
+ * container holding its text block, not the text block.
  *
- * Returns `undefined` when `path` has no registered-container ancestor
- * (i.e. is at the document root) or when descent hits a leaf-resolved
- * ancestor.
+ * Returns `undefined` when the path has no such ancestor: a path at the
+ * document root, a path whose nearest object ancestor is not a registered
+ * container, and a path that names no node.
+ *
+ * @public
  */
 export function getEnclosingContainer(
   snapshot: TraversalSnapshot,
