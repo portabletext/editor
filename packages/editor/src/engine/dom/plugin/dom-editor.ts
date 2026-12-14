@@ -1,12 +1,10 @@
-import {
-  getAncestor,
-  hasNode,
-  isLeafObject,
-  walkPath,
-} from '@portabletext/traversal'
+import {getAncestor, hasNode, isLeafObject} from '@portabletext/traversal'
 import {getDomNode} from '../../../dom-traversal/get-dom-node'
 import {getDomNodePath} from '../../../dom-traversal/get-dom-node-path'
-import {isValidFieldPoint} from '../../../internal-utils/apply-selection'
+import {
+  fieldPointAt,
+  isValidFieldPoint,
+} from '../../../internal-utils/field-point'
 import {safeStringify} from '../../../internal-utils/safe-json'
 import {path as editorPath} from '../../editor/path'
 import {start as editorStart} from '../../editor/start'
@@ -998,21 +996,5 @@ function resolveFieldPointAtDomPosition(
     return undefined
   }
 
-  let fieldPoint: Point | undefined
-
-  if (ownerPath.length === 0) {
-    fieldPoint = {path: [], offset: 0}
-  } else {
-    const walk = walkPath(editor.snapshot, ownerPath)
-    const fieldName =
-      walk.status === 'found' && walk.rest.length === 0
-        ? walk.nodes.at(-1)?.children?.fieldName
-        : undefined
-    if (fieldName === undefined) {
-      return undefined
-    }
-    fieldPoint = {path: [...ownerPath, fieldName], offset: 0}
-  }
-
-  return isValidFieldPoint(editor.snapshot, fieldPoint) ? fieldPoint : undefined
+  return fieldPointAt(editor.snapshot, ownerPath)
 }
