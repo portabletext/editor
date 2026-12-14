@@ -1,6 +1,7 @@
-import {defineSchema} from '@portabletext/schema'
+import {defineSchema, type PortableTextBlock} from '@portabletext/schema'
 import {createTestKeyGenerator, toTextspec} from '@portabletext/test'
-import {describe, expect, test, vi} from 'vitest'
+import {createRef} from 'react'
+import {describe, expect, onTestFinished, test, vi} from 'vitest'
 import {userEvent} from 'vitest/browser'
 import {
   defineBehavior,
@@ -9,10 +10,19 @@ import {
   forward,
   type BehaviorEvent,
 } from '../src/behaviors'
+import {serializePath} from '../src/paths/serialize-path'
 import {BehaviorPlugin} from '../src/plugins'
+import {InternalEditorEngineRefPlugin} from '../src/plugins/plugin.internal.editor-engine-ref'
 import {NodePlugin} from '../src/plugins/plugin.node'
 import {defineContainer} from '../src/renderers/renderer.types'
 import {createTestEditor} from '../src/test/vitest'
+import type {EditorSelection} from '../src/types/editor'
+import type {PortableTextEditorEngine} from '../src/types/editor-engine'
+import type {Path} from '../src/types/paths'
+import {
+  textBlockDepthsContainers,
+  textBlockDepthsSchemaDefinition,
+} from '../test-utils/text-block-depths'
 import {
   getSelectionAfterText,
   getSelectionBeforeText,
@@ -799,3 +809,1052 @@ describe('event.delete', () => {
     })
   })
 })
+
+describe('event.delete at a field point', () => {
+  test('Scenario: Deleting backward and forward on an empty root changes nothing', async () => {
+    const consoleError = vi.spyOn(console, 'error')
+    onTestFinished(() => {
+      consoleError.mockRestore()
+    })
+    const {editor} = await createFieldPointEditor({
+      value: [],
+      selection: {
+        anchor: {path: [], offset: 0},
+        focus: {path: [], offset: 0},
+        backward: false,
+      },
+      renderedFieldPath: [],
+    })
+
+    editor.send({type: 'delete.backward', unit: 'character'})
+    editor.send({type: 'delete.forward', unit: 'character'})
+    editor.send({type: 'delete.backward', unit: 'word'})
+    editor.send({type: 'delete.forward', unit: 'word'})
+    editor.send({type: 'delete.backward', unit: 'line'})
+    editor.send({type: 'delete.forward', unit: 'line'})
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([])
+      expect(editor.getSnapshot().context.selection).toEqual({
+        anchor: {path: [], offset: 0},
+        focus: {path: [], offset: 0},
+        backward: false,
+      })
+    })
+    expect(consoleError.mock.calls).toEqual([])
+  })
+
+  test('Scenario: Pressing Backspace and Delete on an empty root changes nothing', async () => {
+    const {editor, editorEngine} = await createFieldPointEditor({
+      value: [],
+      selection: {
+        anchor: {path: [], offset: 0},
+        focus: {path: [], offset: 0},
+        backward: false,
+      },
+      renderedFieldPath: [],
+    })
+
+    editor.send({type: 'focus'})
+    await vi.waitFor(() => {
+      expect(editorEngine.focused).toEqual(true)
+    })
+
+    const pageErrors: Array<string> = []
+    const onError = (event: ErrorEvent) => pageErrors.push(event.message)
+    window.addEventListener('error', onError)
+    const consoleError = vi.spyOn(console, 'error')
+    onTestFinished(() => {
+      window.removeEventListener('error', onError)
+      consoleError.mockRestore()
+    })
+
+    await userEvent.keyboard('{Backspace}')
+    await userEvent.keyboard('{Delete}')
+
+    await vi.waitFor(() => {
+      expect(pageErrors).toEqual([])
+      expect(editor.getSnapshot().context.value).toEqual([])
+      expect(editor.getSnapshot().context.selection).toEqual({
+        anchor: {path: [], offset: 0},
+        focus: {path: [], offset: 0},
+        backward: false,
+      })
+    })
+    expect(consoleError.mock.calls).toEqual([])
+  })
+
+  test('Scenario: Deleting forward from an empty container field keeps the next block', async () => {
+    const consoleError = vi.spyOn(console, 'error')
+    onTestFinished(() => {
+      consoleError.mockRestore()
+    })
+    const keyGenerator = createTestKeyGenerator()
+    const fooBlockKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const calloutKey = keyGenerator()
+    const barBlockKey = keyGenerator()
+    const barSpanKey = keyGenerator()
+    const {editor} = await createFieldPointEditor({
+      keyGenerator,
+      value: [
+        {
+          _type: 'block',
+          _key: fooBlockKey,
+          style: 'normal',
+          markDefs: [],
+          children: [{_type: 'span', _key: fooSpanKey, text: 'foo', marks: []}],
+        },
+        {_type: 'callout', _key: calloutKey, content: []},
+        {
+          _type: 'block',
+          _key: barBlockKey,
+          style: 'normal',
+          markDefs: [],
+          children: [{_type: 'span', _key: barSpanKey, text: 'bar', marks: []}],
+        },
+      ],
+      selection: {
+        anchor: {path: [{_key: calloutKey}, 'content'], offset: 0},
+        focus: {path: [{_key: calloutKey}, 'content'], offset: 0},
+        backward: false,
+      },
+      renderedFieldPath: [{_key: calloutKey}],
+    })
+
+    editor.send({type: 'delete.forward', unit: 'character'})
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'block',
+          _key: 'k0',
+          style: 'normal',
+          markDefs: [],
+          children: [{_type: 'span', _key: 'k1', text: 'foo', marks: []}],
+        },
+        {_type: 'callout', _key: 'k2', content: []},
+        {
+          _type: 'block',
+          _key: 'k3',
+          style: 'normal',
+          markDefs: [],
+          children: [{_type: 'span', _key: 'k4', text: 'bar', marks: []}],
+        },
+      ])
+      expect(editor.getSnapshot().context.selection).toEqual({
+        anchor: {path: [{_key: 'k2'}, 'content'], offset: 0},
+        focus: {path: [{_key: 'k2'}, 'content'], offset: 0},
+        backward: false,
+      })
+    })
+    expect(consoleError.mock.calls).toEqual([])
+  })
+
+  test('Scenario: Deleting backward from an empty container field keeps the previous block', async () => {
+    const consoleError = vi.spyOn(console, 'error')
+    onTestFinished(() => {
+      consoleError.mockRestore()
+    })
+    const keyGenerator = createTestKeyGenerator()
+    const fooBlockKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const calloutKey = keyGenerator()
+    const barBlockKey = keyGenerator()
+    const barSpanKey = keyGenerator()
+    const {editor} = await createFieldPointEditor({
+      keyGenerator,
+      value: [
+        {
+          _type: 'block',
+          _key: fooBlockKey,
+          style: 'normal',
+          markDefs: [],
+          children: [{_type: 'span', _key: fooSpanKey, text: 'foo', marks: []}],
+        },
+        {_type: 'callout', _key: calloutKey, content: []},
+        {
+          _type: 'block',
+          _key: barBlockKey,
+          style: 'normal',
+          markDefs: [],
+          children: [{_type: 'span', _key: barSpanKey, text: 'bar', marks: []}],
+        },
+      ],
+      selection: {
+        anchor: {path: [{_key: calloutKey}, 'content'], offset: 0},
+        focus: {path: [{_key: calloutKey}, 'content'], offset: 0},
+        backward: false,
+      },
+      renderedFieldPath: [{_key: calloutKey}],
+    })
+
+    editor.send({type: 'delete.backward', unit: 'character'})
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'block',
+          _key: 'k0',
+          style: 'normal',
+          markDefs: [],
+          children: [{_type: 'span', _key: 'k1', text: 'foo', marks: []}],
+        },
+        {_type: 'callout', _key: 'k2', content: []},
+        {
+          _type: 'block',
+          _key: 'k3',
+          style: 'normal',
+          markDefs: [],
+          children: [{_type: 'span', _key: 'k4', text: 'bar', marks: []}],
+        },
+      ])
+      expect(editor.getSnapshot().context.selection).toEqual({
+        anchor: {path: [{_key: 'k2'}, 'content'], offset: 0},
+        focus: {path: [{_key: 'k2'}, 'content'], offset: 0},
+        backward: false,
+      })
+    })
+    expect(consoleError.mock.calls).toEqual([])
+  })
+
+  test('Scenario: Pressing Backspace and Delete in an empty container field keeps both siblings', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const fooBlockKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const calloutKey = keyGenerator()
+    const barBlockKey = keyGenerator()
+    const barSpanKey = keyGenerator()
+    const {editor, editorEngine} = await createFieldPointEditor({
+      keyGenerator,
+      value: [
+        {
+          _type: 'block',
+          _key: fooBlockKey,
+          style: 'normal',
+          markDefs: [],
+          children: [{_type: 'span', _key: fooSpanKey, text: 'foo', marks: []}],
+        },
+        {_type: 'callout', _key: calloutKey, content: []},
+        {
+          _type: 'block',
+          _key: barBlockKey,
+          style: 'normal',
+          markDefs: [],
+          children: [{_type: 'span', _key: barSpanKey, text: 'bar', marks: []}],
+        },
+      ],
+      selection: {
+        anchor: {path: [{_key: calloutKey}, 'content'], offset: 0},
+        focus: {path: [{_key: calloutKey}, 'content'], offset: 0},
+        backward: false,
+      },
+      renderedFieldPath: [{_key: calloutKey}],
+    })
+
+    editor.send({type: 'focus'})
+    await vi.waitFor(() => {
+      expect(editorEngine.focused).toEqual(true)
+    })
+
+    const pageErrors: Array<string> = []
+    const onError = (event: ErrorEvent) => pageErrors.push(event.message)
+    window.addEventListener('error', onError)
+    onTestFinished(() => {
+      window.removeEventListener('error', onError)
+    })
+
+    await userEvent.keyboard('{Backspace}')
+    await userEvent.keyboard('{Delete}')
+
+    await vi.waitFor(() => {
+      expect(pageErrors).toEqual([])
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'block',
+          _key: 'k0',
+          style: 'normal',
+          markDefs: [],
+          children: [{_type: 'span', _key: 'k1', text: 'foo', marks: []}],
+        },
+        {_type: 'callout', _key: 'k2', content: []},
+        {
+          _type: 'block',
+          _key: 'k3',
+          style: 'normal',
+          markDefs: [],
+          children: [{_type: 'span', _key: 'k4', text: 'bar', marks: []}],
+        },
+      ])
+    })
+  })
+
+  test('Scenario: Deleting a range from an empty container field into the next block trims that block', async () => {
+    const consoleError = vi.spyOn(console, 'error')
+    onTestFinished(() => {
+      consoleError.mockRestore()
+    })
+    const keyGenerator = createTestKeyGenerator()
+    const fooBlockKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const calloutKey = keyGenerator()
+    const barBlockKey = keyGenerator()
+    const barSpanKey = keyGenerator()
+    const {editor} = await createFieldPointEditor({
+      keyGenerator,
+      value: [
+        {
+          _type: 'block',
+          _key: fooBlockKey,
+          style: 'normal',
+          markDefs: [],
+          children: [{_type: 'span', _key: fooSpanKey, text: 'foo', marks: []}],
+        },
+        {_type: 'callout', _key: calloutKey, content: []},
+        {
+          _type: 'block',
+          _key: barBlockKey,
+          style: 'normal',
+          markDefs: [],
+          children: [{_type: 'span', _key: barSpanKey, text: 'bar', marks: []}],
+        },
+      ],
+      selection: {
+        anchor: {path: [{_key: calloutKey}, 'content'], offset: 0},
+        focus: {path: [{_key: calloutKey}, 'content'], offset: 0},
+        backward: false,
+      },
+      renderedFieldPath: [{_key: calloutKey}],
+    })
+
+    editor.send({
+      type: 'delete',
+      at: {
+        anchor: {path: [{_key: calloutKey}, 'content'], offset: 0},
+        focus: {
+          path: [{_key: barBlockKey}, 'children', {_key: barSpanKey}],
+          offset: 2,
+        },
+      },
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'block',
+          _key: 'k0',
+          style: 'normal',
+          markDefs: [],
+          children: [{_type: 'span', _key: 'k1', text: 'foo', marks: []}],
+        },
+        {_type: 'callout', _key: 'k2', content: []},
+        {
+          _type: 'block',
+          _key: 'k3',
+          style: 'normal',
+          markDefs: [],
+          children: [{_type: 'span', _key: 'k4', text: 'r', marks: []}],
+        },
+      ])
+    })
+    expect(consoleError.mock.calls).toEqual([])
+  })
+
+  test('Scenario: Deleting a range from an empty container field to the container itself changes nothing', async () => {
+    const consoleError = vi.spyOn(console, 'error')
+    onTestFinished(() => {
+      consoleError.mockRestore()
+    })
+    const keyGenerator = createTestKeyGenerator()
+    const fooBlockKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const calloutKey = keyGenerator()
+    const barBlockKey = keyGenerator()
+    const barSpanKey = keyGenerator()
+    const {editor} = await createFieldPointEditor({
+      keyGenerator,
+      value: [
+        {
+          _type: 'block',
+          _key: fooBlockKey,
+          style: 'normal',
+          markDefs: [],
+          children: [{_type: 'span', _key: fooSpanKey, text: 'foo', marks: []}],
+        },
+        {_type: 'callout', _key: calloutKey, content: []},
+        {
+          _type: 'block',
+          _key: barBlockKey,
+          style: 'normal',
+          markDefs: [],
+          children: [{_type: 'span', _key: barSpanKey, text: 'bar', marks: []}],
+        },
+      ],
+      selection: {
+        anchor: {path: [{_key: calloutKey}, 'content'], offset: 0},
+        focus: {path: [{_key: calloutKey}, 'content'], offset: 0},
+        backward: false,
+      },
+      renderedFieldPath: [{_key: calloutKey}],
+    })
+
+    editor.send({
+      type: 'delete',
+      at: {
+        anchor: {path: [{_key: calloutKey}, 'content'], offset: 0},
+        focus: {path: [{_key: calloutKey}], offset: 0},
+      },
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'block',
+          _key: 'k0',
+          style: 'normal',
+          markDefs: [],
+          children: [{_type: 'span', _key: 'k1', text: 'foo', marks: []}],
+        },
+        {_type: 'callout', _key: 'k2', content: []},
+        {
+          _type: 'block',
+          _key: 'k3',
+          style: 'normal',
+          markDefs: [],
+          children: [{_type: 'span', _key: 'k4', text: 'bar', marks: []}],
+        },
+      ])
+      expect(editor.getSnapshot().context.selection).toEqual({
+        anchor: {path: [{_key: 'k2'}, 'content'], offset: 0},
+        focus: {path: [{_key: 'k2'}, 'content'], offset: 0},
+        backward: false,
+      })
+    })
+    expect(consoleError.mock.calls).toEqual([])
+  })
+
+  test('Scenario: Deleting a range from a container to its own empty field changes nothing', async () => {
+    const consoleError = vi.spyOn(console, 'error')
+    onTestFinished(() => {
+      consoleError.mockRestore()
+    })
+    const keyGenerator = createTestKeyGenerator()
+    const fooBlockKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const calloutKey = keyGenerator()
+    const barBlockKey = keyGenerator()
+    const barSpanKey = keyGenerator()
+    const {editor} = await createFieldPointEditor({
+      keyGenerator,
+      value: [
+        {
+          _type: 'block',
+          _key: fooBlockKey,
+          style: 'normal',
+          markDefs: [],
+          children: [{_type: 'span', _key: fooSpanKey, text: 'foo', marks: []}],
+        },
+        {_type: 'callout', _key: calloutKey, content: []},
+        {
+          _type: 'block',
+          _key: barBlockKey,
+          style: 'normal',
+          markDefs: [],
+          children: [{_type: 'span', _key: barSpanKey, text: 'bar', marks: []}],
+        },
+      ],
+      selection: {
+        anchor: {path: [{_key: calloutKey}, 'content'], offset: 0},
+        focus: {path: [{_key: calloutKey}, 'content'], offset: 0},
+        backward: false,
+      },
+      renderedFieldPath: [{_key: calloutKey}],
+    })
+
+    editor.send({
+      type: 'delete',
+      at: {
+        anchor: {path: [{_key: calloutKey}], offset: 0},
+        focus: {path: [{_key: calloutKey}, 'content'], offset: 0},
+      },
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'block',
+          _key: 'k0',
+          style: 'normal',
+          markDefs: [],
+          children: [{_type: 'span', _key: 'k1', text: 'foo', marks: []}],
+        },
+        {_type: 'callout', _key: 'k2', content: []},
+        {
+          _type: 'block',
+          _key: 'k3',
+          style: 'normal',
+          markDefs: [],
+          children: [{_type: 'span', _key: 'k4', text: 'bar', marks: []}],
+        },
+      ])
+      expect(editor.getSnapshot().context.selection).toEqual({
+        anchor: {path: [{_key: 'k2'}, 'content'], offset: 0},
+        focus: {path: [{_key: 'k2'}, 'content'], offset: 0},
+        backward: false,
+      })
+    })
+    expect(consoleError.mock.calls).toEqual([])
+  })
+
+  test('Scenario: Deleting forward from a nested empty container field keeps both callouts', async () => {
+    const consoleError = vi.spyOn(console, 'error')
+    onTestFinished(() => {
+      consoleError.mockRestore()
+    })
+    const keyGenerator = createTestKeyGenerator()
+    const outerCalloutKey = keyGenerator()
+    const innerCalloutKey = keyGenerator()
+    const fooBlockKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const {editor} = await createFieldPointEditor({
+      keyGenerator,
+      value: [
+        {
+          _type: 'callout',
+          _key: outerCalloutKey,
+          content: [{_type: 'callout', _key: innerCalloutKey, content: []}],
+        },
+        {
+          _type: 'block',
+          _key: fooBlockKey,
+          style: 'normal',
+          markDefs: [],
+          children: [{_type: 'span', _key: fooSpanKey, text: 'foo', marks: []}],
+        },
+      ],
+      selection: {
+        anchor: {
+          path: [
+            {_key: outerCalloutKey},
+            'content',
+            {_key: innerCalloutKey},
+            'content',
+          ],
+          offset: 0,
+        },
+        focus: {
+          path: [
+            {_key: outerCalloutKey},
+            'content',
+            {_key: innerCalloutKey},
+            'content',
+          ],
+          offset: 0,
+        },
+        backward: false,
+      },
+      renderedFieldPath: [
+        {_key: outerCalloutKey},
+        'content',
+        {_key: innerCalloutKey},
+      ],
+    })
+
+    editor.send({type: 'delete.forward', unit: 'character'})
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: 'k0',
+          content: [{_type: 'callout', _key: 'k1', content: []}],
+        },
+        {
+          _type: 'block',
+          _key: 'k2',
+          style: 'normal',
+          markDefs: [],
+          children: [{_type: 'span', _key: 'k3', text: 'foo', marks: []}],
+        },
+      ])
+      expect(editor.getSnapshot().context.selection).toEqual({
+        anchor: {
+          path: [{_key: 'k0'}, 'content', {_key: 'k1'}, 'content'],
+          offset: 0,
+        },
+        focus: {
+          path: [{_key: 'k0'}, 'content', {_key: 'k1'}, 'content'],
+          offset: 0,
+        },
+        backward: false,
+      })
+    })
+    expect(consoleError.mock.calls).toEqual([])
+  })
+
+  test('Scenario: Deleting backward from a nested empty container field keeps both callouts', async () => {
+    const consoleError = vi.spyOn(console, 'error')
+    onTestFinished(() => {
+      consoleError.mockRestore()
+    })
+    const keyGenerator = createTestKeyGenerator()
+    const fooBlockKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const outerCalloutKey = keyGenerator()
+    const innerCalloutKey = keyGenerator()
+    const {editor} = await createFieldPointEditor({
+      keyGenerator,
+      value: [
+        {
+          _type: 'block',
+          _key: fooBlockKey,
+          style: 'normal',
+          markDefs: [],
+          children: [{_type: 'span', _key: fooSpanKey, text: 'foo', marks: []}],
+        },
+        {
+          _type: 'callout',
+          _key: outerCalloutKey,
+          content: [{_type: 'callout', _key: innerCalloutKey, content: []}],
+        },
+      ],
+      selection: {
+        anchor: {
+          path: [
+            {_key: outerCalloutKey},
+            'content',
+            {_key: innerCalloutKey},
+            'content',
+          ],
+          offset: 0,
+        },
+        focus: {
+          path: [
+            {_key: outerCalloutKey},
+            'content',
+            {_key: innerCalloutKey},
+            'content',
+          ],
+          offset: 0,
+        },
+        backward: false,
+      },
+      renderedFieldPath: [
+        {_key: outerCalloutKey},
+        'content',
+        {_key: innerCalloutKey},
+      ],
+    })
+
+    editor.send({type: 'delete.backward', unit: 'character'})
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'block',
+          _key: 'k0',
+          style: 'normal',
+          markDefs: [],
+          children: [{_type: 'span', _key: 'k1', text: 'foo', marks: []}],
+        },
+        {
+          _type: 'callout',
+          _key: 'k2',
+          content: [{_type: 'callout', _key: 'k3', content: []}],
+        },
+      ])
+      expect(editor.getSnapshot().context.selection).toEqual({
+        anchor: {
+          path: [{_key: 'k2'}, 'content', {_key: 'k3'}, 'content'],
+          offset: 0,
+        },
+        focus: {
+          path: [{_key: 'k2'}, 'content', {_key: 'k3'}, 'content'],
+          offset: 0,
+        },
+        backward: false,
+      })
+    })
+    expect(consoleError.mock.calls).toEqual([])
+  })
+
+  test('Scenario: Deleting forward from an empty container field into a sibling container keeps that container', async () => {
+    const consoleError = vi.spyOn(console, 'error')
+    onTestFinished(() => {
+      consoleError.mockRestore()
+    })
+    const keyGenerator = createTestKeyGenerator()
+    const outerCalloutKey = keyGenerator()
+    const emptyCalloutKey = keyGenerator()
+    const siblingCalloutKey = keyGenerator()
+    const fooBlockKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const {editor} = await createFieldPointEditor({
+      keyGenerator,
+      value: [
+        {
+          _type: 'callout',
+          _key: outerCalloutKey,
+          content: [
+            {_type: 'callout', _key: emptyCalloutKey, content: []},
+            {
+              _type: 'callout',
+              _key: siblingCalloutKey,
+              content: [
+                {
+                  _type: 'block',
+                  _key: fooBlockKey,
+                  style: 'normal',
+                  markDefs: [],
+                  children: [
+                    {_type: 'span', _key: fooSpanKey, text: 'foo', marks: []},
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+      selection: {
+        anchor: {
+          path: [
+            {_key: outerCalloutKey},
+            'content',
+            {_key: emptyCalloutKey},
+            'content',
+          ],
+          offset: 0,
+        },
+        focus: {
+          path: [
+            {_key: outerCalloutKey},
+            'content',
+            {_key: emptyCalloutKey},
+            'content',
+          ],
+          offset: 0,
+        },
+        backward: false,
+      },
+      renderedFieldPath: [
+        {_key: outerCalloutKey},
+        'content',
+        {_key: emptyCalloutKey},
+      ],
+    })
+
+    editor.send({type: 'delete.forward', unit: 'character'})
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: 'k0',
+          content: [
+            {_type: 'callout', _key: 'k1', content: []},
+            {
+              _type: 'callout',
+              _key: 'k2',
+              content: [
+                {
+                  _type: 'block',
+                  _key: 'k3',
+                  style: 'normal',
+                  markDefs: [],
+                  children: [
+                    {_type: 'span', _key: 'k4', text: 'foo', marks: []},
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ])
+      expect(editor.getSnapshot().context.selection).toEqual({
+        anchor: {
+          path: [{_key: 'k0'}, 'content', {_key: 'k1'}, 'content'],
+          offset: 0,
+        },
+        focus: {
+          path: [{_key: 'k0'}, 'content', {_key: 'k1'}, 'content'],
+          offset: 0,
+        },
+        backward: false,
+      })
+    })
+    expect(consoleError.mock.calls).toEqual([])
+  })
+
+  test('Scenario: Deleting a backward range from a sibling container back to an empty container field keeps that container', async () => {
+    const consoleError = vi.spyOn(console, 'error')
+    onTestFinished(() => {
+      consoleError.mockRestore()
+    })
+    const keyGenerator = createTestKeyGenerator()
+    const outerCalloutKey = keyGenerator()
+    const emptyCalloutKey = keyGenerator()
+    const siblingCalloutKey = keyGenerator()
+    const fooBlockKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const {editor} = await createFieldPointEditor({
+      keyGenerator,
+      value: [
+        {
+          _type: 'callout',
+          _key: outerCalloutKey,
+          content: [
+            {_type: 'callout', _key: emptyCalloutKey, content: []},
+            {
+              _type: 'callout',
+              _key: siblingCalloutKey,
+              content: [
+                {
+                  _type: 'block',
+                  _key: fooBlockKey,
+                  style: 'normal',
+                  markDefs: [],
+                  children: [
+                    {_type: 'span', _key: fooSpanKey, text: 'foo', marks: []},
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+      selection: {
+        anchor: {
+          path: [
+            {_key: outerCalloutKey},
+            'content',
+            {_key: emptyCalloutKey},
+            'content',
+          ],
+          offset: 0,
+        },
+        focus: {
+          path: [
+            {_key: outerCalloutKey},
+            'content',
+            {_key: emptyCalloutKey},
+            'content',
+          ],
+          offset: 0,
+        },
+        backward: false,
+      },
+      renderedFieldPath: [
+        {_key: outerCalloutKey},
+        'content',
+        {_key: emptyCalloutKey},
+      ],
+    })
+
+    editor.send({
+      type: 'delete',
+      at: {
+        anchor: {
+          path: [
+            {_key: outerCalloutKey},
+            'content',
+            {_key: siblingCalloutKey},
+            'content',
+            {_key: fooBlockKey},
+            'children',
+            {_key: fooSpanKey},
+          ],
+          offset: 2,
+        },
+        focus: {
+          path: [
+            {_key: outerCalloutKey},
+            'content',
+            {_key: emptyCalloutKey},
+            'content',
+          ],
+          offset: 0,
+        },
+        backward: true,
+      },
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: 'k0',
+          content: [
+            {_type: 'callout', _key: 'k1', content: []},
+            {
+              _type: 'callout',
+              _key: 'k2',
+              content: [
+                {
+                  _type: 'block',
+                  _key: 'k3',
+                  style: 'normal',
+                  markDefs: [],
+                  children: [{_type: 'span', _key: 'k4', text: 'o', marks: []}],
+                },
+              ],
+            },
+          ],
+        },
+      ])
+    })
+    expect(consoleError.mock.calls).toEqual([])
+  })
+
+  test('Scenario: Deleting backward from an empty container field out of a sibling container keeps that container', async () => {
+    const consoleError = vi.spyOn(console, 'error')
+    onTestFinished(() => {
+      consoleError.mockRestore()
+    })
+    const keyGenerator = createTestKeyGenerator()
+    const outerCalloutKey = keyGenerator()
+    const siblingCalloutKey = keyGenerator()
+    const fooBlockKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const emptyCalloutKey = keyGenerator()
+    const {editor} = await createFieldPointEditor({
+      keyGenerator,
+      value: [
+        {
+          _type: 'callout',
+          _key: outerCalloutKey,
+          content: [
+            {
+              _type: 'callout',
+              _key: siblingCalloutKey,
+              content: [
+                {
+                  _type: 'block',
+                  _key: fooBlockKey,
+                  style: 'normal',
+                  markDefs: [],
+                  children: [
+                    {_type: 'span', _key: fooSpanKey, text: 'foo', marks: []},
+                  ],
+                },
+              ],
+            },
+            {_type: 'callout', _key: emptyCalloutKey, content: []},
+          ],
+        },
+      ],
+      selection: {
+        anchor: {
+          path: [
+            {_key: outerCalloutKey},
+            'content',
+            {_key: emptyCalloutKey},
+            'content',
+          ],
+          offset: 0,
+        },
+        focus: {
+          path: [
+            {_key: outerCalloutKey},
+            'content',
+            {_key: emptyCalloutKey},
+            'content',
+          ],
+          offset: 0,
+        },
+        backward: false,
+      },
+      renderedFieldPath: [
+        {_key: outerCalloutKey},
+        'content',
+        {_key: emptyCalloutKey},
+      ],
+    })
+
+    editor.send({type: 'delete.backward', unit: 'character'})
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: 'k0',
+          content: [
+            {
+              _type: 'callout',
+              _key: 'k1',
+              content: [
+                {
+                  _type: 'block',
+                  _key: 'k2',
+                  style: 'normal',
+                  markDefs: [],
+                  children: [
+                    {_type: 'span', _key: 'k3', text: 'foo', marks: []},
+                  ],
+                },
+              ],
+            },
+            {_type: 'callout', _key: 'k4', content: []},
+          ],
+        },
+      ])
+      expect(editor.getSnapshot().context.selection).toEqual({
+        anchor: {
+          path: [{_key: 'k0'}, 'content', {_key: 'k4'}, 'content'],
+          offset: 0,
+        },
+        focus: {
+          path: [{_key: 'k0'}, 'content', {_key: 'k4'}, 'content'],
+          offset: 0,
+        },
+        backward: false,
+      })
+    })
+    expect(consoleError.mock.calls).toEqual([])
+  })
+})
+
+/**
+ * Mount an editor whose value holds an empty array field and put the caret
+ * at that field's field point.
+ *
+ * `initialValue` goes through normalization, which fills an empty field with
+ * a placeholder text block, so the value and the selection are written onto
+ * the engine's snapshot afterwards instead. `renderedFieldPath` is the node
+ * owning the field: the wait anchors on its element rendering empty, which
+ * is what tells us the placeholder is gone from the DOM too.
+ */
+async function createFieldPointEditor(options: {
+  keyGenerator?: () => string
+  value: Array<PortableTextBlock>
+  selection: EditorSelection
+  renderedFieldPath: Path
+}) {
+  const editorEngineRef = createRef<PortableTextEditorEngine>()
+  const {editor} = await createTestEditor({
+    keyGenerator: options.keyGenerator ?? createTestKeyGenerator(),
+    schemaDefinition: textBlockDepthsSchemaDefinition,
+    initialValue: structuredClone(options.value),
+    children: (
+      <>
+        <NodePlugin nodes={textBlockDepthsContainers} />
+        <InternalEditorEngineRefPlugin ref={editorEngineRef} />
+      </>
+    ),
+  })
+
+  const editorEngine = editorEngineRef.current!
+  editorEngine.snapshot.context.value = structuredClone(options.value)
+  editorEngine.snapshot.context.selection = options.selection
+  editorEngine.forceRender?.()
+  await vi.waitFor(() => {
+    const fieldOwnerElement =
+      options.renderedFieldPath.length === 0
+        ? editorEngine.domElement
+        : editorEngine.domElement?.querySelector(
+            `[data-pt-path="${CSS.escape(serializePath(options.renderedFieldPath))}"]`,
+          )
+    expect(fieldOwnerElement?.innerHTML).toEqual('')
+  })
+
+  return {editor, editorEngine}
+}
