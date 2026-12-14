@@ -56,7 +56,8 @@
   },
   "dependencies": {
     "@portabletext/plugin-character-pair-decorator": "workspace:^",
-    "@portabletext/plugin-input-rule": "workspace:^"
+    "@portabletext/plugin-input-rule": "workspace:^",
+    "@portabletext/traversal": "workspace:^"
   },
   "devDependencies": {
     "@portabletext/editor": "workspace:^",

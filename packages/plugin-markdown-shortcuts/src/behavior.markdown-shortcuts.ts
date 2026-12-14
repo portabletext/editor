@@ -1,8 +1,8 @@
 import type {EditorContext} from '@portabletext/editor'
 import {defineBehavior, raise} from '@portabletext/editor/behaviors'
 import * as selectors from '@portabletext/editor/selectors'
-import {getPathSubSchema, getSibling} from '@portabletext/editor/traversal'
 import {isEmptyTextBlock, isTextBlock} from '@portabletext/editor/utils'
+import {getPathSubSchema, getSibling} from '@portabletext/traversal'
 
 export type ObjectWithOptionalKey = {
   _type: string
