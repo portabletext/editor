@@ -57,7 +57,8 @@
     "test:unit:watch": "vitest watch --project unit"
   },
   "dependencies": {
-    "@portabletext/plugin-input-rule": "workspace:^"
+    "@portabletext/plugin-input-rule": "workspace:^",
+    "@portabletext/traversal": "workspace:^"
   },
   "devDependencies": {
     "@portabletext/editor": "workspace:^",

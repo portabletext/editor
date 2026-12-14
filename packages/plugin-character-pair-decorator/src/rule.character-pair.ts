@@ -1,10 +1,10 @@
 import type {EditorContext} from '@portabletext/editor'
 import {raise} from '@portabletext/editor/behaviors'
-import {getPathSubSchema} from '@portabletext/editor/traversal'
 import {
   defineInputRule,
   type InputRuleGuard,
 } from '@portabletext/plugin-input-rule'
+import {getPathSubSchema} from '@portabletext/traversal'
 import {createCharacterPairRegex} from './regex.character-pair'
 
 /**
