@@ -2,7 +2,7 @@ import type {
   PortableTextObject,
   PortableTextTextBlock,
 } from '@portabletext/schema'
-import {isBlock, isInline} from '@portabletext/traversal'
+import {isBlock, isInline, isTextBlockIn} from '@portabletext/traversal'
 import {useCallback, useContext, useMemo, type ReactElement} from 'react'
 import type {Path} from '../engine/interfaces/path'
 import type {RenderElementProps} from '../engine/react/components/editable'
@@ -15,7 +15,6 @@ import type {
   InlineObjectConfig,
   TextBlockConfig,
 } from '../renderers/renderer.types'
-import {isTextBlockIn} from '../schema/is-text-block-type'
 import type {EditorSchema} from './editor-schema'
 import {
   findBlockPositionalOverride,
