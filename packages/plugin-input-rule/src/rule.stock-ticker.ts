@@ -1,6 +1,6 @@
 import type {EditorSchema} from '@portabletext/editor'
 import {raise} from '@portabletext/editor/behaviors'
-import {getPathSubSchema} from '@portabletext/editor/traversal'
+import {getPathSubSchema} from '@portabletext/traversal'
 import {defineInputRule} from './input-rule'
 
 export function createStockTickerRule(config: {
