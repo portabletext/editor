@@ -1,111 +1,338 @@
 ---
 title: Traversal
-description: Pure functions that answer questions about the editor's value tree, given a path and a snapshot.
+description: Find, compare and walk the nodes of any Portable Text document, with or without an editor.
 ---
 
 import {LinkCard} from '@astrojs/starlight/components'
+import {PackageManagers} from 'starlight-package-managers'
 
-The traversal API is a set of pure functions that answer questions about the editor's value tree: what node lives at this path, what is its parent, does this range intersect that selection. They take a snapshot and a path (or two) and return an answer, with no side effects and no dependency on the current selection.
+A Portable Text document is an array of blocks, and blocks hold spans, inline objects and sometimes more blocks. `@portabletext/traversal` answers questions about that tree: what node lives at this path, what is its parent, which schema applies here, does this range cover that node.
+
+Every function is pure. A lookup takes a snapshot of the document and a path and returns an answer; the path helpers compare paths with no snapshot at all. Nothing is mutated and nothing is rendered, so the same call works in a backend route, a migration script, a renderer and the editor.
+
+<PackageManagers pkg="@portabletext/traversal" />
+
+## The snapshot
+
+Every lookup takes a `TraversalSnapshot`: a value, the schema it follows, and the containers that hold nested blocks. Build one from plain data.
 
 ```ts
-import * as traversal from '@portabletext/traversal'
+import {compileSchema, defineSchema} from '@portabletext/schema'
+import {
+  compileContainers,
+  type TraversalSnapshot,
+} from '@portabletext/traversal'
+
+const schema = compileSchema(
+  defineSchema({
+    annotations: [{name: 'link', fields: [{name: 'href', type: 'string'}]}],
+    blockObjects: [{name: 'image', fields: [{name: 'alt', type: 'string'}]}],
+  }),
+)
+
+const snapshot: TraversalSnapshot = {
+  context: {
+    schema,
+    containers: compileContainers(schema, []),
+    value: [
+      {
+        _type: 'block',
+        _key: 'b1',
+        children: [{_type: 'span', _key: 's1', text: 'Hello', marks: ['l1']}],
+        markDefs: [{_type: 'link', _key: 'l1', href: 'https://example.com'}],
+      },
+      {_type: 'image', _key: 'i1', alt: 'A diagram'},
+    ],
+  },
+}
 ```
 
-## Snapshots
+`compileSchema` turns a schema definition into the `Schema` the lookups read, and `compileContainers` resolves container declarations against it. A document whose blocks hold no nested blocks needs no declarations, so `compileContainers(schema, [])` is the whole of it.
 
-The lookups and family walkers below take an `EditorSnapshot` as their first argument. You already hold one in the places where you'd reach for traversal: a selector receives it as its only argument, a behavior guard or action receives it as `snapshot`, and `editor.getSnapshot()` returns one at event time, for example inside a plugin's `useEffect`. `pathContains` is the exception: it compares two paths with no snapshot at all.
-
-```ts
-import type {EditorSelector} from '@portabletext/editor'
-import * as traversal from '@portabletext/traversal'
-
-const hasFooBlock: EditorSelector<boolean> = (snapshot) =>
-  traversal.hasNode(snapshot, [{_key: 'foo'}])
-```
-
-There's no public way to build a snapshot yourself. Take the one your call site already has.
+A snapshot can also carry an optional `indexMap` that speeds up keyed lookups; without one, every lookup gives the same answers.
 
 ## Paths
 
-A path is a sequence of keyed segments and field names: `{_key: 'foo'}` addresses a node by its key, and a string like `'children'` names the array field to descend into next. Nested containers chain the same shape one level deeper. Reaching a cell in a table looks like:
+A path points at one node, one segment per step down the tree. A node segment is a keyed segment (`{_key: 's1'}`) or an index, and the name of the field to descend into sits between every two of them.
 
-```ts
-const cellPath = [{_key: 't1'}, 'rows', {_key: 'r1'}, 'cells', {_key: 'c1'}]
+```ts continue
+import {getNode} from '@portabletext/traversal'
+
+getNode(snapshot, [{_key: 'b1'}, 'children', {_key: 's1'}])
+// {node: {_type: 'span', _key: 's1', ...}, path: [{_key: 'b1'}, 'children', {_key: 's1'}]}
 ```
 
-`getNode` and the other lookups also accept numeric indexes in place of a keyed segment, but the path on the returned result is always fully keyed: an index like `0` resolves to whatever node currently sits there, and the answer comes back addressed by that node's `_key`, not by the index you passed in.
+An index resolves to whatever node sits there, and a negative index counts once from the end, so `-1` names the last node. A compact path with no field name between two node segments, such as `[0, 0]`, names nothing.
 
-`pathContains` and `pathEquals` need no snapshot at all, so they also compare paths outside the editor, in a backend or a headless tool, where `@portabletext/traversal` is the only package you need.
+A path that goes past a node into its own data means the node that owns the data. `[{_key: 'b1'}, 'style']` and `[{_key: 'b1'}, 'markDefs', {_key: 'l1'}]` both resolve to the text block `b1`.
+
+`pathEquals` and `pathContains` compare two paths on shape alone, with no snapshot at all. `pathContains` asks whether the second path is the first or lives anywhere inside its subtree. A key and an index never match each other, so resolve both paths with `getNode` first when one of them came from outside.
+
+```ts continue
+import {pathContains, pathEquals} from '@portabletext/traversal'
+
+pathContains([{_key: 'b1'}], [{_key: 'b1'}, 'children', {_key: 's1'}]) // true
+pathEquals([0], [{_key: 'b1'}]) // false
+```
 
 ## Entries
 
-A lookup like `getNode` or `getParent` doesn't return the node on its own. It returns the node together with its canonical keyed path, fully keyed even when the path you passed in used an index. That path is exactly what you'd pass into the next call, so results chain: get a node, get its parent, get the parent's first child, without re-deriving a path by hand at each step.
+A lookup returns the node together with the path that identifies it, not the node alone.
 
-## Finding and walking nodes
+```ts continue
+getNode(snapshot, [1])
+// {node: {_type: 'image', _key: 'i1', ...}, path: [{_key: 'i1'}]}
+```
 
-`getNode` resolves any path to its node and canonical path, or `undefined` if nothing lives there. `hasNode` asks the same question as a boolean.
+That path is keyed wherever a key identifies the node unambiguously among its siblings, whatever you passed in. A node with no usable `_key`, and a later sibling repeating an earlier one's key, keep a numeric segment. Feeding it back into the next call resolves to the same node, so results chain without deriving a path by hand at each step.
 
-Typed lookups narrow to a specific shape and return `undefined` if the node at the path isn't that shape:
+When nothing matches, a single-node lookup returns `undefined`, a lookup that returns a list returns `[]`, and a predicate returns `false`.
 
-- `getBlock` - a block: a text block or an object node at block position
-- `getTextBlock` - a text block specifically
-- `getSpan` - a span
-- `getAnnotation` - resolves an annotation reference. Annotations live in `markDefs` on a text block, alongside `children` rather than inside it, so `getNode` can't reach one; use `getAnnotation` for a path like `[..., {_key: block}, 'markDefs', {_key: annotation}]`.
-- `getContainer` - the registered editable container at a path, or `undefined` if the node there isn't one
+## Find a node
 
-Family walkers move relative to a path:
+`getNode` resolves any path, and `hasNode` asks the same question as a boolean. The typed lookups narrow to one shape and return `undefined` when the node at the path is something else.
 
-- `getParent` - the enclosing text block or object node
-- `getAncestor` / `getAncestors` - one matching ancestor, or every ancestor from nearest to furthest
-- `getChildren` / `getFirstChild` / `getLastChild` - a node's children
-- `getSibling` - the next or previous sibling, optionally the first one matching a predicate
-- `getEnclosingBlock` - the node at the path if it's already a block, otherwise the nearest block ancestor
-- `getLeaf` - walks from a path toward the `start` or `end` edge and returns the deepest leaf it reaches
+```ts continue
+import {getSpan, getTextBlock, hasNode} from '@portabletext/traversal'
 
-## Narrowing
+hasNode(snapshot, [{_key: 'i1'}]) // true
 
-`isBlock` and `isInline` classify a path by its parent: a node is a block unless its parent is a text block, and inline is the inverse. Children of a container are blocks within that container, the same way top-level nodes are blocks within the document. `isObjectNode` from `@portabletext/schema` classifies a node value directly and is true for anything that isn't a text block or span. `isLeafObject` takes only a path, like `isBlock`, and narrows further to an object with no editable children, an object that isn't a container. A path that ends in data, such as an annotation in `markDefs`, is judged as the node that owns the data, and a path that names no node is not a leaf object.
+getTextBlock(snapshot, [{_key: 'b1'}])
+// {node: {_type: 'block', _key: 'b1', ...}, path: [{_key: 'b1'}]}
 
-Reach for a typed lookup like `getSpan` or `getTextBlock` when the node also has to exist: it does the existence check and the narrowing in one call. Reach for a predicate like `isBlock` when you already have the node and only need the classification.
+getTextBlock(snapshot, [{_key: 'i1'}]) // undefined
+
+getSpan(snapshot, [{_key: 'b1'}, 'children', {_key: 's1'}])
+// {node: {_type: 'span', _key: 's1', ...}, path: [{_key: 'b1'}, 'children', {_key: 's1'}]}
+```
+
+`getBlock` narrows to a node at a block position, a text block or an object. `getContainer` narrows to a node whose type is registered as a container at that position.
+
+Annotations live in a text block's `markDefs`, alongside `children` rather than inside it, so no structural walk reaches one and `getNode` returns the owning text block. `getAnnotation` resolves the annotation itself.
+
+```ts continue
+import {getAnnotation} from '@portabletext/traversal'
+
+getAnnotation(snapshot, [{_key: 'b1'}, 'markDefs', {_key: 'l1'}])
+// {node: {_type: 'link', _key: 'l1', href: 'https://example.com'}, path: [...]}
+```
+
+## Walk to a relative
+
+The family walkers move relative to a path: `getParent`, `getAncestor` and `getAncestors`, `getChildren` with `getFirstChild` and `getLastChild`, and `getSibling`.
+
+```ts continue
+import {getChildren, getParent, getSibling} from '@portabletext/traversal'
+
+getParent(snapshot, [{_key: 'b1'}, 'children', {_key: 's1'}])
+// {node: {_type: 'block', _key: 'b1', ...}, path: [{_key: 'b1'}]}
+
+getChildren(snapshot, []).map((entry) => entry.node._key)
+// ['b1', 'i1']
+
+getSibling(snapshot, [{_key: 'b1'}], {direction: 'forward'})
+// {node: {_type: 'image', _key: 'i1', ...}, path: [{_key: 'i1'}]}
+```
+
+`direction` is document order, not writing direction, so `'forward'` returns the following sibling in right-to-left text too. With a `match` predicate, `getSibling` returns the first sibling in that direction satisfying it. `getAncestor` always takes one, and returns the nearest matching ancestor, or the outermost with `mode: 'highest'`. It looks only at ancestors, never at the node at the path.
+
+`getEnclosingBlock` returns the node at the path when it is already a block, and the nearest block ancestor otherwise. `getLeaf` walks from a path toward the `start` or `end` edge and returns the deepest node with no children. `getNearestSpan` finds the span nearest a path in document order, always outside the subtree at that path.
+
+```ts continue
+import {getEnclosingBlock, getLeaf} from '@portabletext/traversal'
+
+getEnclosingBlock(snapshot, [{_key: 'b1'}, 'children', {_key: 's1'}])
+// {node: {_type: 'block', _key: 'b1', ...}, path: [{_key: 'b1'}]}
+
+getLeaf(snapshot, [], {edge: 'start'})
+// {node: {_type: 'span', _key: 's1', ...}, path: [{_key: 'b1'}, 'children', {_key: 's1'}]}
+```
+
+`getNodes` iterates the descendants of a path in document order, each node before its own descendants. `from` and `to` bound the iteration inclusively, and `match` filters what it yields.
+
+```ts continue
+import {getNodes} from '@portabletext/traversal'
+
+for (const {node} of getNodes(snapshot, {
+  match: (candidate) => candidate._type === 'span',
+})) {
+  console.log(node._key)
+}
+// 's1'
+```
+
+## Blocks inside blocks
+
+When a block object carries its own array of blocks, declare it as a container so lookups descend into it. A declaration names the object's type and the array field that holds the child nodes.
+
+```ts
+import {compileSchema, defineSchema} from '@portabletext/schema'
+import {
+  compileContainers,
+  getAncestor,
+  getParent,
+  type TraversalSnapshot,
+} from '@portabletext/traversal'
+
+const schema = compileSchema(
+  defineSchema({
+    blockObjects: [
+      {
+        name: 'callout',
+        fields: [{name: 'content', type: 'array', of: [{type: 'block'}]}],
+      },
+    ],
+  }),
+)
+
+const containers = compileContainers(schema, [
+  {kind: 'container', type: 'callout', arrayField: 'content'},
+])
+
+const snapshot: TraversalSnapshot = {
+  context: {
+    schema,
+    containers,
+    value: [
+      {
+        _type: 'callout',
+        _key: 'c1',
+        content: [
+          {
+            _type: 'block',
+            _key: 'b1',
+            children: [{_type: 'span', _key: 's1', text: 'Inside'}],
+          },
+        ],
+      },
+    ],
+  },
+}
+
+getParent(snapshot, [{_key: 'c1'}, 'content', {_key: 'b1'}])
+// {node: {_type: 'callout', _key: 'c1', ...}, path: [{_key: 'c1'}]}
+
+getAncestor(snapshot, [{_key: 'c1'}, 'content', {_key: 'b1'}], {
+  match: (node) => node._type === 'callout',
+})
+// {node: {_type: 'callout', _key: 'c1', ...}, path: [{_key: 'c1'}]}
+```
+
+Declarations nested in a declaration's `of` apply only to the children of that container, so the same type can hold its children in a different field at a different position. A table declares `rows` at the top level and `cells` inside each row.
+
+`getEnclosingContainer` returns the registered container a path sits inside, together with the `of` of the field that holds the node: the schema definitions that field accepts. Text blocks and spans on the way up are skipped, so a span resolves to the container holding its text block.
+
+```ts continue
+import {getEnclosingContainer} from '@portabletext/traversal'
+
+getEnclosingContainer(snapshot, [
+  {_key: 'c1'},
+  'content',
+  {_key: 'b1'},
+  'children',
+  {_key: 's1'},
+])
+// {of: [{type: 'block', ...}], path: [{_key: 'c1'}]}
+```
+
+## Classify a node
+
+`isBlock` and `isInline` classify a path by its parent: a node is a block unless its parent is a text block at a block position, and inline is the inverse. The children of a container are blocks within that container, the same way top-level nodes are blocks within the document.
+
+`isLeafObject` narrows further, to an object that holds no editable children: an object that is not a registered container.
+
+```ts continue
+import {isBlock, isInline, isLeafObject} from '@portabletext/traversal'
+
+const blockPath = [{_key: 'c1'}, 'content', {_key: 'b1'}]
+
+isBlock(snapshot, blockPath) // true
+isInline(snapshot, [...blockPath, 'children', {_key: 's1'}]) // true
+isLeafObject(snapshot, [{_key: 'c1'}]) // false (a container)
+```
+
+A path that ends in data is judged as the node that owns the data, and a path that names no node is neither a block, nor inline, nor a leaf object.
+
+Reach for a typed lookup like `getSpan` when the node also has to exist: it does the existence check and the narrowing in one call. Reach for a predicate when you only need the yes or no.
 
 ## Points and ranges
 
-`comparePoints` orders two `EditorSelectionPoint`s by document position, returning `-1`, `0`, or `1`, or `undefined` when either point names no node. A key and an index that name the same node are the same position, and a path that ends in data (such as an annotation in `markDefs`) means the node that owns it. `pathContains` asks whether one path's subtree contains another, comparing path shape alone with no snapshot and no notion of selection. `rangeIntersects` asks whether an `EditorSelection` overlaps a path, a point, or another selection.
+A point is a path and an offset, and a range is two of them. `comparePoints` orders two points by document position, returning `-1`, `0` or `1`, or `undefined` when either point names no node. A key and an index that name the same node are the same position, and when both points name the same node it compares offsets.
 
-A behavior guard that only wants to run when the selection sits inside a specific subtree reaches for `rangeIntersects` with the selection on the snapshot:
+```ts continue
+import {comparePoints} from '@portabletext/traversal'
 
-```ts
-import {defineBehavior} from '@portabletext/editor/behaviors'
-import * as traversal from '@portabletext/traversal'
+comparePoints(
+  snapshot,
+  {path: [{_key: 'c1'}, 'content', {_key: 'b1'}], offset: 0},
+  {path: [{_key: 'c1'}, 'content', 0], offset: 4},
+)
+// -1
+```
 
-defineBehavior({
-  on: 'delete.backward',
-  guard: ({snapshot}) => {
-    const rowPath = [{_key: 't1'}, 'rows', {_key: 'r1'}]
+`rangeIntersects` asks whether a range touches a target, which can be a path, a point or another range. For a path or a point the target has to lie at or between the range's edges, inclusive. For a range, either endpoint of the target lies inside the range, or the range encloses it.
 
-    return traversal.rangeIntersects(
-      snapshot,
-      snapshot.context.selection,
-      rowPath,
-    )
-  },
-  actions: [
-    () => [
-      /* ... */
-    ],
-  ],
-})
+```ts continue
+import {rangeIntersects} from '@portabletext/traversal'
+
+const spanPath = [
+  {_key: 'c1'},
+  'content',
+  {_key: 'b1'},
+  'children',
+  {_key: 's1'},
+]
+
+rangeIntersects(
+  snapshot,
+  {anchor: {path: spanPath, offset: 0}, focus: {path: spanPath, offset: 6}},
+  {path: spanPath, offset: 2},
+)
+// true
 ```
 
 ## Schema at a position
 
-`getPathSubSchema` returns the `Schema` view that applies at a path: the top-level schema outside any container, or the sub-schema derived from the nearest enclosing container's `of` declaration, or `undefined` when the path names no node. See [Containers](/editor/concepts/containers/) for how that sub-schema is built.
+`getPathSubSchema` returns the schema that applies at a path: the top-level schema outside any container, and the sub-schema derived from the nearest enclosing container's `of` declaration inside one. Its `decorators`, `annotations`, `styles`, `blockObjects` and `inlineObjects` answer what may exist there.
 
-`getUnionSchema` returns a `Schema` merging every named member reachable from any position where text is edited: the root schema plus the sub-schema of every registered container whose field accepts text blocks, deduped by name. Where `getPathSubSchema` answers "what applies right here," `getUnionSchema` answers "what could ever apply somewhere," useful for a toolbar whose buttons stay stable across selection moves.
+```ts continue
+import {getPathSubSchema} from '@portabletext/traversal'
 
-## Traversal and selectors
+getPathSubSchema(snapshot, [{_key: 'c1'}])?.blockObjects.map(
+  (type) => type.name,
+)
+// ['callout']
+```
 
-Selectors build on the same snapshot and add current-selection semantics: `getFocusBlock` finds a block by asking where the selection focus is, using traversal underneath. Reach for traversal directly when you already hold a path, and for a selector when the question starts from the selection itself.
+`getUnionSchema` merges the root schema with the sub-schema of every registered container whose field accepts text blocks, deduplicated by name. When two members share a name, the root schema's wins, then top-level containers in registration order, then nested containers one level at a time. Where `getPathSubSchema` answers what applies right here, `getUnionSchema` answers what could ever apply anywhere in the document.
+
+`isTextBlockIn` judges a node you already hold rather than a position, so it takes the schema, an array field's `of`, and the node. The field decides which names are text blocks: inside one they are exactly the names its `{type: 'block'}` members resolve to, and a field with no such member holds no text blocks at all. Pass `undefined` as the `of` to ask about the document root.
+
+## In the editor
+
+The snapshot a selector or a behavior's guard receives is a traversal snapshot, so pass it straight in. `editor.getSnapshot()` returns one at event time, for example inside a plugin's `useEffect`. The editor adds one thing traversal has no notion of: `snapshot.context.selection`, a range you can hand to `rangeIntersects`.
+
+```ts
+import type {EditorSelector} from '@portabletext/editor'
+import {getEnclosingBlock, rangeIntersects} from '@portabletext/traversal'
+
+const focusBlockType: EditorSelector<string | undefined> = (snapshot) => {
+  const focusPath = snapshot.context.selection?.focus.path
+
+  return focusPath
+    ? getEnclosingBlock(snapshot, focusPath)?.node._type
+    : undefined
+}
+
+const selectionTouchesRow: EditorSelector<boolean> = (snapshot) =>
+  rangeIntersects(snapshot, snapshot.context.selection, [
+    {_key: 't1'},
+    'rows',
+    {_key: 'r1'},
+  ])
+```
+
+Selectors add current-selection semantics on top of the same snapshot: `getFocusBlock` finds a block by asking where the selection focus is, using traversal underneath. Reach for traversal when you already hold a path, and for a selector when the question starts from the selection itself.
 
 <LinkCard
   title="Traversal API overview"

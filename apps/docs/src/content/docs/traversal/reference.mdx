@@ -1,13 +1,13 @@
 ---
 title: Traversal API overview
-description: Pure functions that answer questions about the editor's value tree, given a path and a snapshot.
+description: Every function in @portabletext/traversal, grouped by what it does.
 prev: false
 next: false
 ---
 
 import {LinkCard} from '@astrojs/starlight/components'
 
-Traversal functions are pure functions that answer questions about the editor's value tree, given a snapshot and a path. They provide a clean way to navigate and inspect the value tree without directly parsing the snapshot structure.
+`@portabletext/traversal` finds, compares and walks the nodes of any Portable Text document. A lookup takes a snapshot of the document and answers one question about it, with no editor and no side effects.
 
 ```ts
 import * as traversal from '@portabletext/traversal'
@@ -19,6 +19,12 @@ import * as traversal from '@portabletext/traversal'
   href="/traversal/"
 />
 
+## Snapshots and schema compilation
+
+- `TraversalSnapshot` - The `{context: {schema, containers, value}}` shape every lookup takes
+- `compileContainers` - Resolve container declarations against a schema into the `Containers` map a snapshot carries
+- `isTextBlockIn` - Check whether a node is a text block in a given array field, or at the document root
+
 ## Lookups
 
 Resolve a path to the node that lives there.
@@ -28,8 +34,8 @@ Resolve a path to the node that lives there.
 - `getBlock` - Get the node at a given path if it is a block
 - `getTextBlock` - Get the text block node at a given path
 - `getSpan` - Get the span node at a given path
-- `getAnnotation` - Get the annotation at a given path
-- `getContainer` - Get the registered editable container at a given path only, does not walk up to an enclosing container
+- `getAnnotation` - Get the annotation at a given path, which `getNode` resolves to its owning text block
+- `getContainer` - Get the registered container at a given path only, does not walk up to an enclosing container
 
 ## Family walkers
 
@@ -44,7 +50,10 @@ Move relative to a path.
 - `getLastChild` - Get the last child of a node at a given path
 - `getSibling` - Get a sibling of the node at a given path
 - `getEnclosingBlock` - Walk up from a path to find the nearest enclosing block
+- `getEnclosingContainer` - Get the registered container a path sits inside, with the `of` of the field holding the node
+- `getNearestSpan` - Get the span nearest a path in document order, outside the subtree at that path
 - `getLeaf` - Walk from a path toward the `start` or `end` edge and get the deepest leaf node reached
+- `getNodes` - Iterate the descendants of a path in document order, optionally bounded by two paths
 
 ## Narrowing predicates
 
@@ -54,6 +63,8 @@ Move relative to a path.
 
 ## Path and point utilities
 
+- `isKeyedSegment` - Check whether a path segment is a keyed segment
+- `pathEquals` - Check whether two paths have the same segment at every position
 - `pathContains` - Returns true if `ancestor` is equal to `descendant`, or if `descendant` lives anywhere inside `ancestor`'s subtree
 - `comparePoints` - Compares two points by document order, resolved at any depth
 - `rangeIntersects` - Returns true if a range and a target path, point, or selection intersect
@@ -62,3 +73,7 @@ Move relative to a path.
 
 - `getPathSubSchema` - Return the `Schema` view that applies at a given path; its `blockObjects` and `inlineObjects` fields answer what can exist there
 - `getUnionSchema` - Return a `Schema` that contains every named member reachable from a position where text is edited
+
+## Low-level walking
+
+- `walkPath` - Walk a path from the root and report every node it reaches, or where it stopped
