@@ -695,4 +695,314 @@ describe(getSelectedTextBlocks.name, () => {
       ),
     ).toEqual([])
   })
+
+  test('returns no text block for a container that has a `children` array', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const firstBlockKey = keyGenerator()
+    const firstSpanKey = keyGenerator()
+    const calloutKey = keyGenerator()
+    const innerBlockKey = keyGenerator()
+    const innerSpanKey = keyGenerator()
+    const strayBlockKey = keyGenerator()
+    const straySpanKey = keyGenerator()
+    const lastBlockKey = keyGenerator()
+    const lastSpanKey = keyGenerator()
+    const schema = compileSchema(
+      defineSchema({
+        blockObjects: [
+          {
+            name: 'callout',
+            fields: [
+              {name: 'content', type: 'array', of: [{type: 'block'}]},
+              {name: 'children', type: 'array', of: [{type: 'block'}]},
+            ],
+          },
+        ],
+      }),
+    )
+    const containers = resolveContainers(schema, [
+      defineContainer({type: 'callout', arrayField: 'content'}),
+    ])
+    const value: Array<PortableTextBlock> = [
+      {
+        _type: 'block',
+        _key: firstBlockKey,
+        children: [{_type: 'span', _key: firstSpanKey, text: 'foo', marks: []}],
+        markDefs: [],
+        style: 'normal',
+      },
+      {
+        _type: 'callout',
+        _key: calloutKey,
+        content: [
+          {
+            _type: 'block',
+            _key: innerBlockKey,
+            children: [
+              {_type: 'span', _key: innerSpanKey, text: 'bar', marks: []},
+            ],
+            markDefs: [],
+            style: 'normal',
+          },
+        ],
+        children: [
+          {
+            _type: 'block',
+            _key: strayBlockKey,
+            children: [
+              {_type: 'span', _key: straySpanKey, text: 'stray', marks: []},
+            ],
+            markDefs: [],
+            style: 'normal',
+          },
+        ],
+      },
+      {
+        _type: 'block',
+        _key: lastBlockKey,
+        children: [{_type: 'span', _key: lastSpanKey, text: 'baz', marks: []}],
+        markDefs: [],
+        style: 'normal',
+      },
+    ]
+    const selection = {
+      anchor: {
+        path: [{_key: firstBlockKey}, 'children', {_key: firstSpanKey}],
+        offset: 0,
+      },
+      focus: {
+        path: [{_key: lastBlockKey}, 'children', {_key: lastSpanKey}],
+        offset: 3,
+      },
+    }
+
+    expect(
+      getSelectedTextBlocks(
+        createTestSnapshot({context: {schema, value, selection, containers}}),
+      ),
+    ).toEqual([
+      {
+        node: {
+          _type: 'block',
+          _key: 'k0',
+          children: [{_type: 'span', _key: 'k1', text: 'foo', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+        path: [{_key: 'k0'}],
+      },
+      {
+        node: {
+          _type: 'block',
+          _key: 'k3',
+          children: [{_type: 'span', _key: 'k4', text: 'bar', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+        path: [{_key: 'k2'}, 'content', {_key: 'k3'}],
+      },
+      {
+        node: {
+          _type: 'block',
+          _key: 'k7',
+          children: [{_type: 'span', _key: 'k8', text: 'baz', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+        path: [{_key: 'k7'}],
+      },
+    ])
+  })
+
+  test('returns no text block for a block object that has a `children` array', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const firstBlockKey = keyGenerator()
+    const firstSpanKey = keyGenerator()
+    const imageKey = keyGenerator()
+    const strayBlockKey = keyGenerator()
+    const straySpanKey = keyGenerator()
+    const lastBlockKey = keyGenerator()
+    const lastSpanKey = keyGenerator()
+    const schema = compileSchema(
+      defineSchema({
+        blockObjects: [
+          {
+            name: 'image',
+            fields: [{name: 'children', type: 'array', of: [{type: 'block'}]}],
+          },
+        ],
+      }),
+    )
+    const value: Array<PortableTextBlock> = [
+      {
+        _type: 'block',
+        _key: firstBlockKey,
+        children: [{_type: 'span', _key: firstSpanKey, text: 'foo', marks: []}],
+        markDefs: [],
+        style: 'normal',
+      },
+      {
+        _type: 'image',
+        _key: imageKey,
+        children: [
+          {
+            _type: 'block',
+            _key: strayBlockKey,
+            children: [
+              {_type: 'span', _key: straySpanKey, text: 'stray', marks: []},
+            ],
+            markDefs: [],
+            style: 'normal',
+          },
+        ],
+      },
+      {
+        _type: 'block',
+        _key: lastBlockKey,
+        children: [{_type: 'span', _key: lastSpanKey, text: 'baz', marks: []}],
+        markDefs: [],
+        style: 'normal',
+      },
+    ]
+    const selection = {
+      anchor: {
+        path: [{_key: firstBlockKey}, 'children', {_key: firstSpanKey}],
+        offset: 0,
+      },
+      focus: {
+        path: [{_key: lastBlockKey}, 'children', {_key: lastSpanKey}],
+        offset: 3,
+      },
+    }
+
+    expect(
+      getSelectedTextBlocks(
+        createTestSnapshot({context: {schema, value, selection}}),
+      ),
+    ).toEqual([
+      {
+        node: {
+          _type: 'block',
+          _key: 'k0',
+          children: [{_type: 'span', _key: 'k1', text: 'foo', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+        path: [{_key: 'k0'}],
+      },
+      {
+        node: {
+          _type: 'block',
+          _key: 'k5',
+          children: [{_type: 'span', _key: 'k6', text: 'baz', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+        path: [{_key: 'k5'}],
+      },
+    ])
+  })
+
+  test('returns no text block for a span that has a `children` array', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const firstBlockKey = keyGenerator()
+    const firstSpanKey = keyGenerator()
+    const oddSpanKey = keyGenerator()
+    const strayBlockKey = keyGenerator()
+    const straySpanKey = keyGenerator()
+    const lastBlockKey = keyGenerator()
+    const lastSpanKey = keyGenerator()
+    const schema = compileSchema(defineSchema({}))
+    const value: Array<PortableTextBlock> = [
+      {
+        _type: 'block',
+        _key: firstBlockKey,
+        children: [
+          {_type: 'span', _key: firstSpanKey, text: 'foo', marks: []},
+          {
+            _type: 'span',
+            _key: oddSpanKey,
+            text: 'bar',
+            marks: [],
+            children: [
+              {
+                _type: 'block',
+                _key: strayBlockKey,
+                children: [
+                  {_type: 'span', _key: straySpanKey, text: 'stray', marks: []},
+                ],
+                markDefs: [],
+                style: 'normal',
+              },
+            ],
+          },
+        ],
+        markDefs: [],
+        style: 'normal',
+      },
+      {
+        _type: 'block',
+        _key: lastBlockKey,
+        children: [{_type: 'span', _key: lastSpanKey, text: 'baz', marks: []}],
+        markDefs: [],
+        style: 'normal',
+      },
+    ]
+    const selection = {
+      anchor: {
+        path: [{_key: firstBlockKey}, 'children', {_key: firstSpanKey}],
+        offset: 0,
+      },
+      focus: {
+        path: [{_key: lastBlockKey}, 'children', {_key: lastSpanKey}],
+        offset: 3,
+      },
+    }
+
+    expect(
+      getSelectedTextBlocks(
+        createTestSnapshot({context: {schema, value, selection}}),
+      ),
+    ).toEqual([
+      {
+        node: {
+          _type: 'block',
+          _key: 'k0',
+          children: [
+            {_type: 'span', _key: 'k1', text: 'foo', marks: []},
+            {
+              _type: 'span',
+              _key: 'k2',
+              text: 'bar',
+              marks: [],
+              children: [
+                {
+                  _type: 'block',
+                  _key: 'k3',
+                  children: [
+                    {_type: 'span', _key: 'k4', text: 'stray', marks: []},
+                  ],
+                  markDefs: [],
+                  style: 'normal',
+                },
+              ],
+            },
+          ],
+          markDefs: [],
+          style: 'normal',
+        },
+        path: [{_key: 'k0'}],
+      },
+      {
+        node: {
+          _type: 'block',
+          _key: 'k5',
+          children: [{_type: 'span', _key: 'k6', text: 'baz', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+        path: [{_key: 'k5'}],
+      },
+    ])
+  })
 })
