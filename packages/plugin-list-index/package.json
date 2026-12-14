@@ -55,6 +55,9 @@
     "test:unit": "vitest --run --project unit",
     "test:watch": "vitest"
   },
+  "dependencies": {
+    "@portabletext/traversal": "workspace:^"
+  },
   "devDependencies": {
     "@portabletext/editor": "workspace:^",
     "@portabletext/schema": "workspace:^",
