@@ -948,7 +948,7 @@ describe(interpretChange.name, () => {
         readFileSync(join(fixtures, 'wire-catalogue', file), 'utf8'),
       )
       const change = interpretChange({value: capture.seedValue}, [
-        {type: 'set', path: [], value: []},
+        {type: 'set', path: [], value: 'not a document'},
       ])
       expect(change).toEqual(undefined)
       for (const {point} of capture.editorPoints) {
@@ -956,6 +956,80 @@ describe(interpretChange.name, () => {
         expect(mapRange(change, {anchor: point, focus: point})).toEqual(null)
       }
     }
+  })
+
+  test('a root set that empties the document maps every catalogue point and range to null', () => {
+    for (const file of captures) {
+      const capture: Capture = JSON.parse(
+        readFileSync(join(fixtures, 'wire-catalogue', file), 'utf8'),
+      )
+      const change = interpretChange({value: capture.seedValue}, [
+        {type: 'set', path: [], value: []},
+      ])
+      expect(change).toEqual(
+        capture.seedValue.map((block) => ({
+          type: 'remove.node',
+          path: [{_key: block._key}],
+          nearest: null,
+        })),
+      )
+      for (const {point} of capture.editorPoints) {
+        expect(mapPoint(change, point)).toEqual(null)
+        expect(mapRange(change, {anchor: point, focus: point})).toEqual(null)
+      }
+    }
+  })
+
+  test('a root set that empties the document removes each block and maps its points to null', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const firstBlockKey = keyGenerator()
+    const firstSpanKey = keyGenerator()
+    const secondBlockKey = keyGenerator()
+    const secondSpanKey = keyGenerator()
+    const base = [
+      {
+        _type: 'block',
+        _key: firstBlockKey,
+        style: 'normal',
+        markDefs: [],
+        children: [{_type: 'span', _key: firstSpanKey, text: 'foo', marks: []}],
+      },
+      {
+        _type: 'block',
+        _key: secondBlockKey,
+        style: 'normal',
+        markDefs: [],
+        children: [
+          {_type: 'span', _key: secondSpanKey, text: 'bar', marks: []},
+        ],
+      },
+    ]
+    const change = interpretChange({value: base}, [
+      {type: 'set', path: [], value: []},
+    ])
+
+    expect(change).toEqual([
+      {type: 'remove.node', path: [{_key: firstBlockKey}], nearest: null},
+      {type: 'remove.node', path: [{_key: secondBlockKey}], nearest: null},
+    ])
+    expect(
+      mapPoint(change, {
+        path: [{_key: firstBlockKey}, 'children', {_key: firstSpanKey}],
+        offset: 1,
+      }),
+    ).toEqual(null)
+    expect(
+      mapRange(change, {
+        anchor: {
+          path: [{_key: firstBlockKey}, 'children', {_key: firstSpanKey}],
+          offset: 1,
+        },
+        focus: {
+          path: [{_key: secondBlockKey}, 'children', {_key: secondSpanKey}],
+          offset: 2,
+        },
+      }),
+    ).toEqual(null)
   })
 })
 
@@ -9186,5 +9260,3173 @@ describe('containers', () => {
       path: [{_key: rekeyedKey}, 'children', {_key: inlineKey}],
       offset: 0,
     })
+  })
+})
+
+describe('a set or unset of a span text', () => {
+  test('clamps an offset past the end of a shorter text', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const base = [
+      {
+        _type: 'block',
+        _key: blockKey,
+        style: 'normal',
+        markDefs: [],
+        children: [
+          {_type: 'span', _key: spanKey, text: 'foobarbaz', marks: []},
+        ],
+      },
+    ]
+    const change = interpretChange({value: base}, [
+      {
+        type: 'set',
+        path: [{_key: blockKey}, 'children', {_key: spanKey}, 'text'],
+        value: 'ab',
+      },
+    ])
+
+    expect(change).toEqual([
+      {
+        type: 'remove.text',
+        path: [{_key: blockKey}, 'children', {_key: spanKey}],
+        offset: 0,
+        length: 9,
+      },
+      {
+        type: 'insert.text',
+        path: [{_key: blockKey}, 'children', {_key: spanKey}],
+        offset: 0,
+        length: 2,
+      },
+    ])
+    expect(
+      mapPoint(change, {
+        path: [{_key: blockKey}, 'children', {_key: spanKey}],
+        offset: 5,
+      }),
+    ).toEqual({
+      path: [{_key: blockKey}, 'children', {_key: spanKey}],
+      offset: 2,
+    })
+  })
+
+  test('removes only the changed part when the new text keeps a common prefix', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const base = [
+      {
+        _type: 'block',
+        _key: blockKey,
+        style: 'normal',
+        markDefs: [],
+        children: [
+          {_type: 'span', _key: spanKey, text: 'foobarbaz', marks: []},
+        ],
+      },
+    ]
+    const change = interpretChange({value: base}, [
+      {
+        type: 'set',
+        path: [{_key: blockKey}, 'children', {_key: spanKey}, 'text'],
+        value: 'foo',
+      },
+    ])
+
+    expect(change).toEqual([
+      {
+        type: 'remove.text',
+        path: [{_key: blockKey}, 'children', {_key: spanKey}],
+        offset: 3,
+        length: 6,
+      },
+    ])
+    expect(
+      mapPoint(change, {
+        path: [{_key: blockKey}, 'children', {_key: spanKey}],
+        offset: 6,
+      }),
+    ).toEqual({
+      path: [{_key: blockKey}, 'children', {_key: spanKey}],
+      offset: 3,
+    })
+    expect(
+      mapPoint(change, {
+        path: [{_key: blockKey}, 'children', {_key: spanKey}],
+        offset: 2,
+      }),
+    ).toEqual({
+      path: [{_key: blockKey}, 'children', {_key: spanKey}],
+      offset: 2,
+    })
+  })
+
+  test('removes only the changed part when the new text keeps a common suffix', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const base = [
+      {
+        _type: 'block',
+        _key: blockKey,
+        style: 'normal',
+        markDefs: [],
+        children: [
+          {_type: 'span', _key: spanKey, text: 'foobarbaz', marks: []},
+        ],
+      },
+    ]
+    const change = interpretChange({value: base}, [
+      {
+        type: 'set',
+        path: [{_key: blockKey}, 'children', {_key: spanKey}, 'text'],
+        value: 'baz',
+      },
+    ])
+
+    expect(change).toEqual([
+      {
+        type: 'remove.text',
+        path: [{_key: blockKey}, 'children', {_key: spanKey}],
+        offset: 0,
+        length: 6,
+      },
+    ])
+    expect(
+      mapPoint(change, {
+        path: [{_key: blockKey}, 'children', {_key: spanKey}],
+        offset: 7,
+      }),
+    ).toEqual({
+      path: [{_key: blockKey}, 'children', {_key: spanKey}],
+      offset: 1,
+    })
+  })
+
+  test('inserts the added part when the new text is longer', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const base = [
+      {
+        _type: 'block',
+        _key: blockKey,
+        style: 'normal',
+        markDefs: [],
+        children: [{_type: 'span', _key: spanKey, text: 'foo', marks: []}],
+      },
+    ]
+    const change = interpretChange({value: base}, [
+      {
+        type: 'set',
+        path: [{_key: blockKey}, 'children', {_key: spanKey}, 'text'],
+        value: 'foobar',
+      },
+    ])
+
+    expect(change).toEqual([
+      {
+        type: 'insert.text',
+        path: [{_key: blockKey}, 'children', {_key: spanKey}],
+        offset: 3,
+        length: 3,
+      },
+    ])
+    expect(
+      mapPoint(change, {
+        path: [{_key: blockKey}, 'children', {_key: spanKey}],
+        offset: 2,
+      }),
+    ).toEqual({
+      path: [{_key: blockKey}, 'children', {_key: spanKey}],
+      offset: 2,
+    })
+  })
+
+  test('returns no steps for a set to the same text', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const base = [
+      {
+        _type: 'block',
+        _key: blockKey,
+        style: 'normal',
+        markDefs: [],
+        children: [{_type: 'span', _key: spanKey, text: 'foo', marks: []}],
+      },
+    ]
+    const change = interpretChange({value: base}, [
+      {
+        type: 'set',
+        path: [{_key: blockKey}, 'children', {_key: spanKey}, 'text'],
+        value: 'foo',
+      },
+    ])
+
+    expect(change).toEqual([])
+    expect(
+      mapPoint(change, {
+        path: [{_key: blockKey}, 'children', {_key: spanKey}],
+        offset: 2,
+      }),
+    ).toEqual({
+      path: [{_key: blockKey}, 'children', {_key: spanKey}],
+      offset: 2,
+    })
+  })
+
+  test('leaves a point in another span where it is', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const otherSpanKey = keyGenerator()
+    const base = [
+      {
+        _type: 'block',
+        _key: blockKey,
+        style: 'normal',
+        markDefs: [],
+        children: [
+          {_type: 'span', _key: spanKey, text: 'foobarbaz', marks: []},
+          {_type: 'span', _key: otherSpanKey, text: 'qux', marks: []},
+        ],
+      },
+    ]
+    const change = interpretChange({value: base}, [
+      {
+        type: 'set',
+        path: [{_key: blockKey}, 'children', {_key: otherSpanKey}, 'text'],
+        value: 'ab',
+      },
+    ])
+
+    expect(change).toEqual([
+      {
+        type: 'remove.text',
+        path: [{_key: blockKey}, 'children', {_key: otherSpanKey}],
+        offset: 0,
+        length: 3,
+      },
+      {
+        type: 'insert.text',
+        path: [{_key: blockKey}, 'children', {_key: otherSpanKey}],
+        offset: 0,
+        length: 2,
+      },
+    ])
+    expect(
+      mapPoint(change, {
+        path: [{_key: blockKey}, 'children', {_key: spanKey}],
+        offset: 5,
+      }),
+    ).toEqual({
+      path: [{_key: blockKey}, 'children', {_key: spanKey}],
+      offset: 5,
+    })
+  })
+
+  test('collapses the offset to zero when the text is set to null', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const base = [
+      {
+        _type: 'block',
+        _key: blockKey,
+        style: 'normal',
+        markDefs: [],
+        children: [{_type: 'span', _key: spanKey, text: 'hello', marks: []}],
+      },
+    ]
+    const change = interpretChange({value: base}, [
+      {
+        type: 'set',
+        path: [{_key: blockKey}, 'children', {_key: spanKey}, 'text'],
+        // @ts-expect-error `JSONValue` leaves out `null`, which a `set` on the wire can carry.
+        value: null,
+      },
+    ])
+
+    expect(change).toEqual([
+      {
+        type: 'remove.text',
+        path: [{_key: blockKey}, 'children', {_key: spanKey}],
+        offset: 0,
+        length: 5,
+      },
+    ])
+    expect(
+      mapPoint(change, {
+        path: [{_key: blockKey}, 'children', {_key: spanKey}],
+        offset: 4,
+      }),
+    ).toEqual({
+      path: [{_key: blockKey}, 'children', {_key: spanKey}],
+      offset: 0,
+    })
+  })
+
+  test('collapses the offset to zero when the text is unset', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const base = [
+      {
+        _type: 'block',
+        _key: blockKey,
+        style: 'normal',
+        markDefs: [],
+        children: [{_type: 'span', _key: spanKey, text: 'hello', marks: []}],
+      },
+    ]
+    const change = interpretChange({value: base}, [
+      {
+        type: 'unset',
+        path: [{_key: blockKey}, 'children', {_key: spanKey}, 'text'],
+      },
+    ])
+
+    expect(change).toEqual([
+      {
+        type: 'remove.text',
+        path: [{_key: blockKey}, 'children', {_key: spanKey}],
+        offset: 0,
+        length: 5,
+      },
+    ])
+    expect(
+      mapPoint(change, {
+        path: [{_key: blockKey}, 'children', {_key: spanKey}],
+        offset: 4,
+      }),
+    ).toEqual({
+      path: [{_key: blockKey}, 'children', {_key: spanKey}],
+      offset: 0,
+    })
+  })
+
+  test('returns no steps for an unset of an already empty text', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const base = [
+      {
+        _type: 'block',
+        _key: blockKey,
+        style: 'normal',
+        markDefs: [],
+        children: [{_type: 'span', _key: spanKey, text: '', marks: []}],
+      },
+    ]
+    const change = interpretChange({value: base}, [
+      {
+        type: 'unset',
+        path: [{_key: blockKey}, 'children', {_key: spanKey}, 'text'],
+      },
+    ])
+
+    expect(change).toEqual([])
+    expect(
+      mapPoint(change, {
+        path: [{_key: blockKey}, 'children', {_key: spanKey}],
+        offset: 0,
+      }),
+    ).toEqual({
+      path: [{_key: blockKey}, 'children', {_key: spanKey}],
+      offset: 0,
+    })
+  })
+
+  test('clamps a span text set inside a container', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const schema = compileSchema({
+      blockObjects: [
+        {
+          name: 'callout',
+          fields: [{name: 'content', type: 'array', of: [{type: 'block'}]}],
+        },
+      ],
+    })
+    const containers = compileContainers(schema, [
+      {kind: 'container', type: 'callout', arrayField: 'content'},
+    ])
+    const base = [
+      {
+        _type: 'callout',
+        _key: calloutKey,
+        content: [
+          {
+            _type: 'block',
+            _key: blockKey,
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: spanKey, text: 'foobarbaz', marks: []},
+            ],
+          },
+        ],
+      },
+    ]
+    const change = interpretChange({schema, containers, value: base}, [
+      {
+        type: 'set',
+        path: [
+          {_key: calloutKey},
+          'content',
+          {_key: blockKey},
+          'children',
+          {_key: spanKey},
+          'text',
+        ],
+        value: 'foo',
+      },
+    ])
+
+    expect(change).toEqual([
+      {
+        type: 'remove.text',
+        path: [
+          {_key: calloutKey},
+          'content',
+          {_key: blockKey},
+          'children',
+          {_key: spanKey},
+        ],
+        offset: 3,
+        length: 6,
+      },
+    ])
+    expect(
+      mapPoint(change, {
+        path: [
+          {_key: calloutKey},
+          'content',
+          {_key: blockKey},
+          'children',
+          {_key: spanKey},
+        ],
+        offset: 6,
+      }),
+    ).toEqual({
+      path: [
+        {_key: calloutKey},
+        'content',
+        {_key: blockKey},
+        'children',
+        {_key: spanKey},
+      ],
+      offset: 3,
+    })
+  })
+
+  test('replaces a whole emoji when only its trailing half is shared', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const base = [
+      {
+        _type: 'block',
+        _key: blockKey,
+        style: 'normal',
+        markDefs: [],
+        children: [{_type: 'span', _key: spanKey, text: 'x😀', marks: []}],
+      },
+    ]
+    const change = interpretChange({value: base}, [
+      {
+        type: 'set',
+        path: [{_key: blockKey}, 'children', {_key: spanKey}, 'text'],
+        value: 'y𐈀',
+      },
+    ])
+
+    expect(change).toEqual([
+      {
+        type: 'remove.text',
+        path: [{_key: blockKey}, 'children', {_key: spanKey}],
+        offset: 0,
+        length: 3,
+      },
+      {
+        type: 'insert.text',
+        path: [{_key: blockKey}, 'children', {_key: spanKey}],
+        offset: 0,
+        length: 3,
+      },
+    ])
+    expect(
+      mapPoint(change, {
+        path: [{_key: blockKey}, 'children', {_key: spanKey}],
+        offset: 1,
+      }),
+    ).toEqual({
+      path: [{_key: blockKey}, 'children', {_key: spanKey}],
+      offset: 3,
+    })
+    expect(
+      mapPoint(change, {
+        path: [{_key: blockKey}, 'children', {_key: spanKey}],
+        offset: 3,
+      }),
+    ).toEqual({
+      path: [{_key: blockKey}, 'children', {_key: spanKey}],
+      offset: 3,
+    })
+  })
+
+  test('replaces a whole emoji when the longer text shares only its trailing half', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const base = [
+      {
+        _type: 'block',
+        _key: blockKey,
+        style: 'normal',
+        markDefs: [],
+        children: [{_type: 'span', _key: spanKey, text: '😀', marks: []}],
+      },
+    ]
+    const change = interpretChange({value: base}, [
+      {
+        type: 'set',
+        path: [{_key: blockKey}, 'children', {_key: spanKey}, 'text'],
+        value: 'a𐈀',
+      },
+    ])
+
+    expect(change).toEqual([
+      {
+        type: 'remove.text',
+        path: [{_key: blockKey}, 'children', {_key: spanKey}],
+        offset: 0,
+        length: 2,
+      },
+      {
+        type: 'insert.text',
+        path: [{_key: blockKey}, 'children', {_key: spanKey}],
+        offset: 0,
+        length: 3,
+      },
+    ])
+    expect(
+      mapPoint(change, {
+        path: [{_key: blockKey}, 'children', {_key: spanKey}],
+        offset: 0,
+      }),
+    ).toEqual({
+      path: [{_key: blockKey}, 'children', {_key: spanKey}],
+      offset: 3,
+    })
+    expect(
+      mapPoint(change, {
+        path: [{_key: blockKey}, 'children', {_key: spanKey}],
+        offset: 2,
+      }),
+    ).toEqual({
+      path: [{_key: blockKey}, 'children', {_key: spanKey}],
+      offset: 3,
+    })
+  })
+})
+
+describe('a set of a block children', () => {
+  test('remaps a point through a text-preserving replacement', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const firstNewSpanKey = keyGenerator()
+    const secondNewSpanKey = keyGenerator()
+    const thirdNewSpanKey = keyGenerator()
+    const base = [
+      {
+        _type: 'block',
+        _key: blockKey,
+        style: 'normal',
+        markDefs: [],
+        children: [
+          {_type: 'span', _key: spanKey, text: 'foobarbaz', marks: []},
+        ],
+      },
+    ]
+    const change = interpretChange({value: base}, [
+      {
+        type: 'set',
+        path: [{_key: blockKey}, 'children'],
+        value: [
+          {_type: 'span', _key: firstNewSpanKey, text: 'foo', marks: []},
+          {_type: 'span', _key: secondNewSpanKey, text: 'bar', marks: []},
+          {_type: 'span', _key: thirdNewSpanKey, text: 'baz', marks: []},
+        ],
+      },
+    ])
+
+    expect(change).toEqual([
+      {
+        type: 'move.text',
+        from: {
+          path: [{_key: blockKey}, 'children', {_key: spanKey}],
+          offset: 0,
+          length: 0,
+        },
+        to: {
+          path: [{_key: blockKey}, 'children', {_key: firstNewSpanKey}],
+          offset: 0,
+        },
+      },
+      {
+        type: 'move.text',
+        from: {
+          path: [{_key: blockKey}, 'children', {_key: spanKey}],
+          offset: 0,
+          length: 3,
+        },
+        to: {
+          path: [{_key: blockKey}, 'children', {_key: firstNewSpanKey}],
+          offset: 0,
+        },
+      },
+      {
+        type: 'move.text',
+        from: {
+          path: [{_key: blockKey}, 'children', {_key: spanKey}],
+          offset: 3,
+          length: 0,
+        },
+        to: {
+          path: [{_key: blockKey}, 'children', {_key: firstNewSpanKey}],
+          offset: 3,
+        },
+      },
+      {
+        type: 'move.text',
+        from: {
+          path: [{_key: blockKey}, 'children', {_key: spanKey}],
+          offset: 3,
+          length: 3,
+        },
+        to: {
+          path: [{_key: blockKey}, 'children', {_key: secondNewSpanKey}],
+          offset: 0,
+        },
+      },
+      {
+        type: 'move.text',
+        from: {
+          path: [{_key: blockKey}, 'children', {_key: spanKey}],
+          offset: 6,
+          length: 0,
+        },
+        to: {
+          path: [{_key: blockKey}, 'children', {_key: secondNewSpanKey}],
+          offset: 3,
+        },
+      },
+      {
+        type: 'move.text',
+        from: {
+          path: [{_key: blockKey}, 'children', {_key: spanKey}],
+          offset: 6,
+          length: 3,
+        },
+        to: {
+          path: [{_key: blockKey}, 'children', {_key: thirdNewSpanKey}],
+          offset: 0,
+        },
+      },
+      {
+        type: 'move.text',
+        from: {
+          path: [{_key: blockKey}, 'children', {_key: spanKey}],
+          offset: 9,
+          length: 0,
+        },
+        to: {
+          path: [{_key: blockKey}, 'children', {_key: thirdNewSpanKey}],
+          offset: 3,
+        },
+      },
+      {
+        type: 'remove.node',
+        path: [{_key: blockKey}, 'children', {_key: spanKey}],
+        nearest: null,
+      },
+    ])
+    expect(
+      mapPoint(change, {
+        path: [{_key: blockKey}, 'children', {_key: spanKey}],
+        offset: 5,
+      }),
+    ).toEqual({
+      path: [{_key: blockKey}, 'children', {_key: secondNewSpanKey}],
+      offset: 2,
+    })
+  })
+
+  test('lands a boundary offset at the end of the earlier span', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const firstNewSpanKey = keyGenerator()
+    const secondNewSpanKey = keyGenerator()
+    const base = [
+      {
+        _type: 'block',
+        _key: blockKey,
+        style: 'normal',
+        markDefs: [],
+        children: [
+          {_type: 'span', _key: spanKey, text: 'foobarbaz', marks: []},
+        ],
+      },
+    ]
+    const change = interpretChange({value: base}, [
+      {
+        type: 'set',
+        path: [{_key: blockKey}, 'children'],
+        value: [
+          {_type: 'span', _key: firstNewSpanKey, text: 'foo', marks: []},
+          {_type: 'span', _key: secondNewSpanKey, text: 'barbaz', marks: []},
+        ],
+      },
+    ])
+
+    expect(
+      mapPoint(change, {
+        path: [{_key: blockKey}, 'children', {_key: spanKey}],
+        offset: 3,
+      }),
+    ).toEqual({
+      path: [{_key: blockKey}, 'children', {_key: firstNewSpanKey}],
+      offset: 3,
+    })
+  })
+
+  test('gives inline objects no width on either side', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const inlineKey = keyGenerator()
+    const otherSpanKey = keyGenerator()
+    const firstNewSpanKey = keyGenerator()
+    const secondNewSpanKey = keyGenerator()
+    const thirdNewSpanKey = keyGenerator()
+    const schema = compileSchema({inlineObjects: [{name: 'stock-ticker'}]})
+    const base = [
+      {
+        _type: 'block',
+        _key: blockKey,
+        style: 'normal',
+        markDefs: [],
+        children: [
+          {_type: 'span', _key: spanKey, text: 'foo', marks: []},
+          {_type: 'stock-ticker', _key: inlineKey},
+          {_type: 'span', _key: otherSpanKey, text: 'bar', marks: []},
+        ],
+      },
+    ]
+    const change = interpretChange({schema, value: base}, [
+      {
+        type: 'set',
+        path: [{_key: blockKey}, 'children'],
+        value: [
+          {_type: 'span', _key: firstNewSpanKey, text: 'foo', marks: []},
+          {_type: 'stock-ticker', _key: secondNewSpanKey},
+          {_type: 'span', _key: thirdNewSpanKey, text: 'bar', marks: []},
+        ],
+      },
+    ])
+
+    expect(
+      mapPoint(change, {
+        path: [{_key: blockKey}, 'children', {_key: otherSpanKey}],
+        offset: 1,
+      }),
+    ).toEqual({
+      path: [{_key: blockKey}, 'children', {_key: thirdNewSpanKey}],
+      offset: 1,
+    })
+  })
+
+  test('clamps a surviving span that shrank', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const base = [
+      {
+        _type: 'block',
+        _key: blockKey,
+        style: 'normal',
+        markDefs: [],
+        children: [
+          {_type: 'span', _key: spanKey, text: 'foobarbaz', marks: []},
+        ],
+      },
+    ]
+    const change = interpretChange({value: base}, [
+      {
+        type: 'set',
+        path: [{_key: blockKey}, 'children'],
+        value: [{_type: 'span', _key: spanKey, text: 'foo', marks: []}],
+      },
+    ])
+
+    expect(change).toEqual([
+      {
+        type: 'remove.text',
+        path: [{_key: blockKey}, 'children', {_key: spanKey}],
+        offset: 3,
+        length: 6,
+      },
+    ])
+    expect(
+      mapPoint(change, {
+        path: [{_key: blockKey}, 'children', {_key: spanKey}],
+        offset: 6,
+      }),
+    ).toEqual({
+      path: [{_key: blockKey}, 'children', {_key: spanKey}],
+      offset: 3,
+    })
+  })
+
+  test('keeps a surviving span that only moved', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const inlineKey = keyGenerator()
+    const newSpanKey = keyGenerator()
+    const base = [
+      {
+        _type: 'block',
+        _key: blockKey,
+        style: 'normal',
+        markDefs: [],
+        children: [
+          {_type: 'span', _key: spanKey, text: 'foo', marks: []},
+          {_type: 'span', _key: inlineKey, text: 'bar', marks: []},
+        ],
+      },
+    ]
+    const change = interpretChange({value: base}, [
+      {
+        type: 'set',
+        path: [{_key: blockKey}, 'children'],
+        value: [
+          {_type: 'span', _key: newSpanKey, text: 'bar', marks: []},
+          {_type: 'span', _key: spanKey, text: 'foo', marks: []},
+        ],
+      },
+    ])
+
+    expect(
+      mapPoint(change, {
+        path: [{_key: blockKey}, 'children', {_key: spanKey}],
+        offset: 2,
+      }),
+    ).toEqual({
+      path: [{_key: blockKey}, 'children', {_key: spanKey}],
+      offset: 2,
+    })
+  })
+
+  test('never clamps a text block that carries its own text field', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const sectionKey = keyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const schema = compileSchema({
+      block: {fields: [{name: 'text', type: 'string'}]},
+      blockObjects: [
+        {
+          name: 'section',
+          fields: [{name: 'children', type: 'array', of: [{type: 'block'}]}],
+        },
+      ],
+    })
+    const containers = compileContainers(schema, [
+      {kind: 'container', type: 'section', arrayField: 'children'},
+    ])
+    const base = [
+      {
+        _type: 'section',
+        _key: sectionKey,
+        children: [
+          {
+            _type: 'block',
+            _key: blockKey,
+            style: 'normal',
+            markDefs: [],
+            text: 'foobarbaz',
+            children: [
+              {_type: 'span', _key: spanKey, text: 'foobarbaz', marks: []},
+            ],
+          },
+        ],
+      },
+    ]
+    const change = interpretChange({schema, containers, value: base}, [
+      {
+        type: 'set',
+        path: [{_key: sectionKey}, 'children'],
+        value: [
+          {
+            _type: 'block',
+            _key: blockKey,
+            style: 'normal',
+            markDefs: [],
+            text: '',
+            children: [
+              {_type: 'span', _key: spanKey, text: 'foobarbaz', marks: []},
+            ],
+          },
+        ],
+      },
+    ])
+
+    expect(change).toEqual([])
+    expect(
+      mapPoint(change, {
+        path: [{_key: sectionKey}, 'children', {_key: blockKey}],
+        offset: 3,
+      }),
+    ).toEqual({
+      path: [{_key: sectionKey}, 'children', {_key: blockKey}],
+      offset: 3,
+    })
+  })
+
+  test('leaves a point in another block where it is', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const otherBlockKey = keyGenerator()
+    const otherSpanKey = keyGenerator()
+    const newSpanKey = keyGenerator()
+    const base = [
+      {
+        _type: 'block',
+        _key: blockKey,
+        style: 'normal',
+        markDefs: [],
+        children: [
+          {_type: 'span', _key: spanKey, text: 'foobarbaz', marks: []},
+        ],
+      },
+      {
+        _type: 'block',
+        _key: otherBlockKey,
+        style: 'normal',
+        markDefs: [],
+        children: [
+          {_type: 'span', _key: otherSpanKey, text: 'foobarbaz', marks: []},
+        ],
+      },
+    ]
+    const change = interpretChange({value: base}, [
+      {
+        type: 'set',
+        path: [{_key: blockKey}, 'children'],
+        value: [
+          {_type: 'span', _key: newSpanKey, text: 'foobarbaz', marks: []},
+        ],
+      },
+    ])
+
+    expect(
+      mapPoint(change, {
+        path: [{_key: otherBlockKey}, 'children', {_key: otherSpanKey}],
+        offset: 5,
+      }),
+    ).toEqual({
+      path: [{_key: otherBlockKey}, 'children', {_key: otherSpanKey}],
+      offset: 5,
+    })
+  })
+
+  test('removes a dropped span with no continuation to the end of the previous span', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const firstSpanKey = keyGenerator()
+    const secondSpanKey = keyGenerator()
+    const thirdSpanKey = keyGenerator()
+    const base = [
+      {
+        _type: 'block',
+        _key: blockKey,
+        style: 'normal',
+        markDefs: [],
+        children: [
+          {_type: 'span', _key: firstSpanKey, text: 'foo', marks: []},
+          {_type: 'span', _key: secondSpanKey, text: 'bar', marks: []},
+          {_type: 'span', _key: thirdSpanKey, text: 'baz', marks: []},
+        ],
+      },
+    ]
+    const change = interpretChange({value: base}, [
+      {
+        type: 'set',
+        path: [{_key: blockKey}, 'children'],
+        value: [
+          {_type: 'span', _key: firstSpanKey, text: 'foo', marks: []},
+          {_type: 'span', _key: thirdSpanKey, text: 'baz', marks: []},
+        ],
+      },
+    ])
+
+    expect(change).toEqual([
+      {
+        type: 'remove.node',
+        path: [{_key: blockKey}, 'children', {_key: secondSpanKey}],
+        nearest: {
+          path: [{_key: blockKey}, 'children', {_key: firstSpanKey}],
+          offset: 3,
+        },
+      },
+    ])
+    expect(
+      mapPoint(change, {
+        path: [{_key: blockKey}, 'children', {_key: secondSpanKey}],
+        offset: 1,
+      }),
+    ).toEqual({
+      path: [{_key: blockKey}, 'children', {_key: firstSpanKey}],
+      offset: 3,
+    })
+  })
+
+  test('maps a dropped last span to the end of the previous one', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const firstSpanKey = keyGenerator()
+    const secondSpanKey = keyGenerator()
+    const base = [
+      {
+        _type: 'block',
+        _key: blockKey,
+        style: 'normal',
+        markDefs: [],
+        children: [
+          {_type: 'span', _key: firstSpanKey, text: 'foo', marks: []},
+          {_type: 'span', _key: secondSpanKey, text: 'bar', marks: []},
+        ],
+      },
+    ]
+    const change = interpretChange({value: base}, [
+      {
+        type: 'set',
+        path: [{_key: blockKey}, 'children'],
+        value: [{_type: 'span', _key: firstSpanKey, text: 'foo', marks: []}],
+      },
+    ])
+
+    expect(change).toEqual([
+      {
+        type: 'remove.node',
+        path: [{_key: blockKey}, 'children', {_key: secondSpanKey}],
+        nearest: {
+          path: [{_key: blockKey}, 'children', {_key: firstSpanKey}],
+          offset: 3,
+        },
+      },
+    ])
+    expect(
+      mapPoint(change, {
+        path: [{_key: blockKey}, 'children', {_key: secondSpanKey}],
+        offset: 1,
+      }),
+    ).toEqual({
+      path: [{_key: blockKey}, 'children', {_key: firstSpanKey}],
+      offset: 3,
+    })
+  })
+
+  test('maps a dropped span whose text continues in a merged span', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const firstSpanKey = keyGenerator()
+    const secondSpanKey = keyGenerator()
+    const thirdSpanKey = keyGenerator()
+    const base = [
+      {
+        _type: 'block',
+        _key: blockKey,
+        style: 'normal',
+        markDefs: [],
+        children: [
+          {_type: 'span', _key: firstSpanKey, text: 'foo', marks: []},
+          {_type: 'span', _key: secondSpanKey, text: 'bar', marks: ['strong']},
+          {_type: 'span', _key: thirdSpanKey, text: 'baz', marks: []},
+        ],
+      },
+    ]
+    const change = interpretChange({value: base}, [
+      {
+        type: 'set',
+        path: [{_key: blockKey}, 'children'],
+        value: [
+          {_type: 'span', _key: firstSpanKey, text: 'foobarbaz', marks: []},
+        ],
+      },
+    ])
+
+    expect(
+      mapPoint(change, {
+        path: [{_key: blockKey}, 'children', {_key: secondSpanKey}],
+        offset: 1,
+      }),
+    ).toEqual({
+      path: [{_key: blockKey}, 'children', {_key: firstSpanKey}],
+      offset: 4,
+    })
+  })
+
+  test('remaps span points of a text block nested in a container', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const firstNewSpanKey = keyGenerator()
+    const secondNewSpanKey = keyGenerator()
+    const thirdNewSpanKey = keyGenerator()
+    const schema = compileSchema({
+      blockObjects: [
+        {
+          name: 'callout',
+          fields: [{name: 'content', type: 'array', of: [{type: 'block'}]}],
+        },
+      ],
+    })
+    const containers = compileContainers(schema, [
+      {kind: 'container', type: 'callout', arrayField: 'content'},
+    ])
+    const base = [
+      {
+        _type: 'callout',
+        _key: calloutKey,
+        content: [
+          {
+            _type: 'block',
+            _key: blockKey,
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: spanKey, text: 'foobarbaz', marks: []},
+            ],
+          },
+        ],
+      },
+    ]
+    const change = interpretChange({schema, containers, value: base}, [
+      {
+        type: 'set',
+        path: [{_key: calloutKey}, 'content', {_key: blockKey}, 'children'],
+        value: [
+          {_type: 'span', _key: firstNewSpanKey, text: 'foo', marks: []},
+          {_type: 'span', _key: secondNewSpanKey, text: 'bar', marks: []},
+          {_type: 'span', _key: thirdNewSpanKey, text: 'baz', marks: []},
+        ],
+      },
+    ])
+
+    expect(
+      mapPoint(change, {
+        path: [
+          {_key: calloutKey},
+          'content',
+          {_key: blockKey},
+          'children',
+          {_key: spanKey},
+        ],
+        offset: 5,
+      }),
+    ).toEqual({
+      path: [
+        {_key: calloutKey},
+        'content',
+        {_key: blockKey},
+        'children',
+        {_key: secondNewSpanKey},
+      ],
+      offset: 2,
+    })
+  })
+
+  test('never offset-maps a point that addresses the block itself', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const newSpanKey = keyGenerator()
+    const base = [
+      {
+        _type: 'block',
+        _key: blockKey,
+        style: 'normal',
+        markDefs: [],
+        children: [
+          {_type: 'span', _key: spanKey, text: 'foobarbaz', marks: []},
+        ],
+      },
+    ]
+    const change = interpretChange({value: base}, [
+      {
+        type: 'set',
+        path: [{_key: blockKey}, 'children'],
+        value: [
+          {_type: 'span', _key: newSpanKey, text: 'foobarbaz', marks: []},
+        ],
+      },
+    ])
+
+    expect(mapPoint(change, {path: [{_key: blockKey}], offset: 5})).toEqual({
+      path: [{_key: blockKey}],
+      offset: 5,
+    })
+  })
+
+  test('maps container blocks in a field named children like dropped nodes, not offsets', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const sectionKey = keyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const otherBlockKey = keyGenerator()
+    const otherSpanKey = keyGenerator()
+    const schema = compileSchema({
+      blockObjects: [
+        {
+          name: 'section',
+          fields: [{name: 'children', type: 'array', of: [{type: 'block'}]}],
+        },
+      ],
+    })
+    const containers = compileContainers(schema, [
+      {kind: 'container', type: 'section', arrayField: 'children'},
+    ])
+    const base = [
+      {
+        _type: 'section',
+        _key: sectionKey,
+        children: [
+          {
+            _type: 'block',
+            _key: blockKey,
+            style: 'normal',
+            markDefs: [],
+            children: [{_type: 'span', _key: spanKey, text: 'foo', marks: []}],
+          },
+          {
+            _type: 'block',
+            _key: otherBlockKey,
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: otherSpanKey, text: 'bar', marks: []},
+            ],
+          },
+        ],
+      },
+    ]
+    const change = interpretChange({schema, containers, value: base}, [
+      {
+        type: 'set',
+        path: [{_key: sectionKey}, 'children'],
+        value: [
+          {
+            _type: 'block',
+            _key: otherBlockKey,
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: otherSpanKey, text: 'bar', marks: []},
+            ],
+          },
+        ],
+      },
+    ])
+
+    expect(change).toEqual([
+      {
+        type: 'remove.node',
+        path: [{_key: sectionKey}, 'children', {_key: blockKey}],
+        nearest: {
+          path: [
+            {_key: sectionKey},
+            'children',
+            {_key: otherBlockKey},
+            'children',
+            {_key: otherSpanKey},
+          ],
+          offset: 0,
+        },
+      },
+    ])
+    expect(
+      mapPoint(change, {
+        path: [
+          {_key: sectionKey},
+          'children',
+          {_key: blockKey},
+          'children',
+          {_key: spanKey},
+        ],
+        offset: 2,
+      }),
+    ).toEqual({
+      path: [
+        {_key: sectionKey},
+        'children',
+        {_key: otherBlockKey},
+        'children',
+        {_key: otherSpanKey},
+      ],
+      offset: 0,
+    })
+  })
+
+  test('hands the only offset of an empty span to the empty span replacing it', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const newSpanKey = keyGenerator()
+    const base = [
+      {
+        _type: 'block',
+        _key: blockKey,
+        style: 'normal',
+        markDefs: [],
+        children: [{_type: 'span', _key: spanKey, text: '', marks: []}],
+      },
+    ]
+    const change = interpretChange({value: base}, [
+      {
+        type: 'set',
+        path: [{_key: blockKey}, 'children'],
+        value: [{_type: 'span', _key: newSpanKey, text: '', marks: []}],
+      },
+    ])
+
+    expect(change).toEqual([
+      {
+        type: 'move.text',
+        from: {
+          path: [{_key: blockKey}, 'children', {_key: spanKey}],
+          offset: 0,
+          length: 0,
+        },
+        to: {
+          path: [{_key: blockKey}, 'children', {_key: newSpanKey}],
+          offset: 0,
+        },
+      },
+      {
+        type: 'remove.node',
+        path: [{_key: blockKey}, 'children', {_key: spanKey}],
+        nearest: null,
+      },
+    ])
+    expect(
+      mapPoint(
+        change,
+        {path: [{_key: blockKey}, 'children', {_key: spanKey}], offset: 0},
+        {affinity: 'forward'},
+      ),
+    ).toEqual({
+      path: [{_key: blockKey}, 'children', {_key: newSpanKey}],
+      offset: 0,
+    })
+    expect(
+      mapPoint(
+        change,
+        {path: [{_key: blockKey}, 'children', {_key: spanKey}], offset: 0},
+        {affinity: 'backward'},
+      ),
+    ).toEqual({
+      path: [{_key: blockKey}, 'children', {_key: newSpanKey}],
+      offset: 0,
+    })
+  })
+
+  test('reads a children replacement in a container whose array field is named text', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const noteKey = keyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const newBlockKey = keyGenerator()
+    const newSpanKey = keyGenerator()
+    const schema = compileSchema({
+      blockObjects: [
+        {
+          name: 'note',
+          fields: [{name: 'text', type: 'array', of: [{type: 'block'}]}],
+        },
+      ],
+    })
+    const containers = compileContainers(schema, [
+      {kind: 'container', type: 'note', arrayField: 'text'},
+    ])
+    const change = interpretChange(
+      {
+        schema,
+        containers,
+        value: [
+          {
+            _type: 'note',
+            _key: noteKey,
+            text: [
+              {
+                _type: 'block',
+                _key: blockKey,
+                style: 'normal',
+                markDefs: [],
+                children: [
+                  {_type: 'span', _key: spanKey, text: 'foo', marks: []},
+                ],
+              },
+            ],
+          },
+        ],
+      },
+      [
+        {
+          type: 'set',
+          path: [{_key: noteKey}, 'text'],
+          value: [
+            {
+              _type: 'block',
+              _key: newBlockKey,
+              style: 'normal',
+              markDefs: [],
+              children: [
+                {_type: 'span', _key: newSpanKey, text: 'foo', marks: []},
+              ],
+            },
+          ],
+        },
+      ],
+    )
+
+    expect(change).toEqual([
+      {
+        type: 'remove.node',
+        path: [{_key: noteKey}, 'text', {_key: blockKey}],
+        nearest: null,
+      },
+    ])
+  })
+
+  test('hands the only offset of an empty span to the span whose text now covers it', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const fooKey = keyGenerator()
+    const emptyKey = keyGenerator()
+    const barKey = keyGenerator()
+    const newSpanKey = keyGenerator()
+    const base = [
+      {
+        _type: 'block',
+        _key: blockKey,
+        style: 'normal',
+        markDefs: [],
+        children: [
+          {_type: 'span', _key: fooKey, text: 'foo', marks: []},
+          {_type: 'span', _key: emptyKey, text: '', marks: []},
+          {_type: 'span', _key: barKey, text: 'bar', marks: []},
+        ],
+      },
+    ]
+    const change = interpretChange({value: base}, [
+      {
+        type: 'set',
+        path: [{_key: blockKey}, 'children'],
+        value: [{_type: 'span', _key: newSpanKey, text: 'foobar', marks: []}],
+      },
+    ])
+
+    expect(
+      mapPoint(
+        change,
+        {path: [{_key: blockKey}, 'children', {_key: emptyKey}], offset: 0},
+        {affinity: 'forward'},
+      ),
+    ).toEqual({
+      path: [{_key: blockKey}, 'children', {_key: newSpanKey}],
+      offset: 3,
+    })
+    expect(
+      mapPoint(
+        change,
+        {path: [{_key: blockKey}, 'children', {_key: emptyKey}], offset: 0},
+        {affinity: 'backward'},
+      ),
+    ).toEqual({
+      path: [{_key: blockKey}, 'children', {_key: newSpanKey}],
+      offset: 3,
+    })
+  })
+
+  test('remaps past an empty span the replacement puts in front', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const emptySpanKey = keyGenerator()
+    const firstNewSpanKey = keyGenerator()
+    const secondNewSpanKey = keyGenerator()
+    const base = [
+      {
+        _type: 'block',
+        _key: blockKey,
+        style: 'normal',
+        markDefs: [],
+        children: [{_type: 'span', _key: spanKey, text: 'foobar', marks: []}],
+      },
+    ]
+    const change = interpretChange({value: base}, [
+      {
+        type: 'set',
+        path: [{_key: blockKey}, 'children'],
+        value: [
+          {_type: 'span', _key: emptySpanKey, text: '', marks: []},
+          {_type: 'span', _key: firstNewSpanKey, text: 'foo', marks: []},
+          {_type: 'span', _key: secondNewSpanKey, text: 'bar', marks: []},
+        ],
+      },
+    ])
+
+    expect(change).toEqual([
+      {
+        type: 'move.text',
+        from: {
+          path: [{_key: blockKey}, 'children', {_key: spanKey}],
+          offset: 0,
+          length: 0,
+        },
+        to: {
+          path: [{_key: blockKey}, 'children', {_key: firstNewSpanKey}],
+          offset: 0,
+        },
+      },
+      {
+        type: 'move.text',
+        from: {
+          path: [{_key: blockKey}, 'children', {_key: spanKey}],
+          offset: 0,
+          length: 3,
+        },
+        to: {
+          path: [{_key: blockKey}, 'children', {_key: firstNewSpanKey}],
+          offset: 0,
+        },
+      },
+      {
+        type: 'move.text',
+        from: {
+          path: [{_key: blockKey}, 'children', {_key: spanKey}],
+          offset: 3,
+          length: 0,
+        },
+        to: {
+          path: [{_key: blockKey}, 'children', {_key: firstNewSpanKey}],
+          offset: 3,
+        },
+      },
+      {
+        type: 'move.text',
+        from: {
+          path: [{_key: blockKey}, 'children', {_key: spanKey}],
+          offset: 3,
+          length: 3,
+        },
+        to: {
+          path: [{_key: blockKey}, 'children', {_key: secondNewSpanKey}],
+          offset: 0,
+        },
+      },
+      {
+        type: 'move.text',
+        from: {
+          path: [{_key: blockKey}, 'children', {_key: spanKey}],
+          offset: 6,
+          length: 0,
+        },
+        to: {
+          path: [{_key: blockKey}, 'children', {_key: secondNewSpanKey}],
+          offset: 3,
+        },
+      },
+      {
+        type: 'remove.node',
+        path: [{_key: blockKey}, 'children', {_key: spanKey}],
+        nearest: null,
+      },
+    ])
+    expect(
+      mapPoint(change, {
+        path: [{_key: blockKey}, 'children', {_key: spanKey}],
+        offset: 1,
+      }),
+    ).toEqual({
+      path: [{_key: blockKey}, 'children', {_key: firstNewSpanKey}],
+      offset: 1,
+    })
+    expect(
+      mapPoint(change, {
+        path: [{_key: blockKey}, 'children', {_key: spanKey}],
+        offset: 6,
+      }),
+    ).toEqual({
+      path: [{_key: blockKey}, 'children', {_key: secondNewSpanKey}],
+      offset: 3,
+    })
+  })
+
+  test('reads each key a bounded number of times however many spans a replacement drops', () => {
+    const counts = [200, 400, 800].map((spanCount) => {
+      const keyGenerator = createTestKeyGenerator()
+      const blockKey = keyGenerator()
+      let reads = 0
+      const children = Array.from(
+        {length: spanCount},
+        () =>
+          new Proxy(
+            {_type: 'span', _key: keyGenerator(), text: 'foo', marks: []},
+            {
+              get(target, property, receiver) {
+                if (property === '_key') {
+                  reads++
+                }
+                return Reflect.get(target, property, receiver)
+              },
+            },
+          ),
+      )
+      const change = interpretChange(
+        {
+          value: [
+            {
+              _type: 'block',
+              _key: blockKey,
+              style: 'normal',
+              markDefs: [],
+              children,
+            },
+          ],
+        },
+        [
+          {
+            type: 'set',
+            path: [{_key: blockKey}, 'children'],
+            value: children.filter((_, index) => index % 2 === 0),
+          },
+        ],
+      )
+
+      expect(change?.length).toEqual(spanCount / 2)
+      return reads / spanCount
+    })
+
+    expect(counts.map((perSpan) => perSpan < 20)).toEqual([true, true, true])
+  })
+})
+
+describe('a set that drops a node', () => {
+  test('moves a point in a dropped first root block to the start of the next block', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const fooBlockKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const barBlockKey = keyGenerator()
+    const barSpanKey = keyGenerator()
+    const bazBlockKey = keyGenerator()
+    const bazSpanKey = keyGenerator()
+    const foo = {
+      _type: 'block',
+      _key: fooBlockKey,
+      style: 'normal',
+      markDefs: [],
+      children: [{_type: 'span', _key: fooSpanKey, text: 'foo', marks: []}],
+    }
+    const bar = {
+      _type: 'block',
+      _key: barBlockKey,
+      style: 'normal',
+      markDefs: [],
+      children: [{_type: 'span', _key: barSpanKey, text: 'bar', marks: []}],
+    }
+    const baz = {
+      _type: 'block',
+      _key: bazBlockKey,
+      style: 'normal',
+      markDefs: [],
+      children: [{_type: 'span', _key: bazSpanKey, text: 'baz', marks: []}],
+    }
+    const base = [foo, bar, baz]
+    const change = interpretChange({value: base}, [
+      {type: 'set', path: [], value: [bar, baz]},
+    ])
+
+    expect(change).toEqual([
+      {
+        type: 'remove.node',
+        path: [{_key: fooBlockKey}],
+        nearest: {
+          path: [{_key: barBlockKey}, 'children', {_key: barSpanKey}],
+          offset: 0,
+        },
+      },
+    ])
+    expect(
+      mapPoint(change, {
+        path: [{_key: fooBlockKey}, 'children', {_key: fooSpanKey}],
+        offset: 2,
+      }),
+    ).toEqual({
+      path: [{_key: barBlockKey}, 'children', {_key: barSpanKey}],
+      offset: 0,
+    })
+  })
+
+  test('moves a point in a dropped last root block to the end of the previous block', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const fooBlockKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const barBlockKey = keyGenerator()
+    const barSpanKey = keyGenerator()
+    const bazBlockKey = keyGenerator()
+    const bazSpanKey = keyGenerator()
+    const foo = {
+      _type: 'block',
+      _key: fooBlockKey,
+      style: 'normal',
+      markDefs: [],
+      children: [{_type: 'span', _key: fooSpanKey, text: 'foo', marks: []}],
+    }
+    const bar = {
+      _type: 'block',
+      _key: barBlockKey,
+      style: 'normal',
+      markDefs: [],
+      children: [{_type: 'span', _key: barSpanKey, text: 'bar', marks: []}],
+    }
+    const baz = {
+      _type: 'block',
+      _key: bazBlockKey,
+      style: 'normal',
+      markDefs: [],
+      children: [{_type: 'span', _key: bazSpanKey, text: 'baz', marks: []}],
+    }
+    const base = [foo, bar, baz]
+    const change = interpretChange({value: base}, [
+      {type: 'set', path: [], value: [foo, bar]},
+    ])
+
+    expect(change).toEqual([
+      {
+        type: 'remove.node',
+        path: [{_key: bazBlockKey}],
+        nearest: {
+          path: [{_key: barBlockKey}, 'children', {_key: barSpanKey}],
+          offset: 3,
+        },
+      },
+    ])
+    expect(
+      mapPoint(change, {
+        path: [{_key: bazBlockKey}, 'children', {_key: bazSpanKey}],
+        offset: 2,
+      }),
+    ).toEqual({
+      path: [{_key: barBlockKey}, 'children', {_key: barSpanKey}],
+      offset: 3,
+    })
+  })
+
+  test('skips siblings the same set drops when picking the nearest span', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const fooBlockKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const barBlockKey = keyGenerator()
+    const barSpanKey = keyGenerator()
+    const bazBlockKey = keyGenerator()
+    const bazSpanKey = keyGenerator()
+    const foo = {
+      _type: 'block',
+      _key: fooBlockKey,
+      style: 'normal',
+      markDefs: [],
+      children: [{_type: 'span', _key: fooSpanKey, text: 'foo', marks: []}],
+    }
+    const bar = {
+      _type: 'block',
+      _key: barBlockKey,
+      style: 'normal',
+      markDefs: [],
+      children: [{_type: 'span', _key: barSpanKey, text: 'bar', marks: []}],
+    }
+    const baz = {
+      _type: 'block',
+      _key: bazBlockKey,
+      style: 'normal',
+      markDefs: [],
+      children: [{_type: 'span', _key: bazSpanKey, text: 'baz', marks: []}],
+    }
+    const base = [foo, bar, baz]
+    const change = interpretChange({value: base}, [
+      {type: 'set', path: [], value: [foo]},
+    ])
+
+    expect(change).toEqual([
+      {
+        type: 'remove.node',
+        path: [{_key: barBlockKey}],
+        nearest: {
+          path: [{_key: fooBlockKey}, 'children', {_key: fooSpanKey}],
+          offset: 3,
+        },
+      },
+      {
+        type: 'remove.node',
+        path: [{_key: bazBlockKey}],
+        nearest: {
+          path: [{_key: fooBlockKey}, 'children', {_key: fooSpanKey}],
+          offset: 3,
+        },
+      },
+    ])
+    expect(
+      mapPoint(change, {
+        path: [{_key: barBlockKey}, 'children', {_key: barSpanKey}],
+        offset: 1,
+      }),
+    ).toEqual({
+      path: [{_key: fooBlockKey}, 'children', {_key: fooSpanKey}],
+      offset: 3,
+    })
+  })
+
+  test('moves a point out of the first two dropped blocks to the start of the block after them', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const fooBlockKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const barBlockKey = keyGenerator()
+    const barSpanKey = keyGenerator()
+    const bazBlockKey = keyGenerator()
+    const bazSpanKey = keyGenerator()
+    const foo = {
+      _type: 'block',
+      _key: fooBlockKey,
+      style: 'normal',
+      markDefs: [],
+      children: [{_type: 'span', _key: fooSpanKey, text: 'foo', marks: []}],
+    }
+    const bar = {
+      _type: 'block',
+      _key: barBlockKey,
+      style: 'normal',
+      markDefs: [],
+      children: [{_type: 'span', _key: barSpanKey, text: 'bar', marks: []}],
+    }
+    const baz = {
+      _type: 'block',
+      _key: bazBlockKey,
+      style: 'normal',
+      markDefs: [],
+      children: [{_type: 'span', _key: bazSpanKey, text: 'baz', marks: []}],
+    }
+    const base = [foo, bar, baz]
+    const change = interpretChange({value: base}, [
+      {type: 'set', path: [], value: [baz]},
+    ])
+
+    expect(
+      mapPoint(change, {
+        path: [{_key: fooBlockKey}, 'children', {_key: fooSpanKey}],
+        offset: 1,
+      }),
+    ).toEqual({
+      path: [{_key: bazBlockKey}, 'children', {_key: bazSpanKey}],
+      offset: 0,
+    })
+  })
+
+  test('maps every point to null when a root set replaces every block key', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const fooBlockKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const barBlockKey = keyGenerator()
+    const barSpanKey = keyGenerator()
+    const firstNewBlockKey = keyGenerator()
+    const firstNewSpanKey = keyGenerator()
+    const secondNewBlockKey = keyGenerator()
+    const secondNewSpanKey = keyGenerator()
+    const foo = {
+      _type: 'block',
+      _key: fooBlockKey,
+      style: 'normal',
+      markDefs: [],
+      children: [{_type: 'span', _key: fooSpanKey, text: 'foo', marks: []}],
+    }
+    const bar = {
+      _type: 'block',
+      _key: barBlockKey,
+      style: 'normal',
+      markDefs: [],
+      children: [{_type: 'span', _key: barSpanKey, text: 'bar', marks: []}],
+    }
+    const base = [foo, bar]
+    const change = interpretChange({value: base}, [
+      {
+        type: 'set',
+        path: [],
+        value: [
+          {
+            _type: 'block',
+            _key: firstNewBlockKey,
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: firstNewSpanKey, text: 'new1', marks: []},
+            ],
+          },
+          {
+            _type: 'block',
+            _key: secondNewBlockKey,
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: secondNewSpanKey, text: 'new2', marks: []},
+            ],
+          },
+        ],
+      },
+    ])
+
+    expect(change).toEqual([
+      {type: 'remove.node', path: [{_key: fooBlockKey}], nearest: null},
+      {type: 'remove.node', path: [{_key: barBlockKey}], nearest: null},
+    ])
+    expect(
+      mapPoint(change, {
+        path: [{_key: barBlockKey}, 'children', {_key: barSpanKey}],
+        offset: 1,
+      }),
+    ).toEqual(null)
+  })
+
+  test('moves a point out of a block a container field set drops', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const fooBlockKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const barBlockKey = keyGenerator()
+    const barSpanKey = keyGenerator()
+    const calloutKey = keyGenerator()
+    const schema = compileSchema({
+      blockObjects: [
+        {
+          name: 'callout',
+          fields: [{name: 'content', type: 'array', of: [{type: 'block'}]}],
+        },
+      ],
+    })
+    const containers = compileContainers(schema, [
+      {kind: 'container', type: 'callout', arrayField: 'content'},
+    ])
+    const foo = {
+      _type: 'block',
+      _key: fooBlockKey,
+      style: 'normal',
+      markDefs: [],
+      children: [{_type: 'span', _key: fooSpanKey, text: 'foo', marks: []}],
+    }
+    const bar = {
+      _type: 'block',
+      _key: barBlockKey,
+      style: 'normal',
+      markDefs: [],
+      children: [{_type: 'span', _key: barSpanKey, text: 'bar', marks: []}],
+    }
+    const base = [{_type: 'callout', _key: calloutKey, content: [foo, bar]}]
+    const change = interpretChange({schema, containers, value: base}, [
+      {type: 'set', path: [{_key: calloutKey}, 'content'], value: [bar]},
+    ])
+
+    expect(change).toEqual([
+      {
+        type: 'remove.node',
+        path: [{_key: calloutKey}, 'content', {_key: fooBlockKey}],
+        nearest: {
+          path: [
+            {_key: calloutKey},
+            'content',
+            {_key: barBlockKey},
+            'children',
+            {_key: barSpanKey},
+          ],
+          offset: 0,
+        },
+      },
+    ])
+    expect(
+      mapPoint(change, {
+        path: [
+          {_key: calloutKey},
+          'content',
+          {_key: fooBlockKey},
+          'children',
+          {_key: fooSpanKey},
+        ],
+        offset: 2,
+      }),
+    ).toEqual({
+      path: [
+        {_key: calloutKey},
+        'content',
+        {_key: barBlockKey},
+        'children',
+        {_key: barSpanKey},
+      ],
+      offset: 0,
+    })
+  })
+
+  test('moves a point out of a block a table cell set drops', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const fooBlockKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const barBlockKey = keyGenerator()
+    const barSpanKey = keyGenerator()
+    const tableKey = keyGenerator()
+    const rowKey = keyGenerator()
+    const cellKey = keyGenerator()
+    const schema = compileSchema({
+      blockObjects: [
+        {
+          name: 'table',
+          fields: [
+            {
+              name: 'rows',
+              type: 'array',
+              of: [
+                {
+                  type: 'object',
+                  name: 'row',
+                  fields: [
+                    {
+                      name: 'cells',
+                      type: 'array',
+                      of: [
+                        {
+                          type: 'object',
+                          name: 'cell',
+                          fields: [
+                            {
+                              name: 'content',
+                              type: 'array',
+                              of: [{type: 'block'}],
+                            },
+                          ],
+                        },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    })
+    const containers = compileContainers(schema, [
+      {kind: 'container', type: 'table', arrayField: 'rows'},
+      {kind: 'container', type: 'row', arrayField: 'cells'},
+      {kind: 'container', type: 'cell', arrayField: 'content'},
+    ])
+    const foo = {
+      _type: 'block',
+      _key: fooBlockKey,
+      style: 'normal',
+      markDefs: [],
+      children: [{_type: 'span', _key: fooSpanKey, text: 'foo', marks: []}],
+    }
+    const bar = {
+      _type: 'block',
+      _key: barBlockKey,
+      style: 'normal',
+      markDefs: [],
+      children: [{_type: 'span', _key: barSpanKey, text: 'bar', marks: []}],
+    }
+    const cellPath = [
+      {_key: tableKey},
+      'rows',
+      {_key: rowKey},
+      'cells',
+      {_key: cellKey},
+      'content',
+    ]
+    const base = [
+      {
+        _type: 'table',
+        _key: tableKey,
+        rows: [
+          {
+            _type: 'row',
+            _key: rowKey,
+            cells: [{_type: 'cell', _key: cellKey, content: [foo, bar]}],
+          },
+        ],
+      },
+    ]
+    const change = interpretChange({schema, containers, value: base}, [
+      {type: 'set', path: cellPath, value: [bar]},
+    ])
+
+    expect(change).toEqual([
+      {
+        type: 'remove.node',
+        path: [...cellPath, {_key: fooBlockKey}],
+        nearest: {
+          path: [
+            ...cellPath,
+            {_key: barBlockKey},
+            'children',
+            {_key: barSpanKey},
+          ],
+          offset: 0,
+        },
+      },
+    ])
+    expect(
+      mapPoint(change, {
+        path: [
+          ...cellPath,
+          {_key: fooBlockKey},
+          'children',
+          {_key: fooSpanKey},
+        ],
+        offset: 2,
+      }),
+    ).toEqual({
+      path: [...cellPath, {_key: barBlockKey}, 'children', {_key: barSpanKey}],
+      offset: 0,
+    })
+  })
+
+  test('moves a point out of a span a block set drops', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const firstSpanKey = keyGenerator()
+    const secondSpanKey = keyGenerator()
+    const thirdSpanKey = keyGenerator()
+    const base = [
+      {
+        _type: 'block',
+        _key: blockKey,
+        style: 'normal',
+        markDefs: [],
+        children: [
+          {_type: 'span', _key: firstSpanKey, text: 'foo', marks: []},
+          {_type: 'span', _key: secondSpanKey, text: 'bar', marks: ['strong']},
+          {_type: 'span', _key: thirdSpanKey, text: 'baz', marks: []},
+        ],
+      },
+    ]
+    const change = interpretChange({value: base}, [
+      {
+        type: 'set',
+        path: [{_key: blockKey}],
+        value: {
+          _type: 'block',
+          _key: blockKey,
+          style: 'normal',
+          markDefs: [],
+          children: [
+            {_type: 'span', _key: firstSpanKey, text: 'foo', marks: []},
+            {_type: 'span', _key: thirdSpanKey, text: 'baz', marks: []},
+          ],
+        },
+      },
+    ])
+
+    expect(change).toEqual([
+      {
+        type: 'remove.node',
+        path: [{_key: blockKey}, 'children', {_key: secondSpanKey}],
+        nearest: {
+          path: [{_key: blockKey}, 'children', {_key: firstSpanKey}],
+          offset: 3,
+        },
+      },
+    ])
+    expect(
+      mapPoint(change, {
+        path: [{_key: blockKey}, 'children', {_key: secondSpanKey}],
+        offset: 1,
+      }),
+    ).toEqual({
+      path: [{_key: blockKey}, 'children', {_key: firstSpanKey}],
+      offset: 3,
+    })
+  })
+
+  test('moves a point out of a span a root set drops while keeping the block key', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const otherBlockKey = keyGenerator()
+    const otherSpanKey = keyGenerator()
+    const blockKey = keyGenerator()
+    const firstSpanKey = keyGenerator()
+    const secondSpanKey = keyGenerator()
+    const thirdSpanKey = keyGenerator()
+    const second = {
+      _type: 'block',
+      _key: otherBlockKey,
+      style: 'normal',
+      markDefs: [],
+      children: [{_type: 'span', _key: otherSpanKey, text: 'qux', marks: []}],
+    }
+    const base = [
+      {
+        _type: 'block',
+        _key: blockKey,
+        style: 'normal',
+        markDefs: [],
+        children: [
+          {_type: 'span', _key: firstSpanKey, text: 'foo', marks: []},
+          {_type: 'span', _key: secondSpanKey, text: 'bar', marks: ['strong']},
+          {_type: 'span', _key: thirdSpanKey, text: 'baz', marks: []},
+        ],
+      },
+      second,
+    ]
+    const change = interpretChange({value: base}, [
+      {
+        type: 'set',
+        path: [],
+        value: [
+          {
+            _type: 'block',
+            _key: blockKey,
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: firstSpanKey, text: 'foo', marks: []},
+              {_type: 'span', _key: thirdSpanKey, text: 'baz', marks: []},
+            ],
+          },
+          second,
+        ],
+      },
+    ])
+
+    expect(change).toEqual([
+      {
+        type: 'remove.node',
+        path: [{_key: blockKey}, 'children', {_key: secondSpanKey}],
+        nearest: {
+          path: [{_key: blockKey}, 'children', {_key: firstSpanKey}],
+          offset: 3,
+        },
+      },
+    ])
+    expect(
+      mapPoint(change, {
+        path: [{_key: blockKey}, 'children', {_key: secondSpanKey}],
+        offset: 1,
+      }),
+    ).toEqual({
+      path: [{_key: blockKey}, 'children', {_key: firstSpanKey}],
+      offset: 3,
+    })
+  })
+
+  test('keeps the surviving end of a forward range whose anchor block the set drops', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const fooBlockKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const barBlockKey = keyGenerator()
+    const barSpanKey = keyGenerator()
+    const bazBlockKey = keyGenerator()
+    const bazSpanKey = keyGenerator()
+    const newBlockKey = keyGenerator()
+    const newSpanKey = keyGenerator()
+    const foo = {
+      _type: 'block',
+      _key: fooBlockKey,
+      style: 'normal',
+      markDefs: [],
+      children: [{_type: 'span', _key: fooSpanKey, text: 'foo', marks: []}],
+    }
+    const bar = {
+      _type: 'block',
+      _key: barBlockKey,
+      style: 'normal',
+      markDefs: [],
+      children: [{_type: 'span', _key: barSpanKey, text: 'bar', marks: []}],
+    }
+    const baz = {
+      _type: 'block',
+      _key: bazBlockKey,
+      style: 'normal',
+      markDefs: [],
+      children: [{_type: 'span', _key: bazSpanKey, text: 'baz', marks: []}],
+    }
+    const base = [foo, bar, baz]
+    const change = interpretChange({value: base}, [
+      {
+        type: 'set',
+        path: [],
+        value: [
+          {
+            _type: 'block',
+            _key: newBlockKey,
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: newSpanKey, text: 'new', marks: []},
+            ],
+          },
+          bar,
+          baz,
+        ],
+      },
+    ])
+
+    expect(
+      mapRange(change, {
+        anchor: {
+          path: [{_key: fooBlockKey}, 'children', {_key: fooSpanKey}],
+          offset: 1,
+        },
+        focus: {
+          path: [{_key: bazBlockKey}, 'children', {_key: bazSpanKey}],
+          offset: 2,
+        },
+        backward: false,
+      }),
+    ).toEqual({
+      anchor: {
+        path: [{_key: barBlockKey}, 'children', {_key: barSpanKey}],
+        offset: 0,
+      },
+      focus: {
+        path: [{_key: bazBlockKey}, 'children', {_key: bazSpanKey}],
+        offset: 2,
+      },
+      backward: false,
+    })
+  })
+
+  test('keeps the surviving end of a backward range whose focus block the set drops', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const fooBlockKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const barBlockKey = keyGenerator()
+    const barSpanKey = keyGenerator()
+    const bazBlockKey = keyGenerator()
+    const bazSpanKey = keyGenerator()
+    const newBlockKey = keyGenerator()
+    const newSpanKey = keyGenerator()
+    const foo = {
+      _type: 'block',
+      _key: fooBlockKey,
+      style: 'normal',
+      markDefs: [],
+      children: [{_type: 'span', _key: fooSpanKey, text: 'foo', marks: []}],
+    }
+    const bar = {
+      _type: 'block',
+      _key: barBlockKey,
+      style: 'normal',
+      markDefs: [],
+      children: [{_type: 'span', _key: barSpanKey, text: 'bar', marks: []}],
+    }
+    const baz = {
+      _type: 'block',
+      _key: bazBlockKey,
+      style: 'normal',
+      markDefs: [],
+      children: [{_type: 'span', _key: bazSpanKey, text: 'baz', marks: []}],
+    }
+    const base = [foo, bar, baz]
+    const change = interpretChange({value: base}, [
+      {
+        type: 'set',
+        path: [],
+        value: [
+          {
+            _type: 'block',
+            _key: newBlockKey,
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: newSpanKey, text: 'new', marks: []},
+            ],
+          },
+          bar,
+          baz,
+        ],
+      },
+    ])
+
+    expect(
+      mapRange(change, {
+        anchor: {
+          path: [{_key: bazBlockKey}, 'children', {_key: bazSpanKey}],
+          offset: 2,
+        },
+        focus: {
+          path: [{_key: fooBlockKey}, 'children', {_key: fooSpanKey}],
+          offset: 1,
+        },
+        backward: true,
+      }),
+    ).toEqual({
+      anchor: {
+        path: [{_key: bazBlockKey}, 'children', {_key: bazSpanKey}],
+        offset: 2,
+      },
+      focus: {
+        path: [{_key: barBlockKey}, 'children', {_key: barSpanKey}],
+        offset: 0,
+      },
+      backward: true,
+    })
+  })
+
+  test('returns no steps for a set that drops nothing', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const fooBlockKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const barBlockKey = keyGenerator()
+    const barSpanKey = keyGenerator()
+    const foo = {
+      _type: 'block',
+      _key: fooBlockKey,
+      style: 'normal',
+      markDefs: [],
+      children: [{_type: 'span', _key: fooSpanKey, text: 'foo', marks: []}],
+    }
+    const bar = {
+      _type: 'block',
+      _key: barBlockKey,
+      style: 'normal',
+      markDefs: [],
+      children: [{_type: 'span', _key: barSpanKey, text: 'bar', marks: []}],
+    }
+    const base = [foo, bar]
+    const change = interpretChange({value: base}, [
+      {type: 'set', path: [], value: [bar, foo]},
+    ])
+
+    expect(change).toEqual([])
+    expect(
+      mapPoint(change, {
+        path: [{_key: fooBlockKey}, 'children', {_key: fooSpanKey}],
+        offset: 1,
+      }),
+    ).toEqual({
+      path: [{_key: fooBlockKey}, 'children', {_key: fooSpanKey}],
+      offset: 1,
+    })
+  })
+
+  test('moves a point out of a span a set turns its block into a leaf object over', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const nextBlockKey = keyGenerator()
+    const nextSpanKey = keyGenerator()
+    const schema = compileSchema({blockObjects: [{name: 'image', fields: []}]})
+    const base = [
+      {
+        _type: 'block',
+        _key: blockKey,
+        style: 'normal',
+        markDefs: [],
+        children: [{_type: 'span', _key: spanKey, text: 'foo', marks: []}],
+      },
+      {
+        _type: 'block',
+        _key: nextBlockKey,
+        style: 'normal',
+        markDefs: [],
+        children: [{_type: 'span', _key: nextSpanKey, text: 'bar', marks: []}],
+      },
+    ]
+    const change = interpretChange({schema, value: base}, [
+      {
+        type: 'set',
+        path: [{_key: blockKey}],
+        value: {_type: 'image', _key: blockKey},
+      },
+    ])
+
+    expect(change).toEqual([
+      {
+        type: 'remove.node',
+        path: [{_key: blockKey}, 'children', {_key: spanKey}],
+        nearest: {
+          path: [{_key: nextBlockKey}, 'children', {_key: nextSpanKey}],
+          offset: 0,
+        },
+      },
+    ])
+    expect(
+      mapPoint(change, {
+        path: [{_key: blockKey}, 'children', {_key: spanKey}],
+        offset: 1,
+      }),
+    ).toEqual({
+      path: [{_key: nextBlockKey}, 'children', {_key: nextSpanKey}],
+      offset: 0,
+    })
+    expect(
+      interpretChange({schema, value: base}, [
+        {type: 'unset', path: [{_key: blockKey}, 'children', {_key: spanKey}]},
+      ]),
+    ).toEqual(change)
+  })
+})
+
+describe('a set of a _key outside a text block', () => {
+  test('renames a table cell on the points inside it', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const tableKey = keyGenerator()
+    const rowKey = keyGenerator()
+    const cellKey = keyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const newCellKey = keyGenerator()
+    const schema = compileSchema({
+      blockObjects: [
+        {
+          name: 'table',
+          fields: [
+            {
+              name: 'rows',
+              type: 'array',
+              of: [
+                {
+                  type: 'object',
+                  name: 'row',
+                  fields: [
+                    {
+                      name: 'cells',
+                      type: 'array',
+                      of: [
+                        {
+                          type: 'object',
+                          name: 'cell',
+                          fields: [
+                            {
+                              name: 'content',
+                              type: 'array',
+                              of: [{type: 'block'}],
+                            },
+                          ],
+                        },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    })
+    const containers = compileContainers(schema, [
+      {kind: 'container', type: 'table', arrayField: 'rows'},
+      {kind: 'container', type: 'row', arrayField: 'cells'},
+      {kind: 'container', type: 'cell', arrayField: 'content'},
+    ])
+    const base = [
+      {
+        _type: 'table',
+        _key: tableKey,
+        rows: [
+          {
+            _type: 'row',
+            _key: rowKey,
+            cells: [
+              {
+                _type: 'cell',
+                _key: cellKey,
+                content: [
+                  {
+                    _type: 'block',
+                    _key: blockKey,
+                    style: 'normal',
+                    markDefs: [],
+                    children: [
+                      {
+                        _type: 'span',
+                        _key: spanKey,
+                        text: 'foobarbaz',
+                        marks: [],
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ]
+    const change = interpretChange({schema, containers, value: base}, [
+      {
+        type: 'set',
+        path: [
+          {_key: tableKey},
+          'rows',
+          {_key: rowKey},
+          'cells',
+          {_key: cellKey},
+          '_key',
+        ],
+        value: newCellKey,
+      },
+    ])
+
+    expect(change).toEqual([
+      {
+        type: 'set.key',
+        path: [
+          {_key: tableKey},
+          'rows',
+          {_key: rowKey},
+          'cells',
+          {_key: cellKey},
+        ],
+        newKey: newCellKey,
+      },
+    ])
+    expect(
+      mapPoint(change, {
+        path: [
+          {_key: tableKey},
+          'rows',
+          {_key: rowKey},
+          'cells',
+          {_key: cellKey},
+          'content',
+          {_key: blockKey},
+          'children',
+          {_key: spanKey},
+        ],
+        offset: 3,
+      }),
+    ).toEqual({
+      path: [
+        {_key: tableKey},
+        'rows',
+        {_key: rowKey},
+        'cells',
+        {_key: newCellKey},
+        'content',
+        {_key: blockKey},
+        'children',
+        {_key: spanKey},
+      ],
+      offset: 3,
+    })
+  })
+
+  test('reads no rename of a root node to an empty key or to a sibling key', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const imageKey = keyGenerator()
+    const otherImageKey = keyGenerator()
+    const schema = compileSchema({blockObjects: [{name: 'image', fields: []}]})
+    const base = [
+      {_type: 'image', _key: imageKey},
+      {_type: 'image', _key: otherImageKey},
+    ]
+
+    expect(
+      interpretChange({schema, value: base}, [
+        {type: 'set', path: [{_key: imageKey}, '_key'], value: ''},
+      ]),
+    ).toEqual(undefined)
+    expect(
+      interpretChange({schema, value: base}, [
+        {type: 'set', path: [{_key: imageKey}, '_key'], value: otherImageKey},
+      ]),
+    ).toEqual(undefined)
+  })
+
+  test('reads no rename of a table cell to an empty key or to a sibling key', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const tableKey = keyGenerator()
+    const rowKey = keyGenerator()
+    const cellKey = keyGenerator()
+    const otherCellKey = keyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const otherBlockKey = keyGenerator()
+    const otherSpanKey = keyGenerator()
+    const schema = compileSchema({
+      blockObjects: [
+        {
+          name: 'table',
+          fields: [
+            {
+              name: 'rows',
+              type: 'array',
+              of: [
+                {
+                  type: 'object',
+                  name: 'row',
+                  fields: [
+                    {
+                      name: 'cells',
+                      type: 'array',
+                      of: [
+                        {
+                          type: 'object',
+                          name: 'cell',
+                          fields: [
+                            {
+                              name: 'content',
+                              type: 'array',
+                              of: [{type: 'block'}],
+                            },
+                          ],
+                        },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    })
+    const containers = compileContainers(schema, [
+      {kind: 'container', type: 'table', arrayField: 'rows'},
+      {kind: 'container', type: 'row', arrayField: 'cells'},
+      {kind: 'container', type: 'cell', arrayField: 'content'},
+    ])
+    const base = [
+      {
+        _type: 'table',
+        _key: tableKey,
+        rows: [
+          {
+            _type: 'row',
+            _key: rowKey,
+            cells: [
+              {
+                _type: 'cell',
+                _key: cellKey,
+                content: [
+                  {
+                    _type: 'block',
+                    _key: blockKey,
+                    style: 'normal',
+                    markDefs: [],
+                    children: [
+                      {_type: 'span', _key: spanKey, text: 'foo', marks: []},
+                    ],
+                  },
+                ],
+              },
+              {
+                _type: 'cell',
+                _key: otherCellKey,
+                content: [
+                  {
+                    _type: 'block',
+                    _key: otherBlockKey,
+                    style: 'normal',
+                    markDefs: [],
+                    children: [
+                      {
+                        _type: 'span',
+                        _key: otherSpanKey,
+                        text: 'bar',
+                        marks: [],
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ]
+    const cellPath = [
+      {_key: tableKey},
+      'rows',
+      {_key: rowKey},
+      'cells',
+      {_key: cellKey},
+      '_key',
+    ]
+
+    expect(
+      interpretChange({schema, containers, value: base}, [
+        {type: 'set', path: cellPath, value: ''},
+      ]),
+    ).toEqual(undefined)
+    expect(
+      interpretChange({schema, containers, value: base}, [
+        {type: 'set', path: cellPath, value: otherCellKey},
+      ]),
+    ).toEqual(undefined)
+  })
+})
+
+describe('several replacements in one change', () => {
+  test('reads two span text sets against each other', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const firstSpanKey = keyGenerator()
+    const secondSpanKey = keyGenerator()
+    const base = [
+      {
+        _type: 'block',
+        _key: blockKey,
+        style: 'normal',
+        markDefs: [],
+        children: [
+          {_type: 'span', _key: firstSpanKey, text: 'foo', marks: []},
+          {_type: 'span', _key: secondSpanKey, text: 'bar', marks: []},
+        ],
+      },
+    ]
+    const change = interpretChange({value: base}, [
+      {
+        type: 'set',
+        path: [{_key: blockKey}, 'children', {_key: firstSpanKey}, 'text'],
+        value: 'fo',
+      },
+      {
+        type: 'set',
+        path: [{_key: blockKey}, 'children', {_key: secondSpanKey}, 'text'],
+        value: 'barbaz',
+      },
+    ])
+
+    expect(change).toEqual([
+      {
+        type: 'remove.text',
+        path: [{_key: blockKey}, 'children', {_key: firstSpanKey}],
+        offset: 2,
+        length: 1,
+      },
+      {
+        type: 'insert.text',
+        path: [{_key: blockKey}, 'children', {_key: secondSpanKey}],
+        offset: 3,
+        length: 3,
+      },
+    ])
+    expect(
+      mapPoint(change, {
+        path: [{_key: blockKey}, 'children', {_key: firstSpanKey}],
+        offset: 3,
+      }),
+    ).toEqual({
+      path: [{_key: blockKey}, 'children', {_key: firstSpanKey}],
+      offset: 2,
+    })
+    expect(
+      mapPoint(change, {
+        path: [{_key: blockKey}, 'children', {_key: secondSpanKey}],
+        offset: 3,
+      }),
+    ).toEqual({
+      path: [{_key: blockKey}, 'children', {_key: secondSpanKey}],
+      offset: 6,
+    })
+  })
+
+  test('reads a text set on the span a children replacement before it keeps', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const firstSpanKey = keyGenerator()
+    const secondSpanKey = keyGenerator()
+    const base = [
+      {
+        _type: 'block',
+        _key: blockKey,
+        style: 'normal',
+        markDefs: [],
+        children: [
+          {_type: 'span', _key: firstSpanKey, text: 'foo', marks: []},
+          {_type: 'span', _key: secondSpanKey, text: 'bar', marks: []},
+        ],
+      },
+    ]
+    const change = interpretChange({value: base}, [
+      {
+        type: 'set',
+        path: [{_key: blockKey}, 'children'],
+        value: [{_type: 'span', _key: firstSpanKey, text: 'foo', marks: []}],
+      },
+      {
+        type: 'set',
+        path: [{_key: blockKey}, 'children', {_key: firstSpanKey}, 'text'],
+        value: 'f',
+      },
+    ])
+
+    expect(change).toEqual([
+      {
+        type: 'remove.node',
+        path: [{_key: blockKey}, 'children', {_key: secondSpanKey}],
+        nearest: {
+          path: [{_key: blockKey}, 'children', {_key: firstSpanKey}],
+          offset: 3,
+        },
+      },
+      {
+        type: 'remove.text',
+        path: [{_key: blockKey}, 'children', {_key: firstSpanKey}],
+        offset: 1,
+        length: 2,
+      },
+    ])
+    expect(
+      mapPoint(change, {
+        path: [{_key: blockKey}, 'children', {_key: secondSpanKey}],
+        offset: 1,
+      }),
+    ).toEqual({
+      path: [{_key: blockKey}, 'children', {_key: firstSpanKey}],
+      offset: 1,
+    })
+    expect(
+      mapPoint(change, {
+        path: [{_key: blockKey}, 'children', {_key: firstSpanKey}],
+        offset: 3,
+      }),
+    ).toEqual({
+      path: [{_key: blockKey}, 'children', {_key: firstSpanKey}],
+      offset: 1,
+    })
+  })
+
+  test('reads an edit addressed through the key a rename before it gave the cell', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const tableKey = keyGenerator()
+    const rowKey = keyGenerator()
+    const cellKey = keyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const newCellKey = keyGenerator()
+    const schema = compileSchema({
+      blockObjects: [
+        {
+          name: 'table',
+          fields: [
+            {
+              name: 'rows',
+              type: 'array',
+              of: [
+                {
+                  type: 'object',
+                  name: 'row',
+                  fields: [
+                    {
+                      name: 'cells',
+                      type: 'array',
+                      of: [
+                        {
+                          type: 'object',
+                          name: 'cell',
+                          fields: [
+                            {
+                              name: 'content',
+                              type: 'array',
+                              of: [{type: 'block'}],
+                            },
+                          ],
+                        },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    })
+    const containers = compileContainers(schema, [
+      {kind: 'container', type: 'table', arrayField: 'rows'},
+      {kind: 'container', type: 'row', arrayField: 'cells'},
+      {kind: 'container', type: 'cell', arrayField: 'content'},
+    ])
+    const base = [
+      {
+        _type: 'table',
+        _key: tableKey,
+        rows: [
+          {
+            _type: 'row',
+            _key: rowKey,
+            cells: [
+              {
+                _type: 'cell',
+                _key: cellKey,
+                content: [
+                  {
+                    _type: 'block',
+                    _key: blockKey,
+                    style: 'normal',
+                    markDefs: [],
+                    children: [
+                      {_type: 'span', _key: spanKey, text: 'foo', marks: []},
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ]
+    const change = interpretChange({schema, containers, value: base}, [
+      {
+        type: 'set',
+        path: [
+          {_key: tableKey},
+          'rows',
+          {_key: rowKey},
+          'cells',
+          {_key: cellKey},
+          '_key',
+        ],
+        value: newCellKey,
+      },
+      {
+        type: 'set',
+        path: [
+          {_key: tableKey},
+          'rows',
+          {_key: rowKey},
+          'cells',
+          {_key: newCellKey},
+          'content',
+          {_key: blockKey},
+          'children',
+          {_key: spanKey},
+          'text',
+        ],
+        value: 'f',
+      },
+    ])
+
+    expect(change).toEqual([
+      {
+        type: 'set.key',
+        path: [
+          {_key: tableKey},
+          'rows',
+          {_key: rowKey},
+          'cells',
+          {_key: cellKey},
+        ],
+        newKey: newCellKey,
+      },
+      {
+        type: 'remove.text',
+        path: [
+          {_key: tableKey},
+          'rows',
+          {_key: rowKey},
+          'cells',
+          {_key: newCellKey},
+          'content',
+          {_key: blockKey},
+          'children',
+          {_key: spanKey},
+        ],
+        offset: 1,
+        length: 2,
+      },
+    ])
+    expect(
+      mapPoint(change, {
+        path: [
+          {_key: tableKey},
+          'rows',
+          {_key: rowKey},
+          'cells',
+          {_key: cellKey},
+          'content',
+          {_key: blockKey},
+          'children',
+          {_key: spanKey},
+        ],
+        offset: 3,
+      }),
+    ).toEqual({
+      path: [
+        {_key: tableKey},
+        'rows',
+        {_key: rowKey},
+        'cells',
+        {_key: newCellKey},
+        'content',
+        {_key: blockKey},
+        'children',
+        {_key: spanKey},
+      ],
+      offset: 1,
+    })
+  })
+
+  test('reads nothing when a replacement shares the change with a patch it does not recognize', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const newBlockKey = keyGenerator()
+    const newSpanKey = keyGenerator()
+    const base = [
+      {
+        _type: 'block',
+        _key: blockKey,
+        style: 'normal',
+        markDefs: [],
+        children: [{_type: 'span', _key: spanKey, text: 'foo', marks: []}],
+      },
+    ]
+    const change = interpretChange({value: base}, [
+      {
+        type: 'set',
+        path: [{_key: blockKey}, 'children', {_key: spanKey}, 'text'],
+        value: 'fo',
+      },
+      {
+        type: 'insert',
+        path: [{_key: blockKey}],
+        position: 'after',
+        items: [
+          {
+            _type: 'block',
+            _key: newBlockKey,
+            style: 'normal',
+            markDefs: [],
+            children: [{_type: 'span', _key: newSpanKey, text: '', marks: []}],
+          },
+        ],
+      },
+    ])
+
+    expect(change).toEqual(undefined)
+    expect(
+      mapPoint(change, {
+        path: [{_key: blockKey}, 'children', {_key: spanKey}],
+        offset: 1,
+      }),
+    ).toEqual(null)
   })
 })
