@@ -1,5 +1,6 @@
 import {isSpan, isTextBlockNode} from '@portabletext/schema'
 import {
+  getEnclosingContainer,
   getFirstChild,
   getLastChild,
   getLeaf,
@@ -9,7 +10,6 @@ import {
 } from '@portabletext/traversal'
 import {defaultKeyboardShortcuts} from '../editor/default-keyboard-shortcuts'
 import {acceptsTextBlock as fieldAcceptsTextBlock} from '../schema/accepts-text-block'
-import {getEnclosingContainer} from '../schema/get-enclosing-container'
 import {getFocusBlockObject} from '../selectors/selector.get-focus-block-object'
 import {getFocusTextBlock} from '../selectors/selector.get-focus-text-block'
 import {isSelectionCollapsed} from '../selectors/selector.is-selection-collapsed'

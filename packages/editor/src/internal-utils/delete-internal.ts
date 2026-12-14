@@ -2,6 +2,7 @@ import {isSpan, type PortableTextTextBlock} from '@portabletext/schema'
 import {
   getChildren,
   getEnclosingBlock,
+  getEnclosingContainer,
   getFirstChild,
   getNode,
   getSibling,
@@ -19,7 +20,6 @@ import {parentPath} from '../engine/path/parent-path'
 import {rangeEdges} from '../engine/range/range-edges'
 import type {TextDirection, TextUnit} from '../engine/types/types'
 import {acceptsTextBlock} from '../schema/accepts-text-block'
-import {getEnclosingContainer} from '../schema/get-enclosing-container'
 import {resolveContainerByPath} from '../schema/resolve-container-by-path'
 import type {PortableTextEditorEngine} from '../types/editor-engine'
 import {applyMergeNode} from './apply-merge-node'

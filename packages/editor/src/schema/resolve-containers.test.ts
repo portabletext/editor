@@ -1,6 +1,5 @@
 import {compileSchema, defineSchema} from '@portabletext/schema'
 import {describe, expect, test, vi} from 'vitest'
-import {buildIndexMap} from '../../test-utils/build-index-map'
 import {createTestSnapshot} from '../../test-utils/create-test-snapshot'
 import {
   defineBlockObject,
@@ -8,13 +7,10 @@ import {
   defineTextBlock,
   type BlockObject,
   type Container,
-  type ContainerConfig,
 } from '../renderers/renderer.types'
 import {buildPublicContainers} from './build-public-containers'
 import {
-  descendToParent,
   resolveContainerByPath,
-  resolveContainers,
   resolveContainersRich,
   resolveNestedContainer,
   type ResolvedContainers,
@@ -22,41 +18,6 @@ import {
 
 const containerRender: Container['render'] = ({children}) => children
 const leafRender: BlockObject['render'] = ({children}) => children
-
-/**
- * Test snapshots mirror the production shape closely enough for the
- * traversal helpers to descend. Tests use numeric paths via getAncestors;
- * the helpers compose isObjectNode + getAncestors over snapshot.context.
- */
-function makeSnapshot(args: {
-  schema: ReturnType<typeof compileSchema>
-  containers:
-    | ReadonlyMap<string, ContainerConfig>
-    | ReadonlyMap<
-        string,
-        {type: string; field: import('./container-types').ChildArrayField}
-      >
-  value: ReadonlyArray<{_type: string; _key: string; [other: string]: unknown}>
-}) {
-  // Accept either rich (raw `ContainerConfig` map from `resolveContainersRich`
-  // or hand-built fixtures) or already-narrowed `Containers`. Project rich
-  // entries through `buildPublicContainers`; pass narrow entries straight
-  // through.
-  const first = args.containers.values().next().value
-  const isAlreadyNarrow =
-    first === undefined || !('container' in (first as object))
-  const containers = isAlreadyNarrow
-    ? (args.containers as import('@portabletext/traversal').Containers)
-    : buildPublicContainers(args.containers as ResolvedContainers)
-  return {
-    context: {
-      schema: args.schema,
-      containers,
-      value: Array.from(args.value),
-    },
-    indexMap: buildIndexMap(args.schema, args.containers, args.value),
-  }
-}
 
 function makeRichInput(args: {
   schema: ReturnType<typeof compileSchema>
@@ -1058,9 +1019,9 @@ describe(resolveContainerByPath.name, () => {
       containers,
       value: [{_type: 'callout', _key: 'c0', content: []}],
     })
-    // Top-level callout has no container ancestor; `descendToParent`
-    // returns undefined, then `resolveContainerByPath` falls back to
-    // the global `containers.get` entry.
+    // Top-level callout has no container ancestor, so the descent
+    // reports root and `resolveContainerByPath` falls back to the
+    // global `containers.get` entry.
     const result = resolveContainerByPath(richInput, [{_key: 'c0'}], {
       _type: 'callout',
       _key: 'c0',
@@ -1070,80 +1031,5 @@ describe(resolveContainerByPath.name, () => {
       throw new Error('expected callout')
     }
     expect(result.container.type).toEqual('callout')
-  })
-})
-
-describe(descendToParent.name, () => {
-  test('returns undefined when path has no container ancestor', () => {
-    const schema = compileSchema(
-      defineSchema({
-        blockObjects: [
-          {
-            name: 'callout',
-            fields: [{name: 'content', type: 'array', of: [{type: 'block'}]}],
-          },
-        ],
-      }),
-    )
-    const containers = resolveContainers(schema, [
-      defineContainer({
-        type: 'callout',
-        arrayField: 'content',
-        render: containerRender,
-      }),
-    ])
-    const snapshot = makeSnapshot({
-      schema,
-      containers,
-      value: [{_type: 'callout', _key: 'c0', content: []}],
-    })
-    // Top-level node has no parent.
-    expect(descendToParent(snapshot, [{_key: 'c0'}])).toBeUndefined()
-  })
-
-  test('returns parent ContainerConfig and parentPath for nested node', () => {
-    const schema = compileSchema(
-      defineSchema({
-        blockObjects: [
-          {
-            name: 'callout',
-            fields: [{name: 'content', type: 'array', of: [{type: 'block'}]}],
-          },
-        ],
-      }),
-    )
-    const containers = resolveContainers(schema, [
-      defineContainer({
-        type: 'callout',
-        arrayField: 'content',
-        render: containerRender,
-      }),
-    ])
-    const snapshot = makeSnapshot({
-      schema,
-      containers,
-      value: [
-        {
-          _type: 'callout',
-          _key: 'c0',
-          content: [
-            {
-              _type: 'block',
-              _key: 'b0',
-              children: [],
-              markDefs: [],
-              style: 'normal',
-            },
-          ],
-        },
-      ],
-    })
-    const descent = descendToParent(snapshot, [
-      {_key: 'c0'},
-      'content',
-      {_key: 'b0'},
-    ])
-    expect(descent?.parent.type).toEqual('callout')
-    expect(descent?.parentPath).toEqual([{_key: 'c0'}])
   })
 })

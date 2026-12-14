@@ -1,6 +1,9 @@
-import {getChildren, type TraversalSnapshot} from '@portabletext/traversal'
+import {
+  getChildren,
+  getEnclosingContainer,
+  type TraversalSnapshot,
+} from '@portabletext/traversal'
 import type {Path} from '../engine/interfaces/path'
-import {getEnclosingContainer} from '../schema/get-enclosing-container'
 import {getRootAcceptedTypes} from '../schema/get-root-accepted-types'
 
 /**
