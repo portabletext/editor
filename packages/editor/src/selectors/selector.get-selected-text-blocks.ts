@@ -55,8 +55,9 @@ export const getSelectedTextBlocks: EditorSelector<
   for (const entry of getNodes(snapshot, {
     from: startPoint.path,
     to: endPoint.path,
-    // `getTextBlock` requires a `children` array, so this only skips spans
-    // and other leaves before their path is walked.
+    // Saves a `getTextBlock` path walk for nodes without a `children` array,
+    // such as spans. `getNodes` still visits them, and `getTextBlock` alone
+    // decides what is returned.
     match: (node) => 'children' in node && Array.isArray(node.children),
   })) {
     const textBlock = getTextBlock(snapshot, entry.path)
