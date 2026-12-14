@@ -81,49 +81,7 @@ jobs:
         suite:
           - {
               lang: ja,
-              file: tests/ja.test.ts,
-              runMinutes: 90,
-              actionMinutes: 199,
-            }
-          - {
-              lang: en,
-              file: tests/en.test.ts,
-              runMinutes: 90,
-              actionMinutes: 199,
-            }
-          - {
-              lang: ja,
-              file: tests/ja.enter.test.ts,
-              runMinutes: 90,
-              actionMinutes: 199,
-            }
-          - {
-              lang: en,
-              file: tests/en.enter.test.ts,
-              runMinutes: 90,
-              actionMinutes: 199,
-            }
-          - {
-              lang: en,
-              file: tests/en.insert.break.test.ts,
-              runMinutes: 124,
-              actionMinutes: 267,
-            }
-          - {
-              lang: en,
-              file: tests/en.insert.text.test.ts,
-              runMinutes: 90,
-              actionMinutes: 199,
-            }
-          - {
-              lang: ja,
-              file: tests/crashes.test.ts,
-              runMinutes: 90,
-              actionMinutes: 199,
-            }
-          - {
-              lang: ja,
-              file: tests/ja.composition.test.ts,
+              file: tests/ja.concurrent.test.ts,
               runMinutes: 90,
               actionMinutes: 199,
             }

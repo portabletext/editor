@@ -18,6 +18,7 @@ export default defineConfig({
         plain: page('plain.html'),
         crash: page('crash.html'),
         textarea: page('textarea.html'),
+        concurrent: page('concurrent.html'),
       },
     },
   },
