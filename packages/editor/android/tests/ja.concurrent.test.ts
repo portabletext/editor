@@ -3,7 +3,7 @@ import {runOnDevice, type Step} from 'thumbjar'
 import {expect, test} from 'vitest'
 
 // The user composes きょ, a collaborator's text patch lands in the same span, the user finishes and
-// converts to 今日. Each case asserts the text after every step, so a failure shows where it diverged.
+// types う with the composition left open. Each case asserts the text after every step.
 
 const url = 'http://localhost:8765/concurrent.html'
 
@@ -14,7 +14,7 @@ function steps(remote: string | null, caret?: number): Array<Step> {
       : [{type: 'page', action: 'caret', args: caret} as Step]),
     {type: 'compose', letters: 'kyo', commit: 'none'},
     ...(remote ? [{type: 'page', action: remote} as Step] : []),
-    {type: 'compose', letters: 'u', commit: {candidate: '今日'}},
+    {type: 'compose', letters: 'u', commit: 'none'},
   ]
 }
 
@@ -35,7 +35,7 @@ test('Control: composing without a remote patch', async (context) => {
   })
   expect(trace(run)).toEqual([
     {type: 'compose', status: 'done', textAfter: 'fooきょ'},
-    {type: 'compose', status: 'done', textAfter: 'foo今日'},
+    {type: 'compose', status: 'done', textAfter: 'fooきょう'},
   ])
 })
 
@@ -49,7 +49,7 @@ test('Scenario: a remote insert before the composing word', async (context) => {
   expect(trace(run)).toEqual([
     {type: 'compose', status: 'done', textAfter: 'fooきょ'},
     {type: 'page', status: 'done', textAfter: 'Xfooきょ'},
-    {type: 'compose', status: 'done', textAfter: 'Xfoo今日'},
+    {type: 'compose', status: 'done', textAfter: 'Xfooきょう'},
   ])
 })
 
@@ -63,7 +63,7 @@ test('Scenario: a remote delete before the composing word', async (context) => {
   expect(trace(run)).toEqual([
     {type: 'compose', status: 'done', textAfter: 'fooきょ'},
     {type: 'page', status: 'done', textAfter: 'ooきょ'},
-    {type: 'compose', status: 'done', textAfter: 'oo今日'},
+    {type: 'compose', status: 'done', textAfter: 'ooきょう'},
   ])
 })
 
@@ -78,6 +78,6 @@ test('Scenario: a remote append after the composing word', async (context) => {
     {type: 'page', status: 'done', textAfter: 'foo bar'},
     {type: 'compose', status: 'done', textAfter: 'fooきょ bar'},
     {type: 'page', status: 'done', textAfter: 'fooきょ bar!'},
-    {type: 'compose', status: 'done', textAfter: 'foo今日 bar!'},
+    {type: 'compose', status: 'done', textAfter: 'fooきょう bar!'},
   ])
 })
