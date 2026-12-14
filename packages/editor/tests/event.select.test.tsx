@@ -13,6 +13,7 @@ import type {EditorEmittedEvent} from '../src/editor/relay'
 import {inTestChange} from '../src/engine/core/change.test-utils'
 import {move} from '../src/engine/core/move'
 import {selectOperationImplementation} from '../src/operations/operation.select'
+import {serializePath} from '../src/paths/serialize-path'
 import {BehaviorPlugin, EventListenerPlugin} from '../src/plugins'
 import {InternalEditorEngineRefPlugin} from '../src/plugins/plugin.internal.editor-engine-ref'
 import {NodePlugin} from '../src/plugins/plugin.node'
@@ -4027,5 +4028,226 @@ describe('event.select with a field point', () => {
     expect(editorEngine.snapshot.context.value).toEqual([
       {_type: 'callout', _key: 'k0', content: []},
     ])
+  })
+  test('Scenario: Moving backward and forward on an empty root keeps the root field point', async () => {
+    const consoleError = vi.spyOn(console, 'error')
+    onTestFinished(() => {
+      consoleError.mockRestore()
+    })
+    const keyGenerator = createTestKeyGenerator()
+    const editorEngineRef = React.createRef<PortableTextEditorEngine>()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: textBlockDepthsSchemaDefinition,
+      children: (
+        <>
+          <NodePlugin nodes={textBlockDepthsContainers} />
+          <InternalEditorEngineRefPlugin ref={editorEngineRef} />
+        </>
+      ),
+    })
+
+    const editorEngine = editorEngineRef.current!
+    editorEngine.snapshot.context.value = []
+    editorEngine.snapshot.context.selection = {
+      anchor: {path: [], offset: 0},
+      focus: {path: [], offset: 0},
+      backward: false,
+    }
+    editorEngine.forceRender?.()
+    await vi.waitFor(() => {
+      expect(editorEngine.domElement?.innerHTML).toEqual('')
+    })
+
+    editor.send({type: 'move.backward', distance: 1})
+    editor.send({type: 'move.forward', distance: 1})
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.selection).toEqual({
+        anchor: {path: [], offset: 0},
+        focus: {path: [], offset: 0},
+        backward: false,
+      })
+      expect(editor.getSnapshot().context.value).toEqual([])
+    })
+    expect(consoleError.mock.calls).toEqual([])
+  })
+
+  test('Scenario: Pressing ArrowLeft and ArrowRight on an empty root keeps the root field point', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const editorEngineRef = React.createRef<PortableTextEditorEngine>()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: textBlockDepthsSchemaDefinition,
+      children: (
+        <>
+          <NodePlugin nodes={textBlockDepthsContainers} />
+          <InternalEditorEngineRefPlugin ref={editorEngineRef} />
+        </>
+      ),
+    })
+
+    const editorEngine = editorEngineRef.current!
+    editorEngine.snapshot.context.value = []
+    editorEngine.snapshot.context.selection = {
+      anchor: {path: [], offset: 0},
+      focus: {path: [], offset: 0},
+      backward: false,
+    }
+    editorEngine.forceRender?.()
+    await vi.waitFor(() => {
+      expect(editorEngine.domElement?.innerHTML).toEqual('')
+    })
+
+    editor.send({type: 'focus'})
+    await vi.waitFor(() => {
+      expect(editorEngine.focused).toEqual(true)
+    })
+
+    const pageErrors: Array<string> = []
+    const onError = (event: ErrorEvent) => pageErrors.push(event.message)
+    window.addEventListener('error', onError)
+    onTestFinished(() => {
+      window.removeEventListener('error', onError)
+    })
+
+    await userEvent.keyboard('{ArrowLeft}')
+    await userEvent.keyboard('{ArrowRight}')
+
+    await vi.waitFor(() => {
+      expect(pageErrors).toEqual([])
+      expect(editor.getSnapshot().context.selection).toEqual({
+        anchor: {path: [], offset: 0},
+        focus: {path: [], offset: 0},
+        backward: false,
+      })
+      expect(editor.getSnapshot().context.value).toEqual([])
+    })
+  })
+
+  test('Scenario: Moving forward from an empty container field lands at the start of the next block', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const fooBlockKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const calloutKey = keyGenerator()
+    const barBlockKey = keyGenerator()
+    const barSpanKey = keyGenerator()
+    const value = [
+      {
+        _type: 'block',
+        _key: fooBlockKey,
+        style: 'normal',
+        markDefs: [],
+        children: [{_type: 'span', _key: fooSpanKey, text: 'foo', marks: []}],
+      },
+      {_type: 'callout', _key: calloutKey, content: []},
+      {
+        _type: 'block',
+        _key: barBlockKey,
+        style: 'normal',
+        markDefs: [],
+        children: [{_type: 'span', _key: barSpanKey, text: 'bar', marks: []}],
+      },
+    ]
+    const editorEngineRef = React.createRef<PortableTextEditorEngine>()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: textBlockDepthsSchemaDefinition,
+      initialValue: structuredClone(value),
+      children: (
+        <>
+          <NodePlugin nodes={textBlockDepthsContainers} />
+          <InternalEditorEngineRefPlugin ref={editorEngineRef} />
+        </>
+      ),
+    })
+
+    const editorEngine = editorEngineRef.current!
+    editorEngine.snapshot.context.value = structuredClone(value)
+    editorEngine.snapshot.context.selection = {
+      anchor: {path: [{_key: calloutKey}, 'content'], offset: 0},
+      focus: {path: [{_key: calloutKey}, 'content'], offset: 0},
+      backward: false,
+    }
+    editorEngine.forceRender?.()
+    await vi.waitFor(() => {
+      const calloutElement = editorEngine.domElement?.querySelector(
+        `[data-pt-path="${CSS.escape(serializePath([{_key: calloutKey}]))}"]`,
+      )
+      expect(calloutElement?.innerHTML).toEqual('')
+    })
+
+    editor.send({type: 'move.forward', distance: 1})
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.selection).toEqual({
+        anchor: {path: [{_key: 'k3'}, 'children', {_key: 'k4'}], offset: 0},
+        focus: {path: [{_key: 'k3'}, 'children', {_key: 'k4'}], offset: 0},
+        backward: false,
+      })
+    })
+  })
+
+  test('Scenario: Moving backward from an empty container field lands at the end of the previous block', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const fooBlockKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const calloutKey = keyGenerator()
+    const barBlockKey = keyGenerator()
+    const barSpanKey = keyGenerator()
+    const value = [
+      {
+        _type: 'block',
+        _key: fooBlockKey,
+        style: 'normal',
+        markDefs: [],
+        children: [{_type: 'span', _key: fooSpanKey, text: 'foo', marks: []}],
+      },
+      {_type: 'callout', _key: calloutKey, content: []},
+      {
+        _type: 'block',
+        _key: barBlockKey,
+        style: 'normal',
+        markDefs: [],
+        children: [{_type: 'span', _key: barSpanKey, text: 'bar', marks: []}],
+      },
+    ]
+    const editorEngineRef = React.createRef<PortableTextEditorEngine>()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: textBlockDepthsSchemaDefinition,
+      initialValue: structuredClone(value),
+      children: (
+        <>
+          <NodePlugin nodes={textBlockDepthsContainers} />
+          <InternalEditorEngineRefPlugin ref={editorEngineRef} />
+        </>
+      ),
+    })
+
+    const editorEngine = editorEngineRef.current!
+    editorEngine.snapshot.context.value = structuredClone(value)
+    editorEngine.snapshot.context.selection = {
+      anchor: {path: [{_key: calloutKey}, 'content'], offset: 0},
+      focus: {path: [{_key: calloutKey}, 'content'], offset: 0},
+      backward: false,
+    }
+    editorEngine.forceRender?.()
+    await vi.waitFor(() => {
+      const calloutElement = editorEngine.domElement?.querySelector(
+        `[data-pt-path="${CSS.escape(serializePath([{_key: calloutKey}]))}"]`,
+      )
+      expect(calloutElement?.innerHTML).toEqual('')
+    })
+
+    editor.send({type: 'move.backward', distance: 1})
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.selection).toEqual({
+        anchor: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 3},
+        focus: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 3},
+        backward: false,
+      })
+    })
   })
 })

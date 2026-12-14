@@ -153,3 +153,40 @@ test('point resolves both edges of a root text block to its spans', () => {
     offset: 3,
   })
 })
+
+test('point returns the field point for an empty root', () => {
+  const keyGenerator = createTestKeyGenerator()
+  const editor = createBareEditor([], keyGenerator)
+  expect(point(editor, [], {edge: 'start'})).toEqual({path: [], offset: 0})
+  expect(point(editor, [], {edge: 'end'})).toEqual({path: [], offset: 0})
+})
+
+test('point returns the field point for an empty callout field', () => {
+  const keyGenerator = createTestKeyGenerator()
+  const editor = createBareEditor(
+    [{_type: 'callout', _key: keyGenerator(), content: []}] as never,
+    keyGenerator,
+  )
+  const schema = compileSchema(
+    defineSchema({
+      blockObjects: [
+        {
+          name: 'callout',
+          fields: [{name: 'content', type: 'array', of: [{type: 'block'}]}],
+        },
+      ],
+    }),
+  )
+  editor.snapshot.context.schema = schema
+  editor.snapshot.context.containers = resolveContainers(schema, [
+    defineContainer({type: 'callout', arrayField: 'content'}),
+  ])
+  expect(point(editor, [{_key: 'k0'}], {edge: 'start'})).toEqual({
+    path: [{_key: 'k0'}, 'content'],
+    offset: 0,
+  })
+  expect(point(editor, [{_key: 'k0'}], {edge: 'end'})).toEqual({
+    path: [{_key: 'k0'}, 'content'],
+    offset: 0,
+  })
+})
