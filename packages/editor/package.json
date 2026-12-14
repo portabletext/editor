@@ -47,10 +47,6 @@
       "source": "./src/selectors/_exports/index.ts",
       "default": "./lib/selectors/index.js"
     },
-    "./traversal": {
-      "source": "./src/traversal/_exports/index.ts",
-      "default": "./lib/traversal/index.js"
-    },
     "./utils": {
       "source": "./src/utils/_exports/index.ts",
       "default": "./lib/utils/index.js"
@@ -63,7 +59,6 @@
       "./behaviors": "./lib/behaviors/index.js",
       "./plugins": "./lib/plugins/index.js",
       "./selectors": "./lib/selectors/index.js",
-      "./traversal": "./lib/traversal/index.js",
       "./utils": "./lib/utils/index.js",
       "./package.json": "./package.json"
     }

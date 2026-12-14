@@ -279,7 +279,7 @@ export default defineConfig({
           tsconfig,
         }),
         traversalTypeDoc({
-          entryPoints: ['../../packages/editor/src/traversal/index.ts'],
+          entryPoints: ['../../packages/traversal/src/index.ts'],
           output: 'api/traversal',
           typeDoc: {
             excludeReferences: true,
@@ -288,7 +288,7 @@ export default defineConfig({
           sidebar: {
             collapsed: true,
           },
-          tsconfig,
+          tsconfig: '../../packages/traversal/tsconfig.json',
         }),
         toolbarTypeDoc({
           entryPoints: ['../../packages/toolbar/src/index.ts'],

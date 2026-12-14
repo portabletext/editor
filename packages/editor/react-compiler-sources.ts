@@ -87,7 +87,6 @@ export const COMPILED_SOURCES = [
   '/src/schema/',
   '/src/selectors/',
   '/src/test/',
-  '/src/traversal/',
   '/src/types/',
   '/src/utils/',
   '/src/editor.ts',

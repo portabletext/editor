@@ -1,4 +1,3 @@
-// Keep in sync with `packages/editor/src/traversal/index.ts`.
 export type {Node} from './engine/interfaces/node'
 export type {TextDirection} from './engine/types/types'
 export {isKeyedSegment} from './is-keyed-segment'
