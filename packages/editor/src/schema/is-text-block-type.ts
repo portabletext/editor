@@ -1,10 +1,8 @@
-// Keep in sync with `packages/traversal/src/schema/is-text-block-type.ts`.
-import {
-  isTypedObject,
-  type OfDefinition,
-  type PortableTextTextBlock,
-  type Schema,
-} from '@portabletext/schema'
+// Keep `isTextBlockType` and `isRenamedTextBlockType` in sync with their
+// twins in `packages/traversal/src/schema/is-text-block-type.ts`, which
+// are internal there. `isTextBlockIn` lives only in traversal, which
+// exports it.
+import type {OfDefinition, Schema} from '@portabletext/schema'
 
 /**
  * Whether `type` names a text block in the array field whose `of` is given,
@@ -45,21 +43,5 @@ export function isRenamedTextBlockType(
   return (
     of?.some((member) => member.type === 'block' && member.name === type) ??
     false
-  )
-}
-
-/**
- * Whether `node` is a text block, with a `children` array, in the array
- * field whose `of` is given, or at the root when `of` is `undefined`.
- */
-export function isTextBlockIn(
-  schema: Schema,
-  of: ReadonlyArray<OfDefinition> | undefined,
-  node: unknown,
-): node is PortableTextTextBlock {
-  return (
-    isTypedObject(node) &&
-    isTextBlockType(schema, of, node._type) &&
-    Array.isArray(node['children'])
   )
 }

@@ -1,12 +1,12 @@
 import {isTypedObject} from '@portabletext/schema'
 import {
   getContainerChildren,
+  isTextBlockIn,
   type Containers,
   type RegisteredContainer,
 } from '@portabletext/traversal'
 import type {EditorSchema} from '../editor/editor-schema'
 import type {Node} from '../engine/interfaces/node'
-import {isTextBlockIn} from '../schema/is-text-block-type'
 import {isNonArrayObject} from '../utils/is-non-array-object'
 
 /**

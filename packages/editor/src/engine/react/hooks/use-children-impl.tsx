@@ -4,7 +4,7 @@ import type {
   PortableTextTextBlock,
 } from '@portabletext/schema'
 import {isSpan, isSpanNode} from '@portabletext/schema'
-import {isBlock, isInline} from '@portabletext/traversal'
+import {isBlock, isInline, isTextBlockIn} from '@portabletext/traversal'
 import React, {useCallback, useContext, useRef, type JSX} from 'react'
 import {NewPipelineContext} from '../../../editor/new-pipeline-context'
 import {
@@ -18,10 +18,7 @@ import {
 } from '../../../internal-utils/chunks'
 import {nodeSegment} from '../../../paths/node-segment'
 import type {ContainerConfig} from '../../../renderers/renderer.types'
-import {
-  isTextBlockIn,
-  isTextBlockType,
-} from '../../../schema/is-text-block-type'
+import {isTextBlockType} from '../../../schema/is-text-block-type'
 import {isNonArrayObject} from '../../../utils/is-non-array-object'
 import {isEditor} from '../../editor/is-editor'
 import type {Editor} from '../../interfaces/editor'

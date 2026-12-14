@@ -1,4 +1,5 @@
 import type {PortableTextSpan} from '@portabletext/schema'
+import {isTextBlockIn} from '@portabletext/traversal'
 import {useContext, useRef, type ReactElement} from 'react'
 import type {RenderLeafProps} from '../engine/react/components/editable'
 import {serializePath} from '../paths/serialize-path'
@@ -7,7 +8,6 @@ import type {
   DecoratorRenderProps,
   SpanRenderProps,
 } from '../renderers/renderer.types'
-import {isTextBlockIn} from '../schema/is-text-block-type'
 import type {EditorSchema} from './editor-schema'
 import {
   findPositionalAnnotationOverride,
