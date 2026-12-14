@@ -5,7 +5,6 @@ import {
   getNode,
   isBlock,
   walkPath,
-  type TraversalSnapshot,
 } from '@portabletext/traversal'
 import type {EditorSnapshot} from '../editor/editor-snapshot'
 import {end as editorEnd} from '../engine/editor/end'
@@ -22,6 +21,7 @@ import type {PortableTextEditorEngine} from '../types/editor-engine'
 import {blockOffsetToSpanSelectionPoint} from '../utils/util.block-offset'
 import {isEqualSelectionPoints} from '../utils/util.is-equal-selection-points'
 import {getBlockKeyFromSelectionPoint} from '../utils/util.selection-point'
+import {resolveFieldPoint} from './field-point'
 
 // These resolvers only read, so they take the public snapshot: a caller
 // holding one needs no engine to resolve a selection against it.
@@ -82,13 +82,6 @@ export function resolveSelection(
   }
 }
 
-export function isValidFieldPoint(
-  snapshot: TraversalSnapshot,
-  point: {path: Path; offset: number},
-): boolean {
-  return resolveEmptyFieldPoint(snapshot, point) !== undefined
-}
-
 export function selectionHasInvalidPath(
   editor: ResolveSelectionEditor,
   selection: EditorSelection,
@@ -130,7 +123,7 @@ function resolveSelectionPoint(
     indexMap: editor.snapshot.indexMap,
   }
 
-  const fieldPoint = resolveEmptyFieldPoint(snapshot, selectionPoint)
+  const fieldPoint = resolveFieldPoint(snapshot, selectionPoint)
 
   if (fieldPoint) {
     return fieldPoint
@@ -282,41 +275,4 @@ function toRange(
   const start = editorStart(editor, target)
   const end = editorEnd(editor, target)
   return {anchor: start, focus: end}
-}
-
-function resolveEmptyFieldPoint(
-  snapshot: TraversalSnapshot,
-  point: {path: Path; offset: number},
-): Point | undefined {
-  if (point.offset !== 0) {
-    return undefined
-  }
-
-  if (point.path.length === 0) {
-    return snapshot.context.value.length === 0
-      ? {path: [], offset: 0}
-      : undefined
-  }
-
-  const walk = walkPath(snapshot, point.path)
-
-  if (
-    walk.status !== 'found' ||
-    walk.rest.length !== 1 ||
-    typeof walk.rest[0] !== 'string'
-  ) {
-    return undefined
-  }
-
-  const owner = walk.nodes.at(-1)
-  if (
-    !owner?.children ||
-    owner.children.fieldName !== walk.rest[0] ||
-    owner.children.children.length > 0 ||
-    owner.kind === 'text block'
-  ) {
-    return undefined
-  }
-
-  return {path: [...owner.path, owner.children.fieldName], offset: 0}
 }

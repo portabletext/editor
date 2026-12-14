@@ -3,10 +3,10 @@ import {withoutNormalizing} from '../engine/editor/normalize'
 import {
   applyDeselect,
   applySelect,
-  isValidFieldPoint,
   resolveSelection,
   selectionHasInvalidPath,
 } from '../internal-utils/apply-selection'
+import {isValidFieldPoint} from '../internal-utils/field-point'
 import type {OperationImplementation} from './operation.types'
 
 export const selectOperationImplementation: OperationImplementation<
