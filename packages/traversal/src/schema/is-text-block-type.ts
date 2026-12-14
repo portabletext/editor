@@ -48,8 +48,49 @@ export function isRenamedTextBlockType(
 }
 
 /**
- * Whether `node` is a text block, with a `children` array, in the array
- * field whose `of` is given, or at the root when `of` is `undefined`.
+ * Whether `node` is a text block in the array field whose `of` is given, or
+ * at the root when `of` is `undefined`. Pass a container's `field.of`, or
+ * `undefined` for the document root.
+ *
+ * The field decides which names are text blocks: inside one, they are
+ * exactly the names its `{type: 'block'}` members resolve to (`name` when
+ * the member has one, the schema's block name otherwise), so a field that
+ * renames the text block accepts only that name, and a field that declares
+ * no `{type: 'block'}` member holds no text blocks at all. At the root the
+ * text block is the schema's block name. A node also needs a `children`
+ * array to be a text block.
+ *
+ * Unlike `getTextBlock`, this judges a node you already hold, so it needs
+ * no snapshot and no path, and it says nothing about where the node sits:
+ * a matching node nested inside another text block's `children` is a text
+ * block here and not to `getTextBlock`.
+ *
+ * @example
+ * ```ts
+ * import type {Schema} from '@portabletext/schema'
+ * import {isTextBlockIn} from '@portabletext/traversal'
+ *
+ * // A schema whose block name is `block`.
+ * declare const schema: Schema
+ *
+ * const block = {_type: 'block', _key: 'b1', children: []}
+ * const paragraph = {_type: 'paragraph', _key: 'b2', children: []}
+ *
+ * isTextBlockIn(schema, undefined, block) // true
+ * isTextBlockIn(schema, undefined, paragraph) // false
+ *
+ * // A field that renames the text block accepts only the new name.
+ * isTextBlockIn(schema, [{type: 'block', name: 'paragraph'}], paragraph) // true
+ * isTextBlockIn(schema, [{type: 'block', name: 'paragraph'}], block) // false
+ *
+ * // A field with no `{type: 'block'}` member holds no text blocks.
+ * isTextBlockIn(schema, [{type: 'image'}], block) // false
+ *
+ * // A text block always has a `children` array.
+ * isTextBlockIn(schema, undefined, {_type: 'block', _key: 'b3'}) // false
+ * ```
+ *
+ * @public
  */
 export function isTextBlockIn(
   schema: Schema,
