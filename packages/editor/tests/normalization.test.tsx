@@ -2118,7 +2118,7 @@ describe('normalization', () => {
       expect(patches).toEqual([
         {
           type: 'set',
-          path: [{_key: blockKey}, 'children', 1, '_key'],
+          path: [0, 'children', 1, '_key'],
           value: 'k4',
         },
       ])
@@ -9199,7 +9199,7 @@ describe('normalization', () => {
       ).toEqual([
         {
           type: 'set',
-          path: [{_key: keys[5]!}, 'content', 1, '_key'],
+          path: [0, 'content', 1, '_key'],
           value: expectedKeys[10]!,
           origin: 'local',
         },
@@ -9414,14 +9414,7 @@ describe('normalization', () => {
       ).toEqual([
         {
           type: 'set',
-          path: [
-            {_key: keys[5]!},
-            'content',
-            {_key: keys[6]!},
-            'content',
-            1,
-            '_key',
-          ],
+          path: [0, 'content', 0, 'content', 1, '_key'],
           value: expectedKeys[10]!,
           origin: 'local',
         },
@@ -9668,16 +9661,7 @@ describe('normalization', () => {
       ).toEqual([
         {
           type: 'set',
-          path: [
-            {_key: keys[5]!},
-            'rows',
-            {_key: keys[6]!},
-            'cells',
-            {_key: keys[7]!},
-            'content',
-            1,
-            '_key',
-          ],
+          path: [0, 'rows', 0, 'cells', 0, 'content', 1, '_key'],
           value: expectedKeys[10]!,
           origin: 'local',
         },

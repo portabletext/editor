@@ -20,7 +20,12 @@ import {
   parsePatch,
 } from '@sanity/diff-match-patch'
 import type {EditorContext} from '../editor/editor-snapshot'
+import {
+  releaseArrivalKeys,
+  reserveArrivalKeys,
+} from '../engine/core/fresh-arrival-keys'
 import type {Node} from '../engine/interfaces/node'
+import type {InsertOperation} from '../engine/interfaces/operation'
 import {hasUsableKey, isAddressableByKey} from '../paths/node-segment'
 import type {PortableTextEditorEngine} from '../types/editor-engine'
 import type {KeyedSegment, Path} from '../types/paths'
@@ -274,57 +279,93 @@ function insertPatch(
     : undefined
 
   const arrayFieldPath = patch.path.slice(0, -1)
-  const replacedItemSegment =
+  const replacedItem =
     position === 'replace'
-      ? getReplacedItemSegment(editor.snapshot.context.value, patch)
+      ? getReplacedItem(editor.snapshot.context.value, patch)
       : undefined
+  const replacedItemSegment = replacedItem?.segment
   const firstItemIndex = getFirstItemIndex(editor.snapshot.context.value, patch)
 
   let changed = false
+  const appliedKeys: Array<string | undefined> = []
 
-  for (let index = 0; index < items.length; index++) {
-    if (index === 0) {
-      changed = editor.apply({
-        type: 'insert',
-        path: patch.path,
-        node: items[index] as Node,
-        position: position === 'after' ? 'after' : 'before',
-      })
+  if (position === 'replace') {
+    // Only the item this patch removes shares its `_key` with an incoming
+    // one temporarily; every other sibling survives and keeps its key.
+    editor.applyContext.push(
+      Object.freeze({kind: 'replace', replacedKey: replacedItem?.key}),
+    )
+  }
 
-      if (!changed) {
-        // The anchor addresses nothing. Later items anchor on the previous
-        // item's key, which could match an unrelated existing sibling.
-        return false
-      }
-    } else {
-      const previousItem = items[index - 1]! as Record<string, unknown>
-      const previousKey =
-        typeof previousItem?.['_key'] === 'string'
-          ? previousItem['_key']
-          : undefined
+  try {
+    const siblings = getValue(editor.snapshot.context.value, arrayFieldPath)
 
-      if (previousKey !== undefined) {
-        changed =
-          editor.apply({
+    // Every key the items will need comes out of the generator here, so a
+    // generator that throws throws before the first item is in the tree
+    // and the whole insert is dropped rather than half applied.
+    reserveArrivalKeys(
+      editor,
+      items,
+      Array.isArray(siblings)
+        ? siblings.map((sibling: unknown) =>
+            isRecord(sibling) ? sibling['_key'] : undefined,
+          )
+        : [],
+    )
+
+    for (let index = 0; index < items.length; index++) {
+      if (index === 0) {
+        const insertOperation: InsertOperation = {
+          type: 'insert',
+          path: patch.path,
+          node: items[index] as Node,
+          position: position === 'after' ? 'after' : 'before',
+        }
+        changed = editor.apply(insertOperation)
+        appliedKeys[index] = insertOperation.node?._key
+
+        if (!changed) {
+          // The anchor addresses nothing. Later items anchor on the previous
+          // item's key, which could match an unrelated existing sibling.
+          return false
+        }
+      } else {
+        // The key the previous item went in with, which is the key it came
+        // with unless a local sibling already answered to that one and the
+        // editor gave it a fresh one.
+        const previousKey = appliedKeys[index - 1]
+
+        if (previousKey !== undefined) {
+          const insertOperation: InsertOperation = {
             type: 'insert',
             path: [...arrayFieldPath, {_key: previousKey}],
             node: items[index] as Node,
             position: 'after',
-          }) || changed
-      } else if (firstItemIndex !== undefined) {
-        // An item with no `_key` to anchor the next one on sits where the
-        // previous round put it, one slot per item from the first item's
-        // index, so the next item goes `after` it. The slot past it names
-        // no sibling, and an insert there would be dropped.
-        const previousIndex = firstItemIndex + index - 1
-        changed =
-          editor.apply({
+          }
+          changed = editor.apply(insertOperation) || changed
+          appliedKeys[index] = insertOperation.node?._key
+        } else if (firstItemIndex !== undefined) {
+          // An item with no `_key` to anchor the next one on sits where the
+          // previous round put it, one slot per item from the first item's
+          // index, so the next item goes `after` it. The slot past it names
+          // no sibling, and an insert there would be dropped.
+          const previousIndex = firstItemIndex + index - 1
+          const insertOperation: InsertOperation = {
             type: 'insert',
             path: [...arrayFieldPath, previousIndex],
             node: items[index] as Node,
             position: 'after',
-          }) || changed
+          }
+          changed = editor.apply(insertOperation) || changed
+          appliedKeys[index] = insertOperation.node?._key
+        }
       }
+    }
+  } finally {
+    releaseArrivalKeys(editor)
+
+    if (position === 'replace') {
+      editor.applyContext.pop()
     }
   }
 
@@ -395,15 +436,14 @@ function getFirstItemIndex(
 }
 
 /**
- * The segment that addresses the item a `replace` insert replaces once the
- * items are inserted before it. An item key also carried by an inserted
- * item would address the inserted item, so the shifted index addresses it
- * instead.
+ * The item a `replace` insert removes once its items are inserted before
+ * it: the segment that addresses it after the inserts (the shifted index
+ * when an inserted item also carries its key) and its `_key`, if usable.
  */
-function getReplacedItemSegment(
+function getReplacedItem(
   value: Array<PortableTextBlock>,
   patch: InsertPatch,
-): KeyedSegment | number | undefined {
+): {segment: KeyedSegment | number; key: string | undefined} | undefined {
   const siblings = getValue(value, patch.path.slice(0, -1))
   const lastSegment = patch.path.at(-1)
 
@@ -426,13 +466,18 @@ function getReplacedItemSegment(
   }
 
   const replacedItem: unknown = siblings[index]
-  const key = isRecord(replacedItem) ? replacedItem['_key'] : undefined
+  const rawKey = isRecord(replacedItem) ? replacedItem['_key'] : undefined
+  const key = hasUsableKey(rawKey) ? rawKey : undefined
 
-  return hasUsableKey(key) &&
-    isAddressableByKey(siblings, key) &&
-    !patch.items.some((item) => isRecord(item) && item['_key'] === key)
-    ? {_key: key}
-    : index + patch.items.length
+  return {
+    key,
+    segment:
+      key !== undefined &&
+      isAddressableByKey(siblings, key) &&
+      !patch.items.some((item) => isRecord(item) && item['_key'] === key)
+        ? {_key: key}
+        : index + patch.items.length,
+  }
 }
 
 function setPatch(

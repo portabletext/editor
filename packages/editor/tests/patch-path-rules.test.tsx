@@ -200,28 +200,28 @@ describe.each([
 )
 
 describe.each([
-  {depth: 'at the root', wrap: atRoot, renamedKey: 'k3', copyOfBKey: 'k4'},
+  {depth: 'at the root', wrap: atRoot, renamedKey: 'k3', copyOfCKey: 'k4'},
   {
     depth: 'inside a callout',
     wrap: inCallout,
     renamedKey: 'k4',
-    copyOfBKey: 'k5',
+    copyOfCKey: 'k5',
   },
   {
     depth: 'inside a callout inside a callout',
     wrap: inNestedCallout,
     renamedKey: 'k5',
-    copyOfBKey: 'k6',
+    copyOfCKey: 'k6',
   },
   {
     depth: 'inside a field with its own sub-schema',
     wrap: inNote,
     renamedKey: 'k4',
-    copyOfBKey: 'k5',
+    copyOfCKey: 'k5',
   },
 ])(
   'remote patches $depth at a range Sanity resolves to two items sharing a `_key` land in the same places with the copy renamed',
-  ({wrap, renamedKey, copyOfBKey}) => {
+  ({wrap, renamedKey, copyOfCKey}) => {
     test('Scenario: an `unset` at the reversed range [3, 1] copies the two items between the bounds in before the start bound', async () => {
       const keyGenerator = createTestKeyGenerator()
       const {wrapValue, prefix} = wrap(keyGenerator)
@@ -311,7 +311,7 @@ describe.each([
             count: 4,
           },
           {
-            _key: copyOfBKey,
+            _key: renamedKey,
             _type: 'block',
             style: 'normal',
             markDefs: [],
@@ -319,7 +319,7 @@ describe.each([
             count: 4,
           },
           {
-            _key: renamedKey,
+            _key: copyOfCKey,
             _type: 'block',
             style: 'normal',
             markDefs: [],

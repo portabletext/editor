@@ -195,6 +195,43 @@ describe(transformOperation.name, () => {
       ])
     })
 
+    test('returns an operation on another sibling unchanged when a keyed replace item reuses its key', () => {
+      const keyGenerator = createTestKeyGenerator()
+      const blockKey = keyGenerator()
+      const replacedSpanKey = keyGenerator()
+      const editedSpanKey = keyGenerator()
+      const editor = createMockEditor([{_key: blockKey, _type: 'block'}])
+
+      const insertPatch: Patch = {
+        type: 'insert',
+        path: [{_key: blockKey}, 'children', {_key: replacedSpanKey}],
+        items: [{_key: editedSpanKey, _type: 'span', text: 'barbaz'}],
+        position: 'replace',
+      }
+
+      const insertTextOperation: EngineOperation = {
+        type: 'insert.text',
+        path: [{_key: blockKey}, 'children', {_key: editedSpanKey}],
+        offset: 3,
+        text: 'x',
+      }
+
+      const result = transformOperation(
+        editor,
+        insertPatch,
+        insertTextOperation,
+      )
+
+      expect(result).toEqual([
+        {
+          type: 'insert.text',
+          path: [{_key: blockKey}, 'children', {_key: editedSpanKey}],
+          offset: 3,
+          text: 'x',
+        },
+      ])
+    })
+
     test('returns an insert operation unchanged when only its sibling anchor is replaced', () => {
       const keyGenerator = createTestKeyGenerator()
       const anchorBlockKey = keyGenerator()

@@ -32,6 +32,7 @@ import {
   removeChildren,
 } from '../utils/modify'
 import {hasRemoteFrame} from './apply-context'
+import {takeFreshArrivalKey} from './fresh-arrival-keys'
 import {getSetInverse} from './get-set-inverse'
 import type {OperationTarget} from './operation-target'
 
@@ -105,6 +106,19 @@ export function applyOperation(
         ) {
           node = {...node, _key: editor.snapshot.context.keyGenerator()}
           op.node = node
+        } else {
+          // The arriving item may claim a key a local sibling already
+          // answers to. Renaming the local node would move the caret, the
+          // refs and every undo step that names it onto the collaborator's
+          // node, so the arrival takes a fresh key instead. The key it was
+          // given goes out as one `set` when the batch commits, by which
+          // time the node's index is final.
+          const freshKey = takeFreshArrivalKey(editor, children, node?._key)
+
+          if (freshKey !== undefined) {
+            node = {...node, _key: freshKey}
+            op.node = node
+          }
         }
 
         const index =

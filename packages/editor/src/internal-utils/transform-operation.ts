@@ -187,6 +187,14 @@ function insertPatchReplacesTarget(
 
   // A replace addressed by index can't be matched against a keyed path, but
   // an item that reuses the removed node's key now answers to that path.
+  // When `patch.path` already names a keyed node, that node is the only one
+  // the replace removes; an item carrying another sibling's key is renamed
+  // on arrival, leaving that sibling intact.
+  const lastSegment = patch.path[patch.path.length - 1]
+  if (typeof lastSegment !== 'number') {
+    return false
+  }
+
   const arrayFieldPath = patch.path.slice(0, -1)
 
   return patch.items.some(

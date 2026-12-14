@@ -3675,11 +3675,7 @@ describe('container normalization', () => {
         },
       ])
       expect(patches).toEqual([
-        {
-          type: 'set',
-          path: [{_key: tableKey}, 'rows', 1, '_key'],
-          value: 'k9',
-        },
+        {type: 'set', path: [1, 'rows', 1, '_key'], value: 'k9'},
       ])
     })
   })

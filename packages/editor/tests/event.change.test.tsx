@@ -891,7 +891,7 @@ describe('event.change', () => {
     })
     const changes = collectChanges(editor)
     const spanPath = [{_key: blockKey}, 'children', {_key: spanKey}]
-    const duplicateKeyPath = [{_key: blockKey}, 'children', 1, '_key']
+    const duplicateKeyPath = [0, 'children', 1, '_key']
     const duplicateSpan = {
       _type: 'span',
       _key: spanKey,
@@ -924,21 +924,14 @@ describe('event.change', () => {
             type: 'insert',
             path: spanPath,
             position: 'after',
-            node: duplicateSpan,
+            node: {...duplicateSpan, _key: 'k4'},
           },
         ],
       },
       {
         type: 'change',
         origin: 'local',
-        operations: [
-          {
-            type: 'set',
-            path: duplicateKeyPath,
-            value: 'k4',
-            inverse: {type: 'set', path: duplicateKeyPath, value: spanKey},
-          },
-        ],
+        operations: [{type: 'set', path: duplicateKeyPath, value: 'k4'}],
         patches: [{...set('k4', duplicateKeyPath), origin: 'local'}],
       },
     ])
@@ -2995,7 +2988,7 @@ test('Scenario: A `change` listener that edits on a remote `change` gets the loc
     text: 'bar',
     marks: ['strong'],
   }
-  const duplicateKeyPath = [{_key: blockKey}, 'children', 1, '_key']
+  const duplicateKeyPath = [0, 'children', 1, '_key']
 
   editor.send({
     type: 'apply',
@@ -3017,21 +3010,14 @@ test('Scenario: A `change` listener that edits on a remote `change` gets the loc
           type: 'insert',
           path: [{_key: blockKey}, 'children', {_key: spanKey}],
           position: 'after',
-          node: barSpan,
+          node: {...barSpan, _key: 'k4'},
         },
       ],
     },
     {
       type: 'change',
       origin: 'local',
-      operations: [
-        {
-          type: 'set',
-          path: duplicateKeyPath,
-          value: 'k4',
-          inverse: {type: 'set', path: duplicateKeyPath, value: spanKey},
-        },
-      ],
+      operations: [{type: 'set', path: duplicateKeyPath, value: 'k4'}],
       patches: [{...set('k4', duplicateKeyPath), origin: 'local'}],
     },
     {

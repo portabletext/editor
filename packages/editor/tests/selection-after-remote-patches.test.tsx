@@ -1,16 +1,29 @@
-import {diffMatchPatch, insert, set, unset} from '@portabletext/patches'
+import {
+  applyAll,
+  diffMatchPatch,
+  insert,
+  set,
+  unset,
+  type Patch,
+} from '@portabletext/patches'
 import {
   compileSchema,
   defineSchema,
   type PortableTextBlock,
 } from '@portabletext/schema'
 import {createTestKeyGenerator, toTextspec} from '@portabletext/test'
+import React from 'react'
 import {describe, expect, test, vi} from 'vitest'
 import {userEvent} from 'vitest/browser'
+import {pointRef} from '../src/engine/editor/point-ref'
+import {rangeRef} from '../src/engine/editor/range-ref'
 import {type Path} from '../src/engine/interfaces/path'
+import {EventListenerPlugin} from '../src/plugins/plugin.event-listener'
+import {InternalEditorEngineRefPlugin} from '../src/plugins/plugin.internal.editor-engine-ref'
 import {NodePlugin} from '../src/plugins/plugin.node'
 import {defineContainer} from '../src/renderers/renderer.types'
 import {createTestEditor} from '../src/test/vitest'
+import type {PortableTextEditorEngine} from '../src/types/editor-engine'
 import {whenTheCaretIsPutAfter} from '../test-utils/caret-placement'
 import {getSelectionAfterText} from '../test-utils/text-selection'
 
@@ -550,6 +563,129 @@ describe('Feature: Selection adjustment after remote patches', () => {
         },
       ])
       expect(editor.getSnapshot().context.selection).toEqual(afterBarSelection)
+    })
+  })
+
+  test('Scenario: Remote insert reusing the caret span key keeps selection, pointRef and rangeRef on the local span', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const engineRef = React.createRef<PortableTextEditorEngine>()
+    const emittedPatches: Array<Patch> = []
+    const initialValue = [
+      {
+        _type: 'block',
+        _key: blockKey,
+        style: 'normal',
+        markDefs: [],
+        children: [
+          {_type: 'span', _key: spanKey, text: 'foo', marks: ['strong']},
+        ],
+      },
+    ]
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: defineSchema({decorators: [{name: 'strong'}]}),
+      initialValue,
+      children: (
+        <>
+          <InternalEditorEngineRefPlugin ref={engineRef} />
+          <EventListenerPlugin
+            on={(event) => {
+              if (event.type === 'change' && event.origin === 'local') {
+                for (const changePatch of event.patches) {
+                  emittedPatches.push(changePatch)
+                }
+              }
+            }}
+          />
+        </>
+      ),
+    })
+    const spanPath = [{_key: blockKey}, 'children', {_key: spanKey}]
+    const end = {path: spanPath, offset: 3}
+
+    editor.send({type: 'focus'})
+    editor.send({type: 'select', at: {anchor: end, focus: end}})
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.selection).toEqual({
+        anchor: end,
+        focus: end,
+        backward: false,
+      })
+    })
+
+    const engine = engineRef.current!
+    const trackedPoint = pointRef(engine, end)
+    const trackedRange = rangeRef(engine, {
+      anchor: {path: spanPath, offset: 1},
+      focus: end,
+    })
+    const incoming: Array<Patch> = [
+      {
+        type: 'insert',
+        path: spanPath,
+        position: 'before',
+        origin: 'remote',
+        items: [{_type: 'span', _key: spanKey, text: 'bar', marks: []}],
+      },
+    ]
+
+    editor.send({type: 'apply', patches: incoming})
+
+    await vi.waitFor(() => {
+      expect({
+        value: editor.getSnapshot().context.value,
+        patches: emittedPatches,
+        replayed: applyAll(applyAll(initialValue, incoming), emittedPatches),
+      }).toEqual({
+        value: [
+          {
+            _type: 'block',
+            _key: blockKey,
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 'k4', text: 'bar', marks: []},
+              {_type: 'span', _key: spanKey, text: 'foo', marks: ['strong']},
+            ],
+          },
+        ],
+        patches: [
+          {
+            type: 'set',
+            path: [0, 'children', 0, '_key'],
+            value: 'k4',
+            origin: 'local',
+          },
+        ],
+        replayed: [
+          {
+            _type: 'block',
+            _key: blockKey,
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 'k4', text: 'bar', marks: []},
+              {_type: 'span', _key: spanKey, text: 'foo', marks: ['strong']},
+            ],
+          },
+        ],
+      })
+    })
+
+    expect({
+      selection: editor.getSnapshot().context.selection,
+      point: trackedPoint.unref(),
+      range: trackedRange.unref(),
+    }).toEqual({
+      selection: {anchor: end, focus: end, backward: false},
+      point: end,
+      range: {
+        anchor: {path: spanPath, offset: 1},
+        focus: end,
+      },
     })
   })
 })

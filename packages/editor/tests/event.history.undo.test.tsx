@@ -1303,6 +1303,1208 @@ describe('event.history.undo', () => {
     })
   })
 
+  describe.each([
+    {
+      position: 'before' as const,
+      freshKeyIndex: 0,
+      arrivedChildren: (spanKey: string) => [
+        {_type: 'span', _key: 'k4', text: 'barbaz', marks: []},
+        {_type: 'span', _key: spanKey, text: 'foox', marks: ['strong']},
+      ],
+      undoneChildren: (spanKey: string) => [
+        {_type: 'span', _key: 'k4', text: 'barbaz', marks: []},
+        {_type: 'span', _key: spanKey, text: 'foo', marks: ['strong']},
+      ],
+    },
+    {
+      position: 'after' as const,
+      freshKeyIndex: 1,
+      arrivedChildren: (spanKey: string) => [
+        {_type: 'span', _key: spanKey, text: 'foox', marks: ['strong']},
+        {_type: 'span', _key: 'k4', text: 'barbaz', marks: []},
+      ],
+      undoneChildren: (spanKey: string) => [
+        {_type: 'span', _key: spanKey, text: 'foo', marks: ['strong']},
+        {_type: 'span', _key: 'k4', text: 'barbaz', marks: []},
+      ],
+    },
+  ])(
+    'a collaborator inserts a span $position the edited one reusing its key',
+    ({position, freshKeyIndex, arrivedChildren, undoneChildren}) => {
+      test('Scenario: the arriving span takes a fresh key, undo removes only the local edit', async () => {
+        const keyGenerator = createTestKeyGenerator()
+        const blockKey = keyGenerator()
+        const spanKey = keyGenerator()
+        const patches: Array<Patch> = []
+        const {editor} = await createTestEditor({
+          keyGenerator,
+          schemaDefinition: defineSchema({decorators: [{name: 'strong'}]}),
+          initialValue: [
+            {
+              _type: 'block',
+              _key: blockKey,
+              style: 'normal',
+              markDefs: [],
+              children: [
+                {_type: 'span', _key: spanKey, text: 'foo', marks: ['strong']},
+              ],
+            },
+          ],
+          children: (
+            <EventListenerPlugin
+              on={(event) => {
+                if (event.type === 'change' && event.origin === 'local') {
+                  for (const changePatch of event.patches) {
+                    patches.push(changePatch)
+                  }
+                }
+              }}
+            />
+          ),
+        })
+        const spanPath = [{_key: blockKey}, 'children', {_key: spanKey}]
+        const end = {path: spanPath, offset: 3}
+
+        editor.send({type: 'focus'})
+        editor.send({type: 'select', at: {anchor: end, focus: end}})
+
+        await vi.waitFor(() => {
+          expect(editor.getSnapshot().context.selection).toEqual({
+            anchor: end,
+            focus: end,
+            backward: false,
+          })
+        })
+
+        editor.send({type: 'insert.text', text: 'x'})
+
+        await vi.waitFor(() => {
+          expect(getFirstBlock(editor.getSnapshot())?.node).toEqual({
+            _type: 'block',
+            _key: blockKey,
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: spanKey, text: 'foox', marks: ['strong']},
+            ],
+          })
+        })
+
+        const afterLocalEdit = [
+          {
+            _type: 'block',
+            _key: blockKey,
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: spanKey, text: 'foox', marks: ['strong']},
+            ],
+          },
+        ]
+        const incoming: Array<Patch> = [
+          {
+            type: 'insert',
+            path: spanPath,
+            position,
+            items: [{_type: 'span', _key: spanKey, text: 'barbaz', marks: []}],
+            origin: 'remote',
+          },
+        ]
+
+        editor.send({type: 'apply', patches: incoming})
+
+        await vi.waitFor(() => {
+          expect({
+            value: editor.getSnapshot().context.value,
+            patches,
+            replayed: applyAll(
+              applyAll(afterLocalEdit, incoming),
+              patches.slice(1),
+            ),
+          }).toEqual({
+            value: [
+              {
+                _type: 'block',
+                _key: blockKey,
+                style: 'normal',
+                markDefs: [],
+                children: arrivedChildren(spanKey),
+              },
+            ],
+            patches: [
+              {
+                type: 'diffMatchPatch',
+                path: [{_key: blockKey}, 'children', {_key: spanKey}, 'text'],
+                value: '@@ -1,3 +1,4 @@\n foo\n+x\n',
+                origin: 'local',
+              },
+              {
+                type: 'set',
+                path: [0, 'children', freshKeyIndex, '_key'],
+                value: 'k4',
+                origin: 'local',
+              },
+            ],
+            replayed: [
+              {
+                _type: 'block',
+                _key: blockKey,
+                style: 'normal',
+                markDefs: [],
+                children: arrivedChildren(spanKey),
+              },
+            ],
+          })
+        })
+
+        editor.send({type: 'history.undo'})
+
+        expect(editor.getSnapshot().context.value).toEqual([
+          {
+            _type: 'block',
+            _key: blockKey,
+            style: 'normal',
+            markDefs: [],
+            children: undoneChildren(spanKey),
+          },
+        ])
+      })
+    },
+  )
+
+  test('Scenario: Undo after a collaborator replaces another span with one reusing the edited span key', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const replacedKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const patches: Array<Patch> = []
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: defineSchema({
+        decorators: [{name: 'strong'}, {name: 'em'}],
+      }),
+      initialValue: [
+        {
+          _type: 'block',
+          _key: blockKey,
+          style: 'normal',
+          markDefs: [],
+          children: [
+            {_type: 'span', _key: replacedKey, text: 'baz', marks: ['em']},
+            {_type: 'span', _key: spanKey, text: 'foo', marks: ['strong']},
+          ],
+        },
+      ],
+      children: (
+        <EventListenerPlugin
+          on={(event) => {
+            if (event.type === 'change' && event.origin === 'local') {
+              for (const changePatch of event.patches) {
+                patches.push(changePatch)
+              }
+            }
+          }}
+        />
+      ),
+    })
+    const spanPath = [{_key: blockKey}, 'children', {_key: spanKey}]
+    const end = {path: spanPath, offset: 3}
+
+    editor.send({type: 'focus'})
+    editor.send({type: 'select', at: {anchor: end, focus: end}})
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.selection).toEqual({
+        anchor: end,
+        focus: end,
+        backward: false,
+      })
+    })
+
+    editor.send({type: 'insert.text', text: 'x'})
+
+    await vi.waitFor(() => {
+      expect(getFirstBlock(editor.getSnapshot())?.node).toEqual({
+        _type: 'block',
+        _key: blockKey,
+        style: 'normal',
+        markDefs: [],
+        children: [
+          {_type: 'span', _key: replacedKey, text: 'baz', marks: ['em']},
+          {_type: 'span', _key: spanKey, text: 'foox', marks: ['strong']},
+        ],
+      })
+    })
+
+    const afterLocalEdit = [
+      {
+        _type: 'block',
+        _key: blockKey,
+        style: 'normal',
+        markDefs: [],
+        children: [
+          {_type: 'span', _key: replacedKey, text: 'baz', marks: ['em']},
+          {_type: 'span', _key: spanKey, text: 'foox', marks: ['strong']},
+        ],
+      },
+    ]
+    const incoming: Array<Patch> = [
+      {
+        type: 'insert',
+        path: [{_key: blockKey}, 'children', {_key: replacedKey}],
+        position: 'replace',
+        items: [{_type: 'span', _key: spanKey, text: 'bar', marks: []}],
+        origin: 'remote',
+      },
+    ]
+
+    editor.send({type: 'apply', patches: incoming})
+
+    await vi.waitFor(() => {
+      expect({
+        value: editor.getSnapshot().context.value,
+        patches,
+        replayed: applyAll(
+          applyAll(afterLocalEdit, incoming),
+          patches.slice(1),
+        ),
+      }).toEqual({
+        value: [
+          {
+            _type: 'block',
+            _key: blockKey,
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 'k5', text: 'bar', marks: []},
+              {_type: 'span', _key: spanKey, text: 'foox', marks: ['strong']},
+            ],
+          },
+        ],
+        patches: [
+          {
+            type: 'diffMatchPatch',
+            path: [{_key: blockKey}, 'children', {_key: spanKey}, 'text'],
+            value: '@@ -1,3 +1,4 @@\n foo\n+x\n',
+            origin: 'local',
+          },
+          {
+            type: 'set',
+            path: [0, 'children', 0, '_key'],
+            value: 'k5',
+            origin: 'local',
+          },
+        ],
+        replayed: [
+          {
+            _type: 'block',
+            _key: blockKey,
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 'k5', text: 'bar', marks: []},
+              {_type: 'span', _key: spanKey, text: 'foox', marks: ['strong']},
+            ],
+          },
+        ],
+      })
+    })
+
+    editor.send({type: 'history.undo'})
+
+    expect(editor.getSnapshot().context.value).toEqual([
+      {
+        _type: 'block',
+        _key: blockKey,
+        style: 'normal',
+        markDefs: [],
+        children: [
+          {_type: 'span', _key: 'k5', text: 'bar', marks: []},
+          {_type: 'span', _key: spanKey, text: 'foo', marks: ['strong']},
+        ],
+      },
+    ])
+  })
+
+  test('Scenario: Undo after a collaborator replaces the span whose key it reuses keeps the arriving key', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const patches: Array<Patch> = []
+    const initialValue = [
+      {
+        _type: 'block',
+        _key: blockKey,
+        style: 'normal',
+        markDefs: [],
+        children: [
+          {_type: 'span', _key: spanKey, text: 'foo', marks: ['strong']},
+        ],
+      },
+    ]
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: defineSchema({decorators: [{name: 'strong'}]}),
+      initialValue,
+      children: (
+        <EventListenerPlugin
+          on={(event) => {
+            if (event.type === 'change' && event.origin === 'local') {
+              for (const changePatch of event.patches) {
+                patches.push(changePatch)
+              }
+            }
+          }}
+        />
+      ),
+    })
+    const incoming: Array<Patch> = [
+      {
+        type: 'insert',
+        path: [{_key: blockKey}, 'children', {_key: spanKey}],
+        position: 'replace',
+        items: [{_type: 'span', _key: spanKey, text: 'bar', marks: []}],
+        origin: 'remote',
+      },
+    ]
+
+    editor.send({type: 'apply', patches: incoming})
+
+    await vi.waitFor(() => {
+      expect({
+        value: editor.getSnapshot().context.value,
+        patches,
+        replayed: applyAll(applyAll(initialValue, incoming), patches),
+      }).toEqual({
+        value: [
+          {
+            _type: 'block',
+            _key: blockKey,
+            style: 'normal',
+            markDefs: [],
+            children: [{_type: 'span', _key: spanKey, text: 'bar', marks: []}],
+          },
+        ],
+        patches: [],
+        replayed: [
+          {
+            _type: 'block',
+            _key: blockKey,
+            style: 'normal',
+            markDefs: [],
+            children: [{_type: 'span', _key: spanKey, text: 'bar', marks: []}],
+          },
+        ],
+      })
+    })
+  })
+
+  test('Scenario: A later remote key set in the same batch leaves the editor nothing to emit', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const finalKey = keyGenerator()
+    const patches: Array<Patch> = []
+    const initialValue = [
+      {
+        _type: 'block',
+        _key: blockKey,
+        style: 'normal',
+        markDefs: [],
+        children: [
+          {_type: 'span', _key: spanKey, text: 'foo', marks: ['strong']},
+        ],
+      },
+    ]
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: defineSchema({decorators: [{name: 'strong'}]}),
+      initialValue,
+      children: (
+        <EventListenerPlugin
+          on={(event) => {
+            if (event.type === 'change' && event.origin === 'local') {
+              for (const changePatch of event.patches) {
+                patches.push(changePatch)
+              }
+            }
+          }}
+        />
+      ),
+    })
+    const incoming: Array<Patch> = [
+      {
+        type: 'insert',
+        path: [{_key: blockKey}, 'children', 0],
+        position: 'before',
+        items: [{_type: 'span', _key: spanKey, text: 'bar', marks: []}],
+        origin: 'remote',
+      },
+      {
+        type: 'set',
+        path: [{_key: blockKey}, 'children', 0, '_key'],
+        value: finalKey,
+        origin: 'remote',
+      },
+    ]
+
+    editor.send({type: 'apply', patches: incoming})
+
+    await vi.waitFor(() => {
+      expect({
+        value: editor.getSnapshot().context.value,
+        patches,
+        replayed: applyAll(applyAll(initialValue, incoming), patches),
+      }).toEqual({
+        value: [
+          {
+            _type: 'block',
+            _key: blockKey,
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: finalKey, text: 'bar', marks: []},
+              {_type: 'span', _key: spanKey, text: 'foo', marks: ['strong']},
+            ],
+          },
+        ],
+        patches: [],
+        replayed: [
+          {
+            _type: 'block',
+            _key: blockKey,
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: finalKey, text: 'bar', marks: []},
+              {_type: 'span', _key: spanKey, text: 'foo', marks: ['strong']},
+            ],
+          },
+        ],
+      })
+    })
+  })
+
+  test('Scenario: A removal later in the batch moves the emitted key set onto the index the node ends at', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const patches: Array<Patch> = []
+    const initialValue = [
+      {
+        _type: 'block',
+        _key: blockKey,
+        style: 'normal',
+        markDefs: [],
+        children: [
+          {_type: 'span', _key: spanKey, text: 'foo', marks: ['strong']},
+        ],
+      },
+    ]
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: defineSchema({decorators: [{name: 'strong'}]}),
+      initialValue,
+      children: (
+        <EventListenerPlugin
+          on={(event) => {
+            if (event.type === 'change' && event.origin === 'local') {
+              for (const changePatch of event.patches) {
+                patches.push(changePatch)
+              }
+            }
+          }}
+        />
+      ),
+    })
+    const incoming: Array<Patch> = [
+      {
+        type: 'set',
+        path: [],
+        value: [
+          {
+            _type: 'block',
+            _key: blockKey,
+            style: 'normal',
+            markDefs: [],
+            children: [{_type: 'span', _key: spanKey, text: 'baz', marks: []}],
+          },
+          {
+            _type: 'block',
+            _key: blockKey,
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: spanKey, text: 'foo', marks: ['strong']},
+            ],
+          },
+        ],
+        origin: 'remote',
+      },
+      {
+        type: 'insert',
+        path: [1, 'children', 0],
+        position: 'before',
+        items: [{_type: 'span', _key: spanKey, text: 'bar', marks: []}],
+        origin: 'remote',
+      },
+      {type: 'unset', path: [0], origin: 'remote'},
+    ]
+
+    editor.send({type: 'apply', patches: incoming})
+
+    await vi.waitFor(() => {
+      expect({
+        value: editor.getSnapshot().context.value,
+        patches,
+        replayed: applyAll(applyAll(initialValue, incoming), patches),
+      }).toEqual({
+        value: [
+          {
+            _type: 'block',
+            _key: blockKey,
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 'k4', text: 'bar', marks: []},
+              {_type: 'span', _key: spanKey, text: 'foo', marks: ['strong']},
+            ],
+          },
+        ],
+        patches: [
+          {
+            type: 'set',
+            path: [0, 'children', 0, '_key'],
+            value: 'k4',
+            origin: 'local',
+          },
+        ],
+        replayed: [
+          {
+            _type: 'block',
+            _key: blockKey,
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 'k4', text: 'bar', marks: []},
+              {_type: 'span', _key: spanKey, text: 'foo', marks: ['strong']},
+            ],
+          },
+        ],
+      })
+    })
+  })
+
+  test('Scenario: A fresh key colliding with another sibling is generated again so that sibling keeps its key', async () => {
+    const generator = createTestKeyGenerator()
+    const blockKey = generator()
+    const firstKey = generator()
+    const secondKey = generator()
+    let collide = false
+    const keyGenerator = () => {
+      if (collide) {
+        collide = false
+        return secondKey
+      }
+      return generator()
+    }
+    const patches: Array<Patch> = []
+    const initialValue = [
+      {
+        _type: 'block',
+        _key: blockKey,
+        style: 'normal',
+        markDefs: [],
+        children: [
+          {_type: 'span', _key: firstKey, text: 'foo', marks: ['strong']},
+          {_type: 'span', _key: secondKey, text: 'baz', marks: ['em']},
+        ],
+      },
+    ]
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: defineSchema({
+        decorators: [{name: 'strong'}, {name: 'em'}],
+      }),
+      initialValue,
+      children: (
+        <EventListenerPlugin
+          on={(event) => {
+            if (event.type === 'change' && event.origin === 'local') {
+              for (const changePatch of event.patches) {
+                patches.push(changePatch)
+              }
+            }
+          }}
+        />
+      ),
+    })
+
+    collide = true
+    const incoming: Array<Patch> = [
+      {
+        type: 'insert',
+        path: [{_key: blockKey}, 'children', 0],
+        position: 'before',
+        items: [{_type: 'span', _key: firstKey, text: 'bar', marks: []}],
+        origin: 'remote',
+      },
+    ]
+
+    editor.send({type: 'apply', patches: incoming})
+
+    await vi.waitFor(() => {
+      expect({
+        value: editor.getSnapshot().context.value,
+        patches,
+        replayed: applyAll(applyAll(initialValue, incoming), patches),
+      }).toEqual({
+        value: [
+          {
+            _type: 'block',
+            _key: blockKey,
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 'k5', text: 'bar', marks: []},
+              {_type: 'span', _key: firstKey, text: 'foo', marks: ['strong']},
+              {_type: 'span', _key: secondKey, text: 'baz', marks: ['em']},
+            ],
+          },
+        ],
+        patches: [
+          {
+            type: 'set',
+            path: [0, 'children', 0, '_key'],
+            value: 'k5',
+            origin: 'local',
+          },
+        ],
+        replayed: [
+          {
+            _type: 'block',
+            _key: blockKey,
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 'k5', text: 'bar', marks: []},
+              {_type: 'span', _key: firstKey, text: 'foo', marks: ['strong']},
+              {_type: 'span', _key: secondKey, text: 'baz', marks: ['em']},
+            ],
+          },
+        ],
+      })
+    })
+  })
+
+  test('Scenario: A multi-item insert whose first item reuses a sibling key lands whole and in order', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const lastSpanKey = keyGenerator()
+    const patches: Array<Patch> = []
+    const initialValue = [
+      {
+        _type: 'block',
+        _key: blockKey,
+        style: 'normal',
+        markDefs: [],
+        children: [
+          {_type: 'span', _key: spanKey, text: 'foo', marks: ['strong']},
+        ],
+      },
+    ]
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: defineSchema({
+        decorators: [{name: 'strong'}, {name: 'em'}],
+      }),
+      initialValue,
+      children: (
+        <EventListenerPlugin
+          on={(event) => {
+            if (event.type === 'change' && event.origin === 'local') {
+              for (const changePatch of event.patches) {
+                patches.push(changePatch)
+              }
+            }
+          }}
+        />
+      ),
+    })
+    const incoming: Array<Patch> = [
+      {
+        type: 'insert',
+        path: [{_key: blockKey}, 'children', {_key: spanKey}],
+        position: 'before',
+        items: [
+          {_type: 'span', _key: spanKey, text: 'bar', marks: []},
+          {_type: 'span', _key: lastSpanKey, text: 'baz', marks: ['em']},
+        ],
+        origin: 'remote',
+      },
+    ]
+
+    editor.send({type: 'apply', patches: incoming})
+
+    await vi.waitFor(() => {
+      expect({
+        value: editor.getSnapshot().context.value,
+        patches,
+        replayed: applyAll(applyAll(initialValue, incoming), patches),
+      }).toEqual({
+        value: [
+          {
+            _type: 'block',
+            _key: blockKey,
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 'k5', text: 'bar', marks: []},
+              {_type: 'span', _key: lastSpanKey, text: 'baz', marks: ['em']},
+              {_type: 'span', _key: spanKey, text: 'foo', marks: ['strong']},
+            ],
+          },
+        ],
+        patches: [
+          {
+            type: 'set',
+            path: [0, 'children', 0, '_key'],
+            value: 'k5',
+            origin: 'local',
+          },
+        ],
+        replayed: [
+          {
+            _type: 'block',
+            _key: blockKey,
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 'k5', text: 'bar', marks: []},
+              {_type: 'span', _key: lastSpanKey, text: 'baz', marks: ['em']},
+              {_type: 'span', _key: spanKey, text: 'foo', marks: ['strong']},
+            ],
+          },
+        ],
+      })
+    })
+  })
+
+  test('Scenario: A fresh key another block holds is generated again so the emitted set names the arrival alone', async () => {
+    const generator = createTestKeyGenerator()
+    const firstBlockKey = generator()
+    const firstSpanKey = generator()
+    const secondBlockKey = generator()
+    const secondSpanKey = generator()
+    let collide = false
+    const keyGenerator = () => {
+      if (collide) {
+        collide = false
+        return firstSpanKey
+      }
+      return generator()
+    }
+    const patches: Array<Patch> = []
+    const initialValue = [
+      {
+        _type: 'block',
+        _key: firstBlockKey,
+        style: 'normal',
+        markDefs: [],
+        children: [
+          {_type: 'span', _key: firstSpanKey, text: 'baz', marks: ['em']},
+        ],
+      },
+      {
+        _type: 'block',
+        _key: secondBlockKey,
+        style: 'normal',
+        markDefs: [],
+        children: [
+          {_type: 'span', _key: secondSpanKey, text: 'foo', marks: ['strong']},
+        ],
+      },
+    ]
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: defineSchema({
+        decorators: [{name: 'strong'}, {name: 'em'}],
+      }),
+      initialValue,
+      children: (
+        <EventListenerPlugin
+          on={(event) => {
+            if (event.type === 'change' && event.origin === 'local') {
+              for (const changePatch of event.patches) {
+                patches.push(changePatch)
+              }
+            }
+          }}
+        />
+      ),
+    })
+
+    collide = true
+    const incoming: Array<Patch> = [
+      {
+        type: 'insert',
+        path: [{_key: secondBlockKey}, 'children', 0],
+        position: 'before',
+        items: [{_type: 'span', _key: secondSpanKey, text: 'bar', marks: []}],
+        origin: 'remote',
+      },
+    ]
+
+    editor.send({type: 'apply', patches: incoming})
+
+    await vi.waitFor(() => {
+      expect({
+        value: editor.getSnapshot().context.value,
+        patches,
+        replayed: applyAll(applyAll(initialValue, incoming), patches),
+      }).toEqual({
+        value: [
+          {
+            _type: 'block',
+            _key: firstBlockKey,
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: firstSpanKey, text: 'baz', marks: ['em']},
+            ],
+          },
+          {
+            _type: 'block',
+            _key: secondBlockKey,
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 'k6', text: 'bar', marks: []},
+              {
+                _type: 'span',
+                _key: secondSpanKey,
+                text: 'foo',
+                marks: ['strong'],
+              },
+            ],
+          },
+        ],
+        patches: [
+          {
+            type: 'set',
+            path: [1, 'children', 0, '_key'],
+            value: 'k6',
+            origin: 'local',
+          },
+        ],
+        replayed: [
+          {
+            _type: 'block',
+            _key: firstBlockKey,
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: firstSpanKey, text: 'baz', marks: ['em']},
+            ],
+          },
+          {
+            _type: 'block',
+            _key: secondBlockKey,
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: 'k6', text: 'bar', marks: []},
+              {
+                _type: 'span',
+                _key: secondSpanKey,
+                text: 'foo',
+                marks: ['strong'],
+              },
+            ],
+          },
+        ],
+      })
+    })
+  })
+
+  test('Scenario: A fresh key a descendant of another arriving item holds is generated again so the emitted set names the arrival alone', async () => {
+    const generator = createTestKeyGenerator()
+    const localBlockKey = generator()
+    const localSpanKey = generator()
+    const firstArrivalKey = generator()
+    const firstArrivalSpanKey = generator()
+    const secondArrivalSpanKey = generator()
+    let collide = false
+    const keyGenerator = () => {
+      if (collide) {
+        collide = false
+        return firstArrivalSpanKey
+      }
+      return generator()
+    }
+    const patches: Array<Patch> = []
+    const initialValue = [
+      {
+        _type: 'block',
+        _key: localBlockKey,
+        style: 'normal',
+        markDefs: [],
+        children: [{_type: 'span', _key: localSpanKey, text: 'foo', marks: []}],
+      },
+    ]
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      initialValue,
+      children: (
+        <EventListenerPlugin
+          on={(event) => {
+            if (event.type === 'change' && event.origin === 'local') {
+              for (const changePatch of event.patches) {
+                patches.push(changePatch)
+              }
+            }
+          }}
+        />
+      ),
+    })
+
+    collide = true
+    const incoming: Array<Patch> = [
+      {
+        type: 'insert',
+        path: [0],
+        position: 'before',
+        items: [
+          {
+            _type: 'block',
+            _key: firstArrivalKey,
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {
+                _type: 'span',
+                _key: firstArrivalSpanKey,
+                text: 'bar',
+                marks: [],
+              },
+            ],
+          },
+          {
+            _type: 'block',
+            _key: localBlockKey,
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {
+                _type: 'span',
+                _key: secondArrivalSpanKey,
+                text: 'baz',
+                marks: [],
+              },
+            ],
+          },
+        ],
+        origin: 'remote',
+      },
+    ]
+
+    editor.send({type: 'apply', patches: incoming})
+
+    await vi.waitFor(() => {
+      expect({
+        value: editor.getSnapshot().context.value,
+        patches,
+        replayed: applyAll(applyAll(initialValue, incoming), patches),
+      }).toEqual({
+        value: [
+          {
+            _type: 'block',
+            _key: firstArrivalKey,
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {
+                _type: 'span',
+                _key: firstArrivalSpanKey,
+                text: 'bar',
+                marks: [],
+              },
+            ],
+          },
+          {
+            _type: 'block',
+            _key: 'k7',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {
+                _type: 'span',
+                _key: secondArrivalSpanKey,
+                text: 'baz',
+                marks: [],
+              },
+            ],
+          },
+          {
+            _type: 'block',
+            _key: localBlockKey,
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: localSpanKey, text: 'foo', marks: []},
+            ],
+          },
+        ],
+        patches: [
+          {
+            type: 'set',
+            path: [1, '_key'],
+            value: 'k7',
+            origin: 'local',
+          },
+        ],
+        replayed: [
+          {
+            _type: 'block',
+            _key: firstArrivalKey,
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {
+                _type: 'span',
+                _key: firstArrivalSpanKey,
+                text: 'bar',
+                marks: [],
+              },
+            ],
+          },
+          {
+            _type: 'block',
+            _key: 'k7',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {
+                _type: 'span',
+                _key: secondArrivalSpanKey,
+                text: 'baz',
+                marks: [],
+              },
+            ],
+          },
+          {
+            _type: 'block',
+            _key: localBlockKey,
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: localSpanKey, text: 'foo', marks: []},
+            ],
+          },
+        ],
+      })
+    })
+  })
+
+  describe.each([{failingCall: 1}, {failingCall: 2}])(
+    'the key generator fails on arrival $failingCall of a two-item remote insert',
+    ({failingCall}) => {
+      test('Scenario: the whole insert stays out and nothing is emitted', async () => {
+        const generator = createTestKeyGenerator()
+        const blockKey = generator()
+        const spanKey = generator()
+        let arrivalKeyCalls = 0
+        let arrivalKeysWanted = false
+        const keyGenerator = () => {
+          if (arrivalKeysWanted) {
+            arrivalKeyCalls++
+            if (arrivalKeyCalls === failingCall) {
+              throw new Error('key generator failure')
+            }
+          }
+          return generator()
+        }
+        const patches: Array<Patch> = []
+        const initialValue = [
+          {
+            _type: 'block',
+            _key: blockKey,
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: spanKey, text: 'foo', marks: ['strong']},
+            ],
+          },
+        ]
+        const {editor} = await createTestEditor({
+          keyGenerator,
+          schemaDefinition: defineSchema({
+            decorators: [{name: 'strong'}, {name: 'em'}],
+          }),
+          initialValue,
+          children: (
+            <EventListenerPlugin
+              on={(event) => {
+                if (event.type === 'change' && event.origin === 'local') {
+                  for (const changePatch of event.patches) {
+                    patches.push(changePatch)
+                  }
+                }
+              }}
+            />
+          ),
+        })
+        const consoleError = vi
+          .spyOn(console, 'error')
+          .mockImplementation(() => {})
+        onTestFinished(() => {
+          consoleError.mockRestore()
+        })
+
+        arrivalKeysWanted = true
+        editor.send({
+          type: 'apply',
+          patches: [
+            {
+              type: 'insert',
+              path: [{_key: blockKey}, 'children', 0],
+              position: 'before',
+              items: [
+                {_type: 'span', _key: spanKey, text: 'bar', marks: []},
+                {_type: 'span', _key: spanKey, text: 'baz', marks: ['em']},
+              ],
+              origin: 'remote',
+            },
+          ],
+        })
+
+        await vi.waitFor(() => {
+          expect(arrivalKeyCalls).toEqual(failingCall)
+        })
+        arrivalKeysWanted = false
+
+        expect({
+          value: editor.getSnapshot().context.value,
+          patches,
+        }).toEqual({
+          value: [
+            {
+              _type: 'block',
+              _key: blockKey,
+              style: 'normal',
+              markDefs: [],
+              children: [
+                {_type: 'span', _key: spanKey, text: 'foo', marks: ['strong']},
+              ],
+            },
+          ],
+          patches: [],
+        })
+      })
+    },
+  )
+
   test('Scenario: Undo after a collaborator replaces the edited span with a new one', async () => {
     const keyGenerator = createTestKeyGenerator()
     const blockKey = keyGenerator()

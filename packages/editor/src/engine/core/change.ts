@@ -1,6 +1,7 @@
 import type {Patch} from '@portabletext/patches'
 import type {Editor} from '../interfaces/editor'
 import {isPlaceholder} from './apply-context'
+import {reconcileFreshArrivalKeys} from './fresh-arrival-keys'
 import type {OperationEvent} from './operation-channel'
 
 /**
@@ -40,6 +41,18 @@ export type Change = {
   entries: Array<ChangeEntry>
   entryByEvent: Map<OperationEvent, ChangeEntry>
   committed: boolean
+  /**
+   * The keys the editor gave nodes arriving in this change whose own
+   * `_key` was already spoken for, reconciled against the finished tree
+   * when the change commits. See `fresh-arrival-keys.ts`.
+   */
+  freshArrivalKeys?: Array<string>
+  /**
+   * The keys the remote insert in flight generated up front for the items
+   * that will need one, so no item lands before every key exists. Handed
+   * out in item order and dropped when the insert returns.
+   */
+  reservedArrivalKeys?: Array<string>
 }
 
 export type ChangeListener = (change: Change) => void
@@ -140,6 +153,10 @@ export function commitChange(editor: Editor, change: Change): void {
   if (change.committed) {
     return
   }
+
+  // Still open, so the sets it applies join this change and go out with
+  // it. They address nodes by index, which only the finished tree fixes.
+  reconcileFreshArrivalKeys(editor)
 
   change.committed = true
 

@@ -846,19 +846,18 @@ describe('RangeDecorations', () => {
         .toBeInTheDocument(),
     )
 
-    // The remote insert lands a second span with the same key as the
-    // first, so the engine's duplicate-key fix re-mints the duplicate.
-    // That repair is what moves the decoration, and it must report the
-    // origin of the change that triggered it: `remote`, not the repair's
-    // own executor.
+    // The remote set lands two spans with the same key, so the engine's
+    // duplicate-key fix re-mints the second one. That repair is what moves
+    // the decoration, and it must report the origin of the change that
+    // triggered it: `remote`, not the repair's own executor.
     editor.send({
       type: 'apply',
       patches: [
         {
-          type: 'insert',
-          path: [{_key: blockKey}, 'children', {_key: spanKey}],
-          position: 'after',
-          items: [
+          type: 'set',
+          path: [{_key: blockKey}, 'children'],
+          value: [
+            {_type: 'span', _key: spanKey, text: 'foo', marks: []},
             {_type: 'span', _key: spanKey, text: 'bar', marks: ['strong']},
           ],
           origin: 'remote',

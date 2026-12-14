@@ -14,6 +14,7 @@ export type ApplyContextFrame =
   | {kind: 'redo'}
   | {kind: 'normalization'}
   | {kind: 'placeholder'}
+  | {kind: 'replace'; replacedKey: string | undefined}
 
 /**
  * Reduces the frame stack to an `OperationOrigin` by fixed precedence
@@ -63,6 +64,24 @@ export function isInNormalization(
   frames: ReadonlyArray<ApplyContextFrame>,
 ): boolean {
   return frames.some((frame) => frame.kind === 'normalization')
+}
+
+/**
+ * The `_key` of the item the enclosing `replace` insert removes, or
+ * `undefined` outside a `replace` or when the replaced item has no key.
+ * A colliding arrival sharing only that key loses its duplicate as soon
+ * as the removal lands.
+ */
+export function getReplacedKey(
+  frames: ReadonlyArray<ApplyContextFrame>,
+): string | undefined {
+  for (let index = frames.length - 1; index >= 0; index--) {
+    const frame = frames[index]!
+    if (frame.kind === 'replace') {
+      return frame.replacedKey
+    }
+  }
+  return undefined
 }
 
 /**
