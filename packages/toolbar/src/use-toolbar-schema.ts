@@ -11,8 +11,8 @@ import {
   type ListSchemaType,
   type StyleSchemaType,
 } from '@portabletext/editor'
-import {getUnionSchema} from '@portabletext/editor/traversal'
 import type {KeyboardShortcut} from '@portabletext/keyboard-shortcuts'
+import {getUnionSchema} from '@portabletext/traversal'
 
 /**
  * @beta
