@@ -1109,6 +1109,9 @@ importers:
 
   packages/plugin-input-rule:
     dependencies:
+      '@portabletext/traversal':
+        specifier: workspace:^
+        version: link:../traversal
       '@xstate/react':
         specifier: 'catalog:'
         version: 6.1.0(@types/react@19.2.17)(react@19.3.1)(xstate@5.33.2)
