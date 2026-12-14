@@ -891,6 +891,9 @@ importers:
       '@portabletext/plugin-input-rule':
         specifier: workspace:^
         version: link:../plugin-input-rule
+      '@portabletext/traversal':
+        specifier: workspace:^
+        version: link:../traversal
     devDependencies:
       '@portabletext/editor':
         specifier: workspace:*
