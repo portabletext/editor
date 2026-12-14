@@ -18,7 +18,7 @@ Inserting the span alone is enough when the insert runs from a picker's `onSelec
 ```tsx
 import type {Path} from '@portabletext/editor'
 import {defineBehavior, raise} from '@portabletext/editor/behaviors'
-import {getSibling} from '@portabletext/editor/traversal'
+import {getSibling} from '@portabletext/traversal'
 
 export function insertInlineObjectWithCaretAfter(config: {
   blockPath: Path
