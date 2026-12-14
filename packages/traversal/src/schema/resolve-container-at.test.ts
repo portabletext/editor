@@ -14,6 +14,7 @@ import {
   resolveTestbedContainers,
   tableContainers,
 } from '../traversal/node-traversal-testbed'
+import {getEnclosingContainer} from './get-enclosing-container'
 import {isEditableContainer} from './is-editable-container'
 import {resolveContainerAt} from './resolve-container-at'
 
@@ -415,6 +416,305 @@ describe(isEditableContainer.name, () => {
 
     test('a block object at an index after a container is not an editable container', () => {
       expect(isEditableContainer(boxThenImage, [1])).toEqual(false)
+    })
+  })
+})
+
+describe(getEnclosingContainer.name, () => {
+  const schema = compileSchema(
+    defineSchema({
+      blockObjects: [
+        {
+          name: 'table',
+          fields: [
+            {
+              name: 'rows',
+              type: 'array',
+              of: [
+                {
+                  type: 'object',
+                  name: 'row',
+                  fields: [
+                    {
+                      name: 'cells',
+                      type: 'array',
+                      of: [
+                        {
+                          type: 'object',
+                          name: 'cell',
+                          fields: [
+                            {
+                              name: 'content',
+                              type: 'array',
+                              of: [{type: 'block'}],
+                            },
+                          ],
+                        },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    }),
+  )
+  const containers = resolveTestbedContainers(schema, [
+    defineContainer({type: 'table', arrayField: 'rows'}),
+    defineContainer({type: 'row', arrayField: 'cells'}),
+    defineContainer({type: 'cell', arrayField: 'content'}),
+  ])
+  const keyGenerator = createTestKeyGenerator()
+  const tableKey = keyGenerator()
+  const rowKey = keyGenerator()
+  const cellKey = keyGenerator()
+  const blockKey = keyGenerator()
+  const spanKey = keyGenerator()
+  const rootBlockKey = keyGenerator()
+  const rootSpanKey = keyGenerator()
+  const snapshot = createTestSnapshot({
+    context: {
+      schema,
+      containers,
+      value: [
+        {
+          _type: 'table',
+          _key: tableKey,
+          rows: [
+            {
+              _type: 'row',
+              _key: rowKey,
+              cells: [
+                {
+                  _type: 'cell',
+                  _key: cellKey,
+                  content: [
+                    {
+                      _type: 'block',
+                      _key: blockKey,
+                      children: [
+                        {_type: 'span', _key: spanKey, text: 'foo', marks: []},
+                      ],
+                      markDefs: [],
+                      style: 'normal',
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+        {
+          _type: 'block',
+          _key: rootBlockKey,
+          children: [
+            {_type: 'span', _key: rootSpanKey, text: 'bar', marks: []},
+          ],
+          markDefs: [],
+          style: 'normal',
+        },
+      ] as never,
+    },
+  })
+
+  test('a span gets the container holding its text block, not the text block', () => {
+    expect(
+      getEnclosingContainer(snapshot, [
+        {_key: tableKey},
+        'rows',
+        {_key: rowKey},
+        'cells',
+        {_key: cellKey},
+        'content',
+        {_key: blockKey},
+        'children',
+        {_key: spanKey},
+      ]),
+    ).toEqual({
+      of: [
+        {
+          type: 'block',
+          annotations: [],
+          decorators: [],
+          inlineObjects: [],
+          lists: [],
+          styles: [{name: 'normal', title: 'Normal', value: 'normal'}],
+        },
+      ],
+      path: [
+        {_key: tableKey},
+        'rows',
+        {_key: rowKey},
+        'cells',
+        {_key: cellKey},
+      ],
+    })
+  })
+
+  test('a text block gets the container holding it', () => {
+    expect(
+      getEnclosingContainer(snapshot, [
+        {_key: tableKey},
+        'rows',
+        {_key: rowKey},
+        'cells',
+        {_key: cellKey},
+        'content',
+        {_key: blockKey},
+      ]),
+    ).toEqual({
+      of: [
+        {
+          type: 'block',
+          annotations: [],
+          decorators: [],
+          inlineObjects: [],
+          lists: [],
+          styles: [{name: 'normal', title: 'Normal', value: 'normal'}],
+        },
+      ],
+      path: [
+        {_key: tableKey},
+        'rows',
+        {_key: rowKey},
+        'cells',
+        {_key: cellKey},
+      ],
+    })
+  })
+
+  test('a container registered inside another gets the container above it', () => {
+    expect(
+      getEnclosingContainer(snapshot, [
+        {_key: tableKey},
+        'rows',
+        {_key: rowKey},
+        'cells',
+        {_key: cellKey},
+      ]),
+    ).toEqual({
+      of: [
+        {
+          type: 'object',
+          name: 'cell',
+          fields: [
+            {
+              name: 'content',
+              type: 'array',
+              of: [
+                {
+                  type: 'block',
+                  annotations: [],
+                  decorators: [],
+                  inlineObjects: [],
+                  lists: [],
+                  styles: [{name: 'normal', title: 'Normal', value: 'normal'}],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+      path: [{_key: tableKey}, 'rows', {_key: rowKey}],
+    })
+  })
+
+  test('a node at the document root has no enclosing container', () => {
+    expect(getEnclosingContainer(snapshot, [{_key: tableKey}])).toEqual(
+      undefined,
+    )
+    expect(
+      getEnclosingContainer(snapshot, [
+        {_key: rootBlockKey},
+        'children',
+        {_key: rootSpanKey},
+      ]),
+    ).toEqual(undefined)
+  })
+
+  test('a path that names no node has no enclosing container', () => {
+    expect(getEnclosingContainer(snapshot, [{_key: 'missing'}])).toEqual(
+      undefined,
+    )
+    expect(getEnclosingContainer(snapshot, [])).toEqual(undefined)
+  })
+
+  test('a span inside a text block the container field renames gets the container', () => {
+    const renamingSchema = compileSchema(
+      defineSchema({
+        blockObjects: [
+          {
+            name: 'callout',
+            fields: [
+              {
+                name: 'content',
+                type: 'array',
+                of: [{type: 'block', name: 'paragraph'}],
+              },
+            ],
+          },
+        ],
+      }),
+    )
+    const renamingContainers = resolveTestbedContainers(renamingSchema, [
+      defineContainer({type: 'callout', arrayField: 'content'}),
+    ])
+    const renamingKeyGenerator = createTestKeyGenerator()
+    const calloutKey = renamingKeyGenerator()
+    const paragraphKey = renamingKeyGenerator()
+    const paragraphSpanKey = renamingKeyGenerator()
+    const renamingSnapshot = createTestSnapshot({
+      context: {
+        schema: renamingSchema,
+        containers: renamingContainers,
+        value: [
+          {
+            _type: 'callout',
+            _key: calloutKey,
+            content: [
+              {
+                _type: 'paragraph',
+                _key: paragraphKey,
+                children: [
+                  {
+                    _type: 'span',
+                    _key: paragraphSpanKey,
+                    text: 'foo',
+                    marks: [],
+                  },
+                ],
+                markDefs: [],
+                style: 'normal',
+              },
+            ],
+          },
+        ] as never,
+      },
+    })
+
+    expect(
+      getEnclosingContainer(renamingSnapshot, [
+        {_key: calloutKey},
+        'content',
+        {_key: paragraphKey},
+        'children',
+        {_key: paragraphSpanKey},
+      ]),
+    ).toEqual({
+      of: [
+        {
+          type: 'block',
+          name: 'paragraph',
+          annotations: [],
+          decorators: [],
+          inlineObjects: [],
+          lists: [],
+          styles: [{name: 'normal', title: 'Normal', value: 'normal'}],
+        },
+      ],
+      path: [{_key: calloutKey}],
     })
   })
 })

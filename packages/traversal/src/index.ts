@@ -20,6 +20,7 @@ export type {
   RegisteredContainer,
   RegisteredPositional,
 } from './schema/container-types'
+export {getEnclosingContainer} from './schema/get-enclosing-container'
 export {comparePoints} from './traversal/compare-points'
 export {getAncestor} from './traversal/get-ancestor'
 export {getAncestors} from './traversal/get-ancestors'

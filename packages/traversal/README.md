@@ -257,6 +257,26 @@ getContainer(snapshot, [{_key: 'i1'}])
 // undefined
 ```
 
+### `getEnclosingContainer`
+
+Gets the registered container a path sits inside, with the `of` of the field that holds the node: the schema definitions that field accepts. Text blocks and spans on the way up are skipped, so a span gets the container holding its text block. Returns `undefined` at the document root, and for a path with no registered container above it.
+
+```ts continue
+import {getEnclosingContainer} from '@portabletext/traversal'
+
+getEnclosingContainer(snapshot, [
+  {_key: 'c1'},
+  'content',
+  {_key: 'b2'},
+  'children',
+  {_key: 's2'},
+])
+// {of: [{type: 'block', styles: [...], ...}], path: [{_key: 'c1'}]}
+
+getEnclosingContainer(snapshot, [{_key: 'b1'}])
+// undefined
+```
+
 ## Relatives
 
 ### `getParent`
