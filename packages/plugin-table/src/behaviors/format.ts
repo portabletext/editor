@@ -7,8 +7,8 @@ import {
   isActiveListItem,
   isActiveStyle,
 } from '@portabletext/editor/selectors'
-import {getPathSubSchema} from '@portabletext/editor/traversal'
 import {isEqualSelectionPoints} from '@portabletext/editor/utils'
+import {getPathSubSchema} from '@portabletext/traversal'
 import {cellEndPoint, cellStartPoint} from '../cell-points'
 import {memberCells, resolveTableSelection} from '../get-table-selection'
 import type {TableConfig} from '../table-config'

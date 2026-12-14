@@ -6,8 +6,8 @@ import type {
 } from '@portabletext/editor'
 import {defineBehavior, raise} from '@portabletext/editor/behaviors'
 import {isSelectionCollapsed} from '@portabletext/editor/selectors'
-import {getPathSubSchema} from '@portabletext/editor/traversal'
 import {getBlockEndPoint, getBlockStartPoint} from '@portabletext/editor/utils'
+import {getPathSubSchema} from '@portabletext/traversal'
 import {getTableSelection} from '../get-table-selection'
 import {resolveCell} from '../resolve-cell'
 import {

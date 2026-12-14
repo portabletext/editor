@@ -3,12 +3,8 @@ import type {
   EditorSnapshot,
   Path,
 } from '@portabletext/editor'
-import {
-  getBlock,
-  getFirstChild,
-  getLastChild,
-} from '@portabletext/editor/traversal'
 import {getBlockEndPoint, getBlockStartPoint} from '@portabletext/editor/utils'
+import {getBlock, getFirstChild, getLastChild} from '@portabletext/traversal'
 
 /** The point at the start of the cell's first block. */
 export function cellStartPoint(

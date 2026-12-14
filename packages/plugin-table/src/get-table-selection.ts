@@ -1,5 +1,5 @@
 import type {EditorSnapshot, Path} from '@portabletext/editor'
-import {getEnclosingBlock} from '@portabletext/editor/traversal'
+import {getEnclosingBlock} from '@portabletext/traversal'
 import type {CellNode, TableNode, TableSelection} from './behaviors/types'
 import {resolveCell} from './resolve-cell'
 import {

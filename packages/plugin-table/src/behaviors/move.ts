@@ -1,6 +1,6 @@
 import type {EditorSelection, Path} from '@portabletext/editor'
 import {defineBehavior, raise} from '@portabletext/editor/behaviors'
-import {getEnclosingBlock, getParent} from '@portabletext/editor/traversal'
+import {getEnclosingBlock, getParent} from '@portabletext/traversal'
 import {
   createTableGuards,
   rowCells,

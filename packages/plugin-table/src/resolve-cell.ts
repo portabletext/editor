@@ -1,5 +1,5 @@
 import type {EditorSnapshot, Path} from '@portabletext/editor'
-import {getEnclosingBlock, getParent} from '@portabletext/editor/traversal'
+import {getEnclosingBlock, getParent} from '@portabletext/traversal'
 import type {CellNode, RowNode, TableNode} from './behaviors/types'
 import {
   createTableGuards,

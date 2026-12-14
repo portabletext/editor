@@ -1,7 +1,7 @@
 import {defineContainer, defineSchema} from '@portabletext/editor'
 import {createTestEditor} from '@portabletext/editor/test/vitest'
-import {getUnionSchema} from '@portabletext/editor/traversal'
 import {createTestKeyGenerator} from '@portabletext/test'
+import {getUnionSchema} from '@portabletext/traversal'
 import {describe, expect, onTestFinished, test, vi} from 'vitest'
 import {userEvent} from 'vitest/browser'
 import {defineTable} from './define-table'

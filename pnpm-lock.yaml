@@ -1359,6 +1359,9 @@ importers:
       '@portabletext/keyboard-shortcuts':
         specifier: workspace:^
         version: link:../keyboard-shortcuts
+      '@portabletext/traversal':
+        specifier: workspace:^
+        version: link:../traversal
     devDependencies:
       '@portabletext/editor':
         specifier: workspace:*
