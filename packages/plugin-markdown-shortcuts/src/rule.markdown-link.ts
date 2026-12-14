@@ -1,10 +1,10 @@
 import type {EditorContext} from '@portabletext/editor'
 import {raise, type BehaviorAction} from '@portabletext/editor/behaviors'
-import {getPathSubSchema} from '@portabletext/editor/traversal'
 import {
   defineInputRule,
   type InputRuleGuard,
 } from '@portabletext/plugin-input-rule'
+import {getPathSubSchema} from '@portabletext/traversal'
 import type {ObjectWithOptionalKey} from './behavior.markdown-shortcuts'
 
 export function createMarkdownLinkRule(config: {

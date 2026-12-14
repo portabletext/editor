@@ -1,8 +1,8 @@
 import type {EditorContext} from '@portabletext/editor'
 import {raise} from '@portabletext/editor/behaviors'
 import {getPreviousInlineObject} from '@portabletext/editor/selectors'
-import {getPathSubSchema} from '@portabletext/editor/traversal'
 import {defineInputRule} from '@portabletext/plugin-input-rule'
+import {getPathSubSchema} from '@portabletext/traversal'
 
 export function createUnorderedListRule(config: {
   unorderedList: ({
