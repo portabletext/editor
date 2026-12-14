@@ -13,6 +13,7 @@ import {pointEquals} from '../engine/point/point-equals'
 import {rangeEdges} from '../engine/range/range-edges'
 import {acceptsTextBlock} from '../schema/accepts-text-block'
 import type {PortableTextEditorEngine} from '../types/editor-engine'
+import {isValidFieldPoint} from './field-point'
 
 /**
  * Find every container that is fully covered by `range`, walking up
@@ -34,14 +35,17 @@ import type {PortableTextEditorEngine} from '../types/editor-engine'
 export function getFullyCoveredContainers(
   editor: PortableTextEditorEngine,
   range: Range,
+  options: {collapsedInput: boolean},
 ): {start: Path | undefined; end: Path | undefined} {
   const [start, end] = rangeEdges(range, editor.snapshot.context)
   return {
     start: getAncestor(editor.snapshot, start.path, {
-      match: (node, path) => isFullyCovered(editor, node, path, start, end),
+      match: (node, path) =>
+        isFullyCovered(editor, node, path, start, end, options.collapsedInput),
     })?.path,
     end: getAncestor(editor.snapshot, end.path, {
-      match: (node, path) => isFullyCovered(editor, node, path, start, end),
+      match: (node, path) =>
+        isFullyCovered(editor, node, path, start, end, options.collapsedInput),
     })?.path,
   }
 }
@@ -52,6 +56,7 @@ function isFullyCovered(
   path: Path,
   rangeStart: Point,
   rangeEnd: Point,
+  collapsedInput: boolean,
 ): boolean {
   if (
     getContainer(editor.snapshot, path) === undefined ||
@@ -83,6 +88,17 @@ function isFullyCovered(
     pointEquals(rangeEnd, containerEnd) &&
     fieldAcceptsTextBlock(editor, node, path)
   ) {
+    return false
+  }
+
+  if (
+    collapsedInput &&
+    pointEquals(containerStart, containerEnd) &&
+    isValidFieldPoint(editor.snapshot, containerStart)
+  ) {
+    // The container's whole extent is the empty field the caret sits in, so
+    // the expanded range covers no content of it and the keystroke means
+    // "delete from here", not "delete this". Preserve the shell.
     return false
   }
 

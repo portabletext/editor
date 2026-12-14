@@ -7,6 +7,7 @@ import {
   isLeafObject,
   pathEquals,
 } from '@portabletext/traversal'
+import {fieldPointAt} from '../../internal-utils/field-point'
 import type {Editor} from '../interfaces/editor'
 import type {Location} from '../interfaces/location'
 import type {Point} from '../interfaces/point'
@@ -57,6 +58,16 @@ export function* positions(
    * We only maintain a window of one blockText and one leafText because
    * a block node always appears before all of its leaf nodes.
    */
+
+  // `getNodes` yields descendants, so the document root never shows up in
+  // the walk below. While the value is empty its field point is the only
+  // position the document has.
+  const rootFieldPoint = fieldPointAt(editor.snapshot, [])
+
+  if (rootFieldPoint) {
+    yield rootFieldPoint
+    return
+  }
 
   const editorRange = range(editor, at)
   const [start, end] = rangeEdges(editorRange, editor.snapshot.context)
@@ -150,6 +161,14 @@ export function* positions(
 
       // Editable containers aren't leaf positions — descend into them.
       if (getContainer(editor.snapshot, nodePath) !== undefined) {
+        const fieldPoint = fieldPointAt(editor.snapshot, nodePath)
+
+        if (fieldPoint) {
+          // There is nothing to descend into, and the empty field is a
+          // caret position of its own.
+          yield fieldPoint
+        }
+
         continue
       }
       yield {path: nodePath, offset: 0}
