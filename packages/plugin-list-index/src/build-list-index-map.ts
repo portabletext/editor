@@ -3,8 +3,8 @@ import type {
   Path,
   RegisteredContainer,
 } from '@portabletext/editor'
-import {getContainerChildren} from '@portabletext/editor/traversal'
 import {isKeyedSegment, isTextBlock} from '@portabletext/editor/utils'
+import {getContainerChildren} from '@portabletext/traversal'
 
 /**
  * Serialize a path the way `toString` from `@sanity/util/paths` writes it.
