@@ -7,7 +7,7 @@ next: false
 
 import {CardGrid, LinkCard} from '@astrojs/starlight/components'
 
-Selectors are pure functions that derive state from the editor snapshot. They provide a clean way to access editor state without directly parsing the snapshot structure. Selectors delegate their path work to the [traversal API](/editor/concepts/traversal/).
+Selectors are pure functions that derive state from the editor snapshot. They provide a clean way to access editor state without directly parsing the snapshot structure. Selectors delegate their path work to [`@portabletext/traversal`](/traversal/), and the snapshot they receive is a traversal snapshot, so you can pass it to those functions directly.
 
 ```tsx
 import * as selectors from '@portabletext/editor/selectors'

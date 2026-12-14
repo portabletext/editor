@@ -2,7 +2,7 @@
 
 > Find, compare and walk the nodes of any Portable Text document
 
-A Portable Text document is an array of blocks, and blocks hold spans, inline objects and sometimes more blocks. `@portabletext/traversal` looks nodes up by path in a plain document, with no editor: the node at a path, its parent, ancestors, children and siblings, what kind of node it is, and the schema that applies at that position. It also compares paths and points.
+A Portable Text document is an array of blocks, and blocks hold spans, inline objects and sometimes more blocks. `@portabletext/traversal` looks nodes up by path in a plain document, with no editor: the node at a path, its parent, ancestors, children and siblings, what kind of node it is, and the schema that applies at that position. It also compares paths and points. The [traversal documentation](https://www.portabletext.org/traversal/) covers the same ground as a guide.
 
 ## Installation
 
