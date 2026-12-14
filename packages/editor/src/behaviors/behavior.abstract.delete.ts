@@ -4,7 +4,11 @@ import {
   type PortableTextTextBlock,
   type Schema,
 } from '@portabletext/schema'
-import {getSibling} from '@portabletext/traversal'
+import {
+  getPathSubSchema,
+  getSibling,
+  getTextBlock,
+} from '@portabletext/traversal'
 import type {Path} from '../engine/interfaces/path'
 import {planMergeKeyRenames} from '../internal-utils/plan-merge-key-renames'
 import {getFocusChild} from '../selectors/selector.get-focus-child'
@@ -75,17 +79,25 @@ export const abstractDeleteBehaviors = [
         return false
       }
 
-      if (!isTextBlock(snapshot.context, previousSibling.node)) {
+      const previousBlock = getTextBlock(adjustedSnapshot, previousSibling.path)
+
+      if (!previousBlock) {
         return false
       }
 
-      const previousBlock = {
-        node: previousSibling.node,
-        path: previousSibling.path,
+      const destinationSchema =
+        getPathSubSchema(adjustedSnapshot, previousBlock.path) ??
+        snapshot.context.schema
+
+      if (
+        !isTextBlock({schema: destinationSchema}, previousBlock.node) ||
+        !isTextBlock({schema: destinationSchema}, focusTextBlock.node)
+      ) {
+        return false
       }
 
       const previousBlockEndPoint = getBlockEndPoint({
-        context: snapshot.context,
+        context: {schema: destinationSchema},
         block: previousBlock,
       })
 
@@ -183,17 +195,32 @@ export const abstractDeleteBehaviors = [
         return false
       }
 
-      if (!isEmptyTextBlock(snapshot.context, focusTextBlock.node)) {
+      if (
+        !isEmptyTextBlock(
+          {
+            schema:
+              getPathSubSchema(adjustedSnapshot, focusTextBlock.path) ??
+              snapshot.context.schema,
+          },
+          focusTextBlock.node,
+        )
+      ) {
         return false
       }
 
-      if (!isTextBlock(snapshot.context, nextSibling.node)) {
+      const nextBlock = getTextBlock(adjustedSnapshot, nextSibling.path)
+
+      if (!nextBlock) {
         return false
       }
 
       const nextBlockStartPoint = getBlockStartPoint({
-        context: snapshot.context,
-        block: {node: nextSibling.node, path: nextSibling.path},
+        context: {
+          schema:
+            getPathSubSchema(adjustedSnapshot, nextBlock.path) ??
+            snapshot.context.schema,
+        },
+        block: nextBlock,
       })
 
       return {focusTextBlock, nextBlockStartPoint}
@@ -253,19 +280,32 @@ export const abstractDeleteBehaviors = [
         return false
       }
 
-      if (!isTextBlock(snapshot.context, nextSibling.node)) {
+      const nextBlock = getTextBlock(adjustedSnapshot, nextSibling.path)
+
+      if (!nextBlock) {
+        return false
+      }
+
+      const destinationSchema =
+        getPathSubSchema(adjustedSnapshot, focusTextBlock.path) ??
+        snapshot.context.schema
+
+      if (
+        !isTextBlock({schema: destinationSchema}, focusTextBlock.node) ||
+        !isTextBlock({schema: destinationSchema}, nextBlock.node)
+      ) {
         return false
       }
 
       const {renamedBlock, renameActions} = planMergeKeyRenameActions({
         context: snapshot.context,
-        mergingBlockPath: nextSibling.path,
-        mergingBlock: nextSibling.node,
+        mergingBlockPath: nextBlock.path,
+        mergingBlock: nextBlock.node,
         destinationBlock: focusTextBlock.node,
       })
 
       return {
-        nextBlockPath: nextSibling.path,
+        nextBlockPath: nextBlock.path,
         renamedBlock,
         renameActions,
       }

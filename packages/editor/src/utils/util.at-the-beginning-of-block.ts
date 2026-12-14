@@ -1,5 +1,5 @@
-import {isTextBlock, type PortableTextBlock} from '@portabletext/schema'
-import {getParent, isKeyedSegment} from '@portabletext/traversal'
+import type {PortableTextBlock} from '@portabletext/schema'
+import {getParent, getTextBlock, isKeyedSegment} from '@portabletext/traversal'
 import type {EditorSnapshot} from '../editor/editor-snapshot'
 import {isSelectionCollapsed} from './util.is-selection-collapsed'
 
@@ -10,10 +10,6 @@ export function isAtTheBeginningOfBlock({
   snapshot: EditorSnapshot
   block: PortableTextBlock
 }) {
-  if (!isTextBlock(snapshot.context, block)) {
-    return false
-  }
-
   if (!snapshot.context.selection) {
     return false
   }
@@ -27,9 +23,10 @@ export function isAtTheBeginningOfBlock({
   // from the last keyed segment of the focus path; the field name (`children`,
   // or whatever the container declares) is irrelevant.
   const focusPath = snapshot.context.selection.focus.path
-  const ancestorTextBlock = getParent(snapshot, focusPath, {
-    match: (node) => isTextBlock({schema: snapshot.context.schema}, node),
-  })
+  const parent = getParent(snapshot, focusPath)
+  const ancestorTextBlock = parent
+    ? getTextBlock(snapshot, parent.path)
+    : undefined
 
   if (!ancestorTextBlock || ancestorTextBlock.node._key !== block._key) {
     return false
@@ -41,7 +38,7 @@ export function isAtTheBeginningOfBlock({
     : undefined
 
   return (
-    focusChildKey === block.children[0]?._key &&
+    focusChildKey === ancestorTextBlock.node.children[0]?._key &&
     snapshot.context.selection.focus.offset === 0
   )
 }

@@ -877,6 +877,7 @@ describe('merging text blocks renamed by the container field', () => {
 })
 
 const renamedPairSchemaDefinition = defineSchema({
+  lists: [{name: 'bullet'}],
   blockObjects: [
     {
       name: 'callout',
@@ -1172,6 +1173,1519 @@ describe('merging text blocks renamed by a field with two block members', () => 
               children: [
                 {_type: 'span', _key: secondSpanKey, text: 'ar', marks: []},
               ],
+            },
+          ],
+        },
+      ])
+    })
+  })
+})
+
+describe('merging text blocks renamed by the container field with the keyboard', () => {
+  test('Scenario: Backspace at the start of the second renamed text block merges it into the first', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const containerKey = keyGenerator()
+    const firstBlockKey = keyGenerator()
+    const firstSpanKey = keyGenerator()
+    const secondBlockKey = keyGenerator()
+    const secondSpanKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: renamedSchemaDefinition,
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: containerKey,
+          content: [
+            {
+              _type: 'paragraph',
+              _key: firstBlockKey,
+              children: [
+                {_type: 'span', _key: firstSpanKey, text: 'foo', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+            {
+              _type: 'paragraph',
+              _key: secondBlockKey,
+              children: [
+                {_type: 'span', _key: secondSpanKey, text: 'bar', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ],
+      children: <NodePlugin nodes={[renamedCalloutContainer]} />,
+    })
+
+    const calloutElement = await vi.waitFor(() => {
+      const element = document.querySelector('[data-testid="callout"]')
+      expect(element).not.toEqual(null)
+      return element!
+    })
+
+    await userEvent.click(calloutElement)
+    const secondSpanPath = [
+      {_key: containerKey},
+      'content',
+      {_key: secondBlockKey},
+      'children',
+      {_key: secondSpanKey},
+    ]
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {path: secondSpanPath, offset: 0},
+        focus: {path: secondSpanPath, offset: 0},
+      },
+    })
+    await userEvent.keyboard('{Backspace}')
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: 'k0',
+          content: [
+            {
+              _type: 'paragraph',
+              _key: 'k1',
+              children: [
+                {_type: 'span', _key: 'k2', text: 'foobar', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ])
+    })
+  })
+
+  test('Scenario: Backspace at the start of the second unrenamed text block merges it into the first', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const containerKey = keyGenerator()
+    const firstBlockKey = keyGenerator()
+    const firstSpanKey = keyGenerator()
+    const secondBlockKey = keyGenerator()
+    const secondSpanKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: unrenamedSchemaDefinition,
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: containerKey,
+          content: [
+            {
+              _type: 'block',
+              _key: firstBlockKey,
+              children: [
+                {_type: 'span', _key: firstSpanKey, text: 'foo', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+            {
+              _type: 'block',
+              _key: secondBlockKey,
+              children: [
+                {_type: 'span', _key: secondSpanKey, text: 'bar', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ],
+      children: <NodePlugin nodes={[unrenamedCalloutContainer]} />,
+    })
+
+    const calloutElement = await vi.waitFor(() => {
+      const element = document.querySelector('[data-testid="callout"]')
+      expect(element).not.toEqual(null)
+      return element!
+    })
+
+    await userEvent.click(calloutElement)
+    const secondSpanPath = [
+      {_key: containerKey},
+      'content',
+      {_key: secondBlockKey},
+      'children',
+      {_key: secondSpanKey},
+    ]
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {path: secondSpanPath, offset: 0},
+        focus: {path: secondSpanPath, offset: 0},
+      },
+    })
+    await userEvent.keyboard('{Backspace}')
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: 'k0',
+          content: [
+            {
+              _type: 'block',
+              _key: 'k1',
+              children: [
+                {_type: 'span', _key: 'k2', text: 'foobar', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ])
+    })
+  })
+
+  test('Scenario: Delete at the end of the first renamed text block merges the second into it', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const containerKey = keyGenerator()
+    const firstBlockKey = keyGenerator()
+    const firstSpanKey = keyGenerator()
+    const secondBlockKey = keyGenerator()
+    const secondSpanKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: renamedSchemaDefinition,
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: containerKey,
+          content: [
+            {
+              _type: 'paragraph',
+              _key: firstBlockKey,
+              children: [
+                {_type: 'span', _key: firstSpanKey, text: 'foo', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+            {
+              _type: 'paragraph',
+              _key: secondBlockKey,
+              children: [
+                {_type: 'span', _key: secondSpanKey, text: 'bar', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ],
+      children: <NodePlugin nodes={[renamedCalloutContainer]} />,
+    })
+
+    const calloutElement = await vi.waitFor(() => {
+      const element = document.querySelector('[data-testid="callout"]')
+      expect(element).not.toEqual(null)
+      return element!
+    })
+
+    await userEvent.click(calloutElement)
+    const firstSpanPath = [
+      {_key: containerKey},
+      'content',
+      {_key: firstBlockKey},
+      'children',
+      {_key: firstSpanKey},
+    ]
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {path: firstSpanPath, offset: 3},
+        focus: {path: firstSpanPath, offset: 3},
+      },
+    })
+    await userEvent.keyboard('{Delete}')
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: 'k0',
+          content: [
+            {
+              _type: 'paragraph',
+              _key: 'k1',
+              children: [
+                {_type: 'span', _key: 'k2', text: 'foobar', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ])
+    })
+  })
+
+  test('Scenario: Delete at the end of the first unrenamed text block merges the second into it', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const containerKey = keyGenerator()
+    const firstBlockKey = keyGenerator()
+    const firstSpanKey = keyGenerator()
+    const secondBlockKey = keyGenerator()
+    const secondSpanKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: unrenamedSchemaDefinition,
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: containerKey,
+          content: [
+            {
+              _type: 'block',
+              _key: firstBlockKey,
+              children: [
+                {_type: 'span', _key: firstSpanKey, text: 'foo', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+            {
+              _type: 'block',
+              _key: secondBlockKey,
+              children: [
+                {_type: 'span', _key: secondSpanKey, text: 'bar', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ],
+      children: <NodePlugin nodes={[unrenamedCalloutContainer]} />,
+    })
+
+    const calloutElement = await vi.waitFor(() => {
+      const element = document.querySelector('[data-testid="callout"]')
+      expect(element).not.toEqual(null)
+      return element!
+    })
+
+    await userEvent.click(calloutElement)
+    const firstSpanPath = [
+      {_key: containerKey},
+      'content',
+      {_key: firstBlockKey},
+      'children',
+      {_key: firstSpanKey},
+    ]
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {path: firstSpanPath, offset: 3},
+        focus: {path: firstSpanPath, offset: 3},
+      },
+    })
+    await userEvent.keyboard('{Delete}')
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: 'k0',
+          content: [
+            {
+              _type: 'block',
+              _key: 'k1',
+              children: [
+                {_type: 'span', _key: 'k2', text: 'foobar', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ])
+    })
+  })
+
+  test('Scenario: Delete at the start of an empty renamed text block removes it and lands in the next one', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const containerKey = keyGenerator()
+    const firstBlockKey = keyGenerator()
+    const firstSpanKey = keyGenerator()
+    const secondBlockKey = keyGenerator()
+    const secondSpanKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: renamedSchemaDefinition,
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: containerKey,
+          content: [
+            {
+              _type: 'paragraph',
+              _key: firstBlockKey,
+              children: [
+                {_type: 'span', _key: firstSpanKey, text: '', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+            {
+              _type: 'paragraph',
+              _key: secondBlockKey,
+              children: [
+                {_type: 'span', _key: secondSpanKey, text: 'bar', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ],
+      children: <NodePlugin nodes={[renamedCalloutContainer]} />,
+    })
+
+    const calloutElement = await vi.waitFor(() => {
+      const element = document.querySelector('[data-testid="callout"]')
+      expect(element).not.toEqual(null)
+      return element!
+    })
+
+    await userEvent.click(calloutElement)
+    const firstSpanPath = [
+      {_key: containerKey},
+      'content',
+      {_key: firstBlockKey},
+      'children',
+      {_key: firstSpanKey},
+    ]
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {path: firstSpanPath, offset: 0},
+        focus: {path: firstSpanPath, offset: 0},
+      },
+    })
+    await userEvent.keyboard('{Delete}')
+
+    await vi.waitFor(() => {
+      expect({
+        value: editor.getSnapshot().context.value,
+        selection: editor.getSnapshot().context.selection,
+      }).toEqual({
+        value: [
+          {
+            _type: 'callout',
+            _key: 'k0',
+            content: [
+              {
+                _type: 'paragraph',
+                _key: 'k3',
+                children: [{_type: 'span', _key: 'k4', text: 'bar', marks: []}],
+                markDefs: [],
+                style: 'normal',
+              },
+            ],
+          },
+        ],
+        selection: {
+          anchor: {
+            path: [
+              {_key: 'k0'},
+              'content',
+              {_key: 'k3'},
+              'children',
+              {_key: 'k4'},
+            ],
+            offset: 0,
+          },
+          focus: {
+            path: [
+              {_key: 'k0'},
+              'content',
+              {_key: 'k3'},
+              'children',
+              {_key: 'k4'},
+            ],
+            offset: 0,
+          },
+          backward: false,
+        },
+      })
+    })
+  })
+})
+
+describe('merging text blocks named by different block members with the keyboard', () => {
+  test('Scenario: Delete at the end of a text block before one named by another block member leaves both blocks alone', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const containerKey = keyGenerator()
+    const firstBlockKey = keyGenerator()
+    const firstSpanKey = keyGenerator()
+    const secondBlockKey = keyGenerator()
+    const secondSpanKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: renamedPairSchemaDefinition,
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: containerKey,
+          content: [
+            {
+              _type: 'paragraph',
+              _key: firstBlockKey,
+              children: [
+                {_type: 'span', _key: firstSpanKey, text: 'foo', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+            {
+              _type: 'heading',
+              _key: secondBlockKey,
+              children: [
+                {_type: 'span', _key: secondSpanKey, text: 'bar', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ],
+      children: <NodePlugin nodes={[renamedPairCalloutContainer]} />,
+    })
+
+    const calloutElement = await vi.waitFor(() => {
+      const element = document.querySelector('[data-testid="callout"]')
+      expect(element).not.toEqual(null)
+      return element!
+    })
+
+    await userEvent.click(calloutElement)
+    const firstSpanPath = [
+      {_key: containerKey},
+      'content',
+      {_key: firstBlockKey},
+      'children',
+      {_key: firstSpanKey},
+    ]
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {path: firstSpanPath, offset: 3},
+        focus: {path: firstSpanPath, offset: 3},
+      },
+    })
+    await userEvent.keyboard('{Delete}')
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: 'k0',
+          content: [
+            {
+              _type: 'paragraph',
+              _key: 'k1',
+              children: [{_type: 'span', _key: 'k2', text: 'foo', marks: []}],
+              markDefs: [],
+              style: 'normal',
+            },
+            {
+              _type: 'heading',
+              _key: 'k3',
+              children: [{_type: 'span', _key: 'k4', text: 'bar', marks: []}],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ])
+    })
+  })
+
+  test('Scenario: Backspace at the start of a text block after one named by another block member leaves both blocks alone', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const containerKey = keyGenerator()
+    const firstBlockKey = keyGenerator()
+    const firstSpanKey = keyGenerator()
+    const secondBlockKey = keyGenerator()
+    const secondSpanKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: renamedPairSchemaDefinition,
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: containerKey,
+          content: [
+            {
+              _type: 'heading',
+              _key: firstBlockKey,
+              children: [
+                {_type: 'span', _key: firstSpanKey, text: 'foo', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+            {
+              _type: 'paragraph',
+              _key: secondBlockKey,
+              children: [
+                {_type: 'span', _key: secondSpanKey, text: 'bar', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ],
+      children: <NodePlugin nodes={[renamedPairCalloutContainer]} />,
+    })
+
+    const calloutElement = await vi.waitFor(() => {
+      const element = document.querySelector('[data-testid="callout"]')
+      expect(element).not.toEqual(null)
+      return element!
+    })
+
+    await userEvent.click(calloutElement)
+    const secondSpanPath = [
+      {_key: containerKey},
+      'content',
+      {_key: secondBlockKey},
+      'children',
+      {_key: secondSpanKey},
+    ]
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {path: secondSpanPath, offset: 0},
+        focus: {path: secondSpanPath, offset: 0},
+      },
+    })
+    await userEvent.keyboard('{Backspace}')
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: 'k0',
+          content: [
+            {
+              _type: 'heading',
+              _key: 'k1',
+              children: [{_type: 'span', _key: 'k2', text: 'foo', marks: []}],
+              markDefs: [],
+              style: 'normal',
+            },
+            {
+              _type: 'paragraph',
+              _key: 'k3',
+              children: [{_type: 'span', _key: 'k4', text: 'bar', marks: []}],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ])
+    })
+  })
+
+  test('Scenario: Delete in an empty list item before a text block named by another block member keeps that block', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const containerKey = keyGenerator()
+    const firstBlockKey = keyGenerator()
+    const firstSpanKey = keyGenerator()
+    const secondBlockKey = keyGenerator()
+    const secondSpanKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: renamedPairSchemaDefinition,
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: containerKey,
+          content: [
+            {
+              _type: 'paragraph',
+              _key: firstBlockKey,
+              children: [
+                {_type: 'span', _key: firstSpanKey, text: '', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+              listItem: 'bullet',
+              level: 1,
+            },
+            {
+              _type: 'heading',
+              _key: secondBlockKey,
+              children: [
+                {_type: 'span', _key: secondSpanKey, text: 'bar', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ],
+      children: <NodePlugin nodes={[renamedPairCalloutContainer]} />,
+    })
+
+    const calloutElement = await vi.waitFor(() => {
+      const element = document.querySelector('[data-testid="callout"]')
+      expect(element).not.toEqual(null)
+      return element!
+    })
+
+    await userEvent.click(calloutElement)
+    const firstSpanPath = [
+      {_key: containerKey},
+      'content',
+      {_key: firstBlockKey},
+      'children',
+      {_key: firstSpanKey},
+    ]
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {path: firstSpanPath, offset: 0},
+        focus: {path: firstSpanPath, offset: 0},
+      },
+    })
+    await userEvent.keyboard('{Delete}')
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: 'k0',
+          content: [
+            {
+              _type: 'heading',
+              _key: 'k3',
+              children: [{_type: 'span', _key: 'k4', text: 'bar', marks: []}],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ])
+    })
+    expect(editor.getSnapshot().context.selection).toEqual({
+      anchor: {
+        path: [{_key: 'k0'}, 'content', {_key: 'k3'}, 'children', {_key: 'k4'}],
+        offset: 0,
+      },
+      focus: {
+        path: [{_key: 'k0'}, 'content', {_key: 'k3'}, 'children', {_key: 'k4'}],
+        offset: 0,
+      },
+      backward: false,
+    })
+  })
+})
+
+const annotatedRenamedSchemaDefinition = defineSchema({
+  annotations: [{name: 'link', fields: [{name: 'href', type: 'string'}]}],
+  blockObjects: [
+    {
+      name: 'callout',
+      fields: [
+        {
+          name: 'content',
+          type: 'array',
+          of: [{type: 'block', name: 'paragraph'}],
+        },
+      ],
+    },
+  ],
+})
+
+const annotatedUnrenamedSchemaDefinition = defineSchema({
+  annotations: [{name: 'link', fields: [{name: 'href', type: 'string'}]}],
+  blockObjects: [
+    {
+      name: 'callout',
+      fields: [{name: 'content', type: 'array', of: [{type: 'block'}]}],
+    },
+  ],
+})
+
+describe('merging annotated text blocks renamed by the container field', () => {
+  test('Scenario: Delete merging an annotated renamed text block into the one before it keeps the annotation', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const containerKey = keyGenerator()
+    const firstBlockKey = keyGenerator()
+    const firstSpanKey = keyGenerator()
+    const secondBlockKey = keyGenerator()
+    const secondSpanKey = keyGenerator()
+    const linkKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: annotatedRenamedSchemaDefinition,
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: containerKey,
+          content: [
+            {
+              _type: 'paragraph',
+              _key: firstBlockKey,
+              children: [
+                {_type: 'span', _key: firstSpanKey, text: 'foo', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+            {
+              _type: 'paragraph',
+              _key: secondBlockKey,
+              children: [
+                {
+                  _type: 'span',
+                  _key: secondSpanKey,
+                  text: 'bar',
+                  marks: [linkKey],
+                },
+              ],
+              markDefs: [
+                {_type: 'link', _key: linkKey, href: 'https://example.com'},
+              ],
+              style: 'normal',
+            },
+          ],
+        },
+      ],
+      children: <NodePlugin nodes={[renamedCalloutContainer]} />,
+    })
+
+    const calloutElement = await vi.waitFor(() => {
+      const element = document.querySelector('[data-testid="callout"]')
+      expect(element).not.toEqual(null)
+      return element!
+    })
+
+    await userEvent.click(calloutElement)
+    const firstSpanPath = [
+      {_key: containerKey},
+      'content',
+      {_key: firstBlockKey},
+      'children',
+      {_key: firstSpanKey},
+    ]
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {path: firstSpanPath, offset: 3},
+        focus: {path: firstSpanPath, offset: 3},
+      },
+    })
+    await userEvent.keyboard('{Delete}')
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: 'k0',
+          content: [
+            {
+              _type: 'paragraph',
+              _key: 'k1',
+              children: [
+                {_type: 'span', _key: 'k2', text: 'foo', marks: []},
+                {_type: 'span', _key: 'k4', text: 'bar', marks: ['k5']},
+              ],
+              markDefs: [
+                {_type: 'link', _key: 'k5', href: 'https://example.com'},
+              ],
+              style: 'normal',
+            },
+          ],
+        },
+      ])
+    })
+  })
+
+  test('Scenario: Delete merging an annotated unrenamed text block into the one before it keeps the annotation', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const containerKey = keyGenerator()
+    const firstBlockKey = keyGenerator()
+    const firstSpanKey = keyGenerator()
+    const secondBlockKey = keyGenerator()
+    const secondSpanKey = keyGenerator()
+    const linkKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: annotatedUnrenamedSchemaDefinition,
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: containerKey,
+          content: [
+            {
+              _type: 'block',
+              _key: firstBlockKey,
+              children: [
+                {_type: 'span', _key: firstSpanKey, text: 'foo', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+            {
+              _type: 'block',
+              _key: secondBlockKey,
+              children: [
+                {
+                  _type: 'span',
+                  _key: secondSpanKey,
+                  text: 'bar',
+                  marks: [linkKey],
+                },
+              ],
+              markDefs: [
+                {_type: 'link', _key: linkKey, href: 'https://example.com'},
+              ],
+              style: 'normal',
+            },
+          ],
+        },
+      ],
+      children: <NodePlugin nodes={[unrenamedCalloutContainer]} />,
+    })
+
+    const calloutElement = await vi.waitFor(() => {
+      const element = document.querySelector('[data-testid="callout"]')
+      expect(element).not.toEqual(null)
+      return element!
+    })
+
+    await userEvent.click(calloutElement)
+    const firstSpanPath = [
+      {_key: containerKey},
+      'content',
+      {_key: firstBlockKey},
+      'children',
+      {_key: firstSpanKey},
+    ]
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {path: firstSpanPath, offset: 3},
+        focus: {path: firstSpanPath, offset: 3},
+      },
+    })
+    await userEvent.keyboard('{Delete}')
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: 'k0',
+          content: [
+            {
+              _type: 'block',
+              _key: 'k1',
+              children: [
+                {_type: 'span', _key: 'k2', text: 'foo', marks: []},
+                {_type: 'span', _key: 'k4', text: 'bar', marks: ['k5']},
+              ],
+              markDefs: [
+                {_type: 'link', _key: 'k5', href: 'https://example.com'},
+              ],
+              style: 'normal',
+            },
+          ],
+        },
+      ])
+    })
+  })
+})
+
+describe('merging text blocks whose markDef keys collide', () => {
+  test('Scenario: Delete merging renamed text blocks that share a markDef key renames the incoming definition', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const containerKey = keyGenerator()
+    const firstBlockKey = keyGenerator()
+    const firstSpanKey = keyGenerator()
+    const secondBlockKey = keyGenerator()
+    const secondSpanKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: annotatedRenamedSchemaDefinition,
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: containerKey,
+          content: [
+            {
+              _type: 'paragraph',
+              _key: firstBlockKey,
+              children: [
+                {
+                  _type: 'span',
+                  _key: firstSpanKey,
+                  text: 'foo',
+                  marks: ['shared'],
+                },
+              ],
+              markDefs: [
+                {_type: 'link', _key: 'shared', href: 'https://first.example'},
+              ],
+              style: 'normal',
+            },
+            {
+              _type: 'paragraph',
+              _key: secondBlockKey,
+              children: [
+                {
+                  _type: 'span',
+                  _key: secondSpanKey,
+                  text: 'bar',
+                  marks: ['shared'],
+                },
+              ],
+              markDefs: [
+                {_type: 'link', _key: 'shared', href: 'https://second.example'},
+              ],
+              style: 'normal',
+            },
+          ],
+        },
+      ],
+      children: <NodePlugin nodes={[renamedCalloutContainer]} />,
+    })
+
+    const calloutElement = await vi.waitFor(() => {
+      const element = document.querySelector('[data-testid="callout"]')
+      expect(element).not.toEqual(null)
+      return element!
+    })
+
+    await userEvent.click(calloutElement)
+    const firstSpanPath = [
+      {_key: containerKey},
+      'content',
+      {_key: firstBlockKey},
+      'children',
+      {_key: firstSpanKey},
+    ]
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {path: firstSpanPath, offset: 3},
+        focus: {path: firstSpanPath, offset: 3},
+      },
+    })
+    await userEvent.keyboard('{Delete}')
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: 'k0',
+          content: [
+            {
+              _type: 'paragraph',
+              _key: 'k1',
+              children: [
+                {_type: 'span', _key: 'k2', text: 'foo', marks: ['shared']},
+                {_type: 'span', _key: 'k4', text: 'bar', marks: ['k7']},
+              ],
+              markDefs: [
+                {_type: 'link', _key: 'shared', href: 'https://first.example'},
+                {_type: 'link', _key: 'k7', href: 'https://second.example'},
+              ],
+              style: 'normal',
+            },
+          ],
+        },
+      ])
+    })
+  })
+
+  test('Scenario: Delete merging unrenamed text blocks that share a markDef key renames the incoming definition', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const containerKey = keyGenerator()
+    const firstBlockKey = keyGenerator()
+    const firstSpanKey = keyGenerator()
+    const secondBlockKey = keyGenerator()
+    const secondSpanKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: annotatedUnrenamedSchemaDefinition,
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: containerKey,
+          content: [
+            {
+              _type: 'block',
+              _key: firstBlockKey,
+              children: [
+                {
+                  _type: 'span',
+                  _key: firstSpanKey,
+                  text: 'foo',
+                  marks: ['shared'],
+                },
+              ],
+              markDefs: [
+                {_type: 'link', _key: 'shared', href: 'https://first.example'},
+              ],
+              style: 'normal',
+            },
+            {
+              _type: 'block',
+              _key: secondBlockKey,
+              children: [
+                {
+                  _type: 'span',
+                  _key: secondSpanKey,
+                  text: 'bar',
+                  marks: ['shared'],
+                },
+              ],
+              markDefs: [
+                {_type: 'link', _key: 'shared', href: 'https://second.example'},
+              ],
+              style: 'normal',
+            },
+          ],
+        },
+      ],
+      children: <NodePlugin nodes={[unrenamedCalloutContainer]} />,
+    })
+
+    const calloutElement = await vi.waitFor(() => {
+      const element = document.querySelector('[data-testid="callout"]')
+      expect(element).not.toEqual(null)
+      return element!
+    })
+
+    await userEvent.click(calloutElement)
+    const firstSpanPath = [
+      {_key: containerKey},
+      'content',
+      {_key: firstBlockKey},
+      'children',
+      {_key: firstSpanKey},
+    ]
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {path: firstSpanPath, offset: 3},
+        focus: {path: firstSpanPath, offset: 3},
+      },
+    })
+    await userEvent.keyboard('{Delete}')
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: 'k0',
+          content: [
+            {
+              _type: 'block',
+              _key: 'k1',
+              children: [
+                {_type: 'span', _key: 'k2', text: 'foo', marks: ['shared']},
+                {_type: 'span', _key: 'k4', text: 'bar', marks: ['k7']},
+              ],
+              markDefs: [
+                {_type: 'link', _key: 'shared', href: 'https://first.example'},
+                {_type: 'link', _key: 'k7', href: 'https://second.example'},
+              ],
+              style: 'normal',
+            },
+          ],
+        },
+      ])
+    })
+  })
+})
+
+const listRenamedSchemaDefinition = defineSchema({
+  lists: [{name: 'bullet'}],
+  blockObjects: [
+    {
+      name: 'callout',
+      fields: [
+        {
+          name: 'content',
+          type: 'array',
+          of: [{type: 'block', name: 'paragraph'}],
+        },
+      ],
+    },
+  ],
+})
+
+const listUnrenamedSchemaDefinition = defineSchema({
+  lists: [{name: 'bullet'}],
+  blockObjects: [
+    {
+      name: 'callout',
+      fields: [{name: 'content', type: 'array', of: [{type: 'block'}]}],
+    },
+  ],
+})
+
+describe('deleting in a list item renamed by the container field', () => {
+  test('Scenario: Delete in an empty renamed list item merges the next text block into it and keeps the list', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const containerKey = keyGenerator()
+    const firstBlockKey = keyGenerator()
+    const firstSpanKey = keyGenerator()
+    const secondBlockKey = keyGenerator()
+    const secondSpanKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: listRenamedSchemaDefinition,
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: containerKey,
+          content: [
+            {
+              _type: 'paragraph',
+              _key: firstBlockKey,
+              children: [
+                {_type: 'span', _key: firstSpanKey, text: '', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+              listItem: 'bullet',
+              level: 1,
+            },
+            {
+              _type: 'paragraph',
+              _key: secondBlockKey,
+              children: [
+                {_type: 'span', _key: secondSpanKey, text: 'bar', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ],
+      children: <NodePlugin nodes={[renamedCalloutContainer]} />,
+    })
+
+    const calloutElement = await vi.waitFor(() => {
+      const element = document.querySelector('[data-testid="callout"]')
+      expect(element).not.toEqual(null)
+      return element!
+    })
+
+    await userEvent.click(calloutElement)
+    const firstSpanPath = [
+      {_key: containerKey},
+      'content',
+      {_key: firstBlockKey},
+      'children',
+      {_key: firstSpanKey},
+    ]
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {path: firstSpanPath, offset: 0},
+        focus: {path: firstSpanPath, offset: 0},
+      },
+    })
+    await userEvent.keyboard('{Delete}')
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: 'k0',
+          content: [
+            {
+              _type: 'paragraph',
+              _key: 'k7',
+              children: [{_type: 'span', _key: 'k4', text: 'bar', marks: []}],
+              markDefs: [],
+              style: 'normal',
+              listItem: 'bullet',
+              level: 1,
+            },
+          ],
+        },
+      ])
+    })
+  })
+
+  test('Scenario: Delete in an empty unrenamed list item merges the next text block into it and keeps the list', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const containerKey = keyGenerator()
+    const firstBlockKey = keyGenerator()
+    const firstSpanKey = keyGenerator()
+    const secondBlockKey = keyGenerator()
+    const secondSpanKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: listUnrenamedSchemaDefinition,
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: containerKey,
+          content: [
+            {
+              _type: 'block',
+              _key: firstBlockKey,
+              children: [
+                {_type: 'span', _key: firstSpanKey, text: '', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+              listItem: 'bullet',
+              level: 1,
+            },
+            {
+              _type: 'block',
+              _key: secondBlockKey,
+              children: [
+                {_type: 'span', _key: secondSpanKey, text: 'bar', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ],
+      children: <NodePlugin nodes={[unrenamedCalloutContainer]} />,
+    })
+
+    const calloutElement = await vi.waitFor(() => {
+      const element = document.querySelector('[data-testid="callout"]')
+      expect(element).not.toEqual(null)
+      return element!
+    })
+
+    await userEvent.click(calloutElement)
+    const firstSpanPath = [
+      {_key: containerKey},
+      'content',
+      {_key: firstBlockKey},
+      'children',
+      {_key: firstSpanKey},
+    ]
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {path: firstSpanPath, offset: 0},
+        focus: {path: firstSpanPath, offset: 0},
+      },
+    })
+    await userEvent.keyboard('{Delete}')
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: 'k0',
+          content: [
+            {
+              _type: 'block',
+              _key: 'k7',
+              children: [{_type: 'span', _key: 'k4', text: 'bar', marks: []}],
+              markDefs: [],
+              style: 'normal',
+              listItem: 'bullet',
+              level: 1,
+            },
+          ],
+        },
+      ])
+    })
+  })
+
+  test('Scenario: Backspace at the start of a renamed list item clears its list properties', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const containerKey = keyGenerator()
+    const firstBlockKey = keyGenerator()
+    const firstSpanKey = keyGenerator()
+    const secondBlockKey = keyGenerator()
+    const secondSpanKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: listRenamedSchemaDefinition,
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: containerKey,
+          content: [
+            {
+              _type: 'paragraph',
+              _key: firstBlockKey,
+              children: [
+                {_type: 'span', _key: firstSpanKey, text: 'foo', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+            {
+              _type: 'paragraph',
+              _key: secondBlockKey,
+              children: [
+                {_type: 'span', _key: secondSpanKey, text: 'bar', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+              listItem: 'bullet',
+              level: 1,
+            },
+          ],
+        },
+      ],
+      children: <NodePlugin nodes={[renamedCalloutContainer]} />,
+    })
+
+    const calloutElement = await vi.waitFor(() => {
+      const element = document.querySelector('[data-testid="callout"]')
+      expect(element).not.toEqual(null)
+      return element!
+    })
+
+    await userEvent.click(calloutElement)
+    const secondSpanPath = [
+      {_key: containerKey},
+      'content',
+      {_key: secondBlockKey},
+      'children',
+      {_key: secondSpanKey},
+    ]
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {path: secondSpanPath, offset: 0},
+        focus: {path: secondSpanPath, offset: 0},
+      },
+    })
+    await userEvent.keyboard('{Backspace}')
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: 'k0',
+          content: [
+            {
+              _type: 'paragraph',
+              _key: 'k1',
+              children: [{_type: 'span', _key: 'k2', text: 'foo', marks: []}],
+              markDefs: [],
+              style: 'normal',
+            },
+            {
+              _type: 'paragraph',
+              _key: 'k3',
+              children: [{_type: 'span', _key: 'k4', text: 'bar', marks: []}],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ])
+    })
+  })
+
+  test('Scenario: Backspace at the start of an unrenamed list item clears its list properties', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const containerKey = keyGenerator()
+    const firstBlockKey = keyGenerator()
+    const firstSpanKey = keyGenerator()
+    const secondBlockKey = keyGenerator()
+    const secondSpanKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: listUnrenamedSchemaDefinition,
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: containerKey,
+          content: [
+            {
+              _type: 'block',
+              _key: firstBlockKey,
+              children: [
+                {_type: 'span', _key: firstSpanKey, text: 'foo', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+            {
+              _type: 'block',
+              _key: secondBlockKey,
+              children: [
+                {_type: 'span', _key: secondSpanKey, text: 'bar', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+              listItem: 'bullet',
+              level: 1,
+            },
+          ],
+        },
+      ],
+      children: <NodePlugin nodes={[unrenamedCalloutContainer]} />,
+    })
+
+    const calloutElement = await vi.waitFor(() => {
+      const element = document.querySelector('[data-testid="callout"]')
+      expect(element).not.toEqual(null)
+      return element!
+    })
+
+    await userEvent.click(calloutElement)
+    const secondSpanPath = [
+      {_key: containerKey},
+      'content',
+      {_key: secondBlockKey},
+      'children',
+      {_key: secondSpanKey},
+    ]
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {path: secondSpanPath, offset: 0},
+        focus: {path: secondSpanPath, offset: 0},
+      },
+    })
+    await userEvent.keyboard('{Backspace}')
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: 'k0',
+          content: [
+            {
+              _type: 'block',
+              _key: 'k1',
+              children: [{_type: 'span', _key: 'k2', text: 'foo', marks: []}],
+              markDefs: [],
+              style: 'normal',
+            },
+            {
+              _type: 'block',
+              _key: 'k3',
+              children: [{_type: 'span', _key: 'k4', text: 'bar', marks: []}],
+              markDefs: [],
+              style: 'normal',
             },
           ],
         },
