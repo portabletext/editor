@@ -1,9 +1,8 @@
-import {pathContains, pathEquals} from '@portabletext/traversal'
+import {isKeyedSegment, pathContains, pathEquals} from '@portabletext/traversal'
 import {
   childAtTextOffset,
   textOffsetOfChild,
 } from '../../utils/util.child-text-offset'
-import {isKeyedSegment} from '../../utils/util.is-keyed-segment'
 import type {Path} from '../interfaces/path'
 import type {Point, PointTransformOptions} from '../interfaces/point'
 

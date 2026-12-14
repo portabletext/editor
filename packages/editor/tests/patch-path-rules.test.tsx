@@ -5,6 +5,7 @@ import {
 } from '@portabletext/patches/test-utils/patch-path-rules'
 import {defineSchema, type PortableTextBlock} from '@portabletext/schema'
 import {createTestKeyGenerator} from '@portabletext/test'
+import {isKeyedSegment} from '@portabletext/traversal'
 import {describe, expect, onTestFinished, test, vi} from 'vitest'
 import type {Editor} from '../src/editor'
 import type {Path} from '../src/engine/interfaces/path'
@@ -15,7 +16,6 @@ import {defineContainer} from '../src/renderers/renderer.types'
 import {createTestEditor} from '../src/test/vitest'
 import type {Operation} from '../src/types/operation'
 import {isRecord} from '../src/utils/asserters'
-import {isKeyedSegment} from '../src/utils/util.is-keyed-segment'
 
 const knownDifferences = new Set<PatchPathRule['id']>([
   'present-null-setIfMissing',

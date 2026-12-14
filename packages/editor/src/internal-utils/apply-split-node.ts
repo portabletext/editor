@@ -1,5 +1,5 @@
 import {isSpan, isTextBlock} from '@portabletext/schema'
-import {getNode, pathEquals} from '@portabletext/traversal'
+import {getNode, isKeyedSegment, pathEquals} from '@portabletext/traversal'
 import {withoutNormalizing} from '../engine/editor/normalize'
 import type {Node} from '../engine/interfaces/node'
 import type {Path} from '../engine/interfaces/path'
@@ -8,7 +8,6 @@ import {isAncestorPath} from '../engine/path/is-ancestor-path'
 import {isBackwardRange} from '../engine/range/is-backward-range'
 import {resolveRangeAffinities} from '../engine/range/resolve-range-affinities'
 import type {PortableTextEditorEngine} from '../types/editor-engine'
-import {isKeyedSegment} from '../utils/util.is-keyed-segment'
 import {applySelect} from './apply-selection'
 
 /**

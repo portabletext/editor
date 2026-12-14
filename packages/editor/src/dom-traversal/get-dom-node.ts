@@ -1,7 +1,7 @@
+import {isKeyedSegment} from '@portabletext/traversal'
 import type {Editor} from '../engine/interfaces/editor'
 import {serializePath} from '../paths/serialize-path'
 import type {Path} from '../types/paths'
-import {isKeyedSegment} from '../utils/util.is-keyed-segment'
 
 /**
  * Resolve the DOM node corresponding to a keyed path.

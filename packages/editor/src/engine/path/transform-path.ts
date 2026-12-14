@@ -1,5 +1,4 @@
-import {pathContains} from '@portabletext/traversal'
-import {isKeyedSegment} from '../../utils/util.is-keyed-segment'
+import {isKeyedSegment, pathContains} from '@portabletext/traversal'
 import type {EngineOperation} from '../interfaces/operation'
 import type {Path} from '../interfaces/path'
 

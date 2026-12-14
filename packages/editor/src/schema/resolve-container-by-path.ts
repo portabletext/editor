@@ -1,5 +1,9 @@
 import type {FieldDefinition} from '@portabletext/schema'
-import {walkPath, type TraversalSnapshot} from '@portabletext/traversal'
+import {
+  isKeyedSegment,
+  type TraversalSnapshot,
+  walkPath,
+} from '@portabletext/traversal'
 import type {EditorSchema} from '../editor/editor-schema'
 import type {Node} from '../engine/interfaces/node'
 import type {Path} from '../engine/interfaces/path'
@@ -11,7 +15,6 @@ import type {
   TextBlockConfig,
 } from '../renderers/renderer.types'
 import {isNonArrayObject} from '../utils/is-non-array-object'
-import {isKeyedSegment} from '../utils/util.is-keyed-segment'
 import type {ChildArrayField, ResolvedContainers} from './container-types'
 import {
   collectDeclarations,

@@ -1,8 +1,11 @@
 import {isSpan, isTextBlock} from '@portabletext/schema'
-import {getParent, type TraversalSnapshot} from '@portabletext/traversal'
+import {
+  getParent,
+  isKeyedSegment,
+  type TraversalSnapshot,
+} from '@portabletext/traversal'
 import type {BlockOffset} from '../types/block-offset'
 import type {EditorSelectionPoint} from '../types/editor'
-import {isKeyedSegment} from './util.is-keyed-segment'
 
 /**
  * @public

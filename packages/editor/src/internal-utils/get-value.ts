@@ -1,5 +1,5 @@
+import {isKeyedSegment} from '@portabletext/traversal'
 import type {PathSegment} from '../types/paths'
-import {isKeyedSegment} from '../utils/util.is-keyed-segment'
 
 /**
  * Walk a path on a plain JS value (arrays and objects) and return

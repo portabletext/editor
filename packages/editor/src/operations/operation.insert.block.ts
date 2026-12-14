@@ -6,6 +6,7 @@ import {
   getSibling,
   getSpan,
   getTextBlock,
+  isKeyedSegment,
   pathEquals,
 } from '@portabletext/traversal'
 import {end as editorEnd} from '../engine/editor/end'
@@ -40,7 +41,6 @@ import type {EditorSelection} from '../types/editor'
 import type {PortableTextEditorEngine} from '../types/editor-engine'
 import {parseBlock} from '../utils/parse-blocks'
 import {isEmptyTextBlock} from '../utils/util.is-empty-text-block'
-import {isKeyedSegment} from '../utils/util.is-keyed-segment'
 import type {
   OperationImplementation,
   OperationSnapshot,

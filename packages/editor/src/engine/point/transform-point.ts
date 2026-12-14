@@ -1,5 +1,5 @@
 import {isSpan, type Schema} from '@portabletext/schema'
-import {isKeyedSegment} from '../../utils/util.is-keyed-segment'
+import {isKeyedSegment} from '@portabletext/traversal'
 import type {EngineOperation} from '../interfaces/operation'
 import type {Point, PointTransformOptions} from '../interfaces/point'
 import {mapPointThroughSteps, type Step} from './step-mapper'

@@ -1,8 +1,9 @@
 import {isSpan, isTextBlock} from '@portabletext/schema'
 import {
-  walkPath,
   type Containers,
+  isKeyedSegment,
   type RegisteredContainer,
+  walkPath,
 } from '@portabletext/traversal'
 import type {EditorSchema} from '../editor/editor-schema'
 import type {Node} from '../engine/interfaces/node'
@@ -12,7 +13,6 @@ import {parentPath} from '../engine/path/parent-path'
 import {pathLevels} from '../engine/path/path-levels'
 import {resolveContainerAt} from '../schema/resolve-container-at'
 import {isNonArrayObject} from '../utils/is-non-array-object'
-import {isKeyedSegment} from '../utils/util.is-keyed-segment'
 import {getChildFieldName} from './get-child-field-name'
 import {namedArrayField} from './named-array-field'
 import {hasUsableKey, nodeSegment} from './node-segment'

@@ -9,7 +9,7 @@ import type {
   UnsetPatch,
 } from '@portabletext/patches'
 import {type PortableTextBlock} from '@portabletext/schema'
-import {getSpan} from '@portabletext/traversal'
+import {getSpan, isKeyedSegment} from '@portabletext/traversal'
 import {
   cleanupEfficiency,
   DIFF_DELETE,
@@ -25,7 +25,6 @@ import {hasUsableKey, isAddressableByKey} from '../paths/node-segment'
 import type {PortableTextEditorEngine} from '../types/editor-engine'
 import type {KeyedSegment, Path} from '../types/paths'
 import {isRecord} from '../utils/asserters'
-import {isKeyedSegment} from '../utils/util.is-keyed-segment'
 import {applyDeselect} from './apply-selection'
 import {isEqualValues} from './equality'
 import {getValue} from './get-value'

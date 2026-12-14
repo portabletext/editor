@@ -1,5 +1,10 @@
 import {isSpan, isTextBlock} from '@portabletext/schema'
-import {getNode, getSibling, pathEquals} from '@portabletext/traversal'
+import {
+  getNode,
+  getSibling,
+  isKeyedSegment,
+  pathEquals,
+} from '@portabletext/traversal'
 import {withoutNormalizing} from '../engine/editor/normalize'
 import type {InsertOperation} from '../engine/interfaces/operation'
 import type {Path} from '../engine/interfaces/path'
@@ -9,7 +14,6 @@ import {isAncestorPath} from '../engine/path/is-ancestor-path'
 import {isBackwardRange} from '../engine/range/is-backward-range'
 import {isRange} from '../engine/range/is-range'
 import type {PortableTextEditorEngine} from '../types/editor-engine'
-import {isKeyedSegment} from '../utils/util.is-keyed-segment'
 
 /**
  * Merge a node at the given path into its previous sibling using only

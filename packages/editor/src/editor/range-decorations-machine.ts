@@ -3,9 +3,10 @@ import {
   getChildren,
   getEnclosingBlock,
   isBlock,
+  isKeyedSegment,
   rangeIntersects,
-  walkPath,
   type TraversalSnapshot,
+  walkPath,
 } from '@portabletext/traversal'
 import {
   assign,
@@ -37,7 +38,6 @@ import type {
 } from '../types/editor'
 import type {PortableTextEditorEngine} from '../types/editor-engine'
 import {isEmptyTextBlock} from '../utils'
-import {isKeyedSegment} from '../utils/util.is-keyed-segment'
 import type {EditorSchema} from './editor-schema'
 
 const engineOperationCallback: CallbackLogicFunction<

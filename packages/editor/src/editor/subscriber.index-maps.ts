@@ -1,3 +1,4 @@
+import {isKeyedSegment} from '@portabletext/traversal'
 import {isInNormalization} from '../engine/core/apply-context'
 import {subscribeToOperations} from '../engine/core/operation-channel'
 import type {Node} from '../engine/interfaces/node'
@@ -12,7 +13,6 @@ import {
 import {serializePath} from '../paths/serialize-path'
 import type {PortableTextEditorEngine} from '../types/editor-engine'
 import {isNonArrayObject} from '../utils/is-non-array-object'
-import {isKeyedSegment} from '../utils/util.is-keyed-segment'
 import type {EditorContext} from './editor-snapshot'
 
 /**

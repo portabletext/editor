@@ -1,5 +1,5 @@
+import {isKeyedSegment} from '@portabletext/traversal'
 import type {PathSegment} from '../types/paths'
-import {isKeyedSegment} from './util.is-keyed-segment'
 
 export function isEqualPathSegments(
   segA: PathSegment | undefined,

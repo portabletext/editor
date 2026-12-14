@@ -1,5 +1,5 @@
+import {isKeyedSegment} from '@portabletext/traversal'
 import type {Path, PathSegment} from '../types/paths'
-import {isKeyedSegment} from '../utils/util.is-keyed-segment'
 
 /**
  * Serialize a path the way `toString` from `@sanity/util/paths` writes it.

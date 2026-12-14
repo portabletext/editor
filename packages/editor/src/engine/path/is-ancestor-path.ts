@@ -1,4 +1,4 @@
-import {isKeyedSegment} from '../../utils/util.is-keyed-segment'
+import {isKeyedSegment} from '@portabletext/traversal'
 import type {Path} from '../interfaces/path'
 
 export function isAncestorPath(path: Path, another: Path): boolean {
