@@ -1,6 +1,5 @@
 import {applyAll, set} from '@portabletext/patches'
-import {isTextBlockNode} from '@portabletext/schema'
-import {getNode, getPathSubSchema} from '@portabletext/traversal'
+import {getNode, getPathSubSchema, walkPath} from '@portabletext/traversal'
 import {applyNodeProperties} from '../internal-utils/apply-node-properties'
 import {safeStringify} from '../internal-utils/safe-json'
 import {getBlockObjectSchema} from '../schema/get-block-object-schema'
@@ -21,8 +20,9 @@ export const blockSetOperationImplementation: OperationImplementation<
   }
 
   const engineBlock = blockEntry.node
+  const walk = walkPath(snapshot, blockEntry.path)
 
-  if (isTextBlockNode(context, engineBlock)) {
+  if (walk.status === 'found' && walk.nodes.at(-1)?.kind === 'text block') {
     const filteredProps: Record<string, unknown> = {}
 
     for (const key of Object.keys(operation.props)) {

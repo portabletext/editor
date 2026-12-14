@@ -1,7 +1,7 @@
 import type {PortableTextListBlock} from '@portabletext/schema'
 import type {EditorSelector} from '../editor/editor-selector'
 import type {BlockPath} from '../types/paths'
-import {isListBlock} from '../utils/util.is-list-block'
+import {hasListProperties} from '../utils/util.is-list-block'
 import {getFocusTextBlock} from './selector.get-focus-text-block'
 
 /**
@@ -15,7 +15,7 @@ export const getFocusListBlock: EditorSelector<
 > = (snapshot) => {
   const focusTextBlock = getFocusTextBlock(snapshot)
 
-  return focusTextBlock && isListBlock(snapshot.context, focusTextBlock.node)
+  return focusTextBlock && hasListProperties(focusTextBlock.node)
     ? {node: focusTextBlock.node, path: focusTextBlock.path}
     : undefined
 }

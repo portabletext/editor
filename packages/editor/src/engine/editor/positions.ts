@@ -1,14 +1,15 @@
-import {isSpan, isTextBlockNode} from '@portabletext/schema'
+import {isSpan} from '@portabletext/schema'
 import {
   getContainer,
   getNodes,
-  isBlock,
   isInline,
   isLeafObject,
   pathEquals,
+  walkPath,
 } from '@portabletext/traversal'
 import type {Editor} from '../interfaces/editor'
 import type {Location} from '../interfaces/location'
+import type {Path} from '../interfaces/path'
 import type {Point} from '../interfaces/point'
 import {isAncestorPath} from '../path/is-ancestor-path'
 import {rangeEdges} from '../range/range-edges'
@@ -81,10 +82,7 @@ export function* positions(
     /*
      * ELEMENT NODE - Yield position(s) for object nodes, collect blockText for blocks
      */
-    if (
-      isBlock(editor.snapshot, nodePath) &&
-      isTextBlockNode({schema: editor.snapshot.context.schema}, node)
-    ) {
+    if (isTextBlockAt(editor, nodePath)) {
       // Block element node - set `blockText` to its text content.
       {
         // We always exhaust block nodes before encountering a new one:
@@ -136,13 +134,7 @@ export function* positions(
       isInline(editor.snapshot, nodePath) &&
       isSpan({schema: editor.snapshot.context.schema}, node)
 
-    if (
-      !(
-        (isBlock(editor.snapshot, nodePath) &&
-          isTextBlockNode(editor.snapshot.context, node)) ||
-        isTextLeaf
-      )
-    ) {
+    if (!(isTextBlockAt(editor, nodePath) || isTextLeaf)) {
       if (isLeafObject(editor.snapshot, nodePath)) {
         yield {path: nodePath, offset: 0}
         continue
@@ -238,4 +230,10 @@ export function* positions(
     }
     return 1
   }
+}
+
+function isTextBlockAt(editor: Editor, path: Path): boolean {
+  const walk = walkPath(editor.snapshot, path)
+
+  return walk.status === 'found' && walk.nodes.at(-1)?.kind === 'text block'
 }

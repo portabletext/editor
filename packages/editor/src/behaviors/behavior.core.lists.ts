@@ -1,4 +1,5 @@
-import {isTextBlockNode} from '@portabletext/schema'
+import {isTextBlock} from '@portabletext/schema'
+import {getPathSubSchema, getTextBlock} from '@portabletext/traversal'
 import {defaultKeyboardShortcuts} from '../editor/default-keyboard-shortcuts'
 import {getFocusListBlock} from '../selectors/selector.get-focus-list-block'
 import {getFocusSpan} from '../selectors/selector.get-focus-span'
@@ -107,15 +108,24 @@ const mergeTextIntoListOnDelete = defineBehavior({
       return false
     }
 
-    if (!isTextBlockNode(snapshot.context, nextBlock.node)) {
+    const nextTextBlock = getTextBlock(snapshot, nextBlock.path)
+
+    if (!nextTextBlock) {
       return false
     }
 
-    if (!isEmptyTextBlock(snapshot.context, focusListBlock.node)) {
+    const destinationSchema =
+      getPathSubSchema(snapshot, focusListBlock.path) ?? snapshot.context.schema
+
+    if (!isTextBlock({schema: destinationSchema}, nextTextBlock.node)) {
       return false
     }
 
-    return {focusListBlock, nextBlock}
+    if (!isEmptyTextBlock({schema: destinationSchema}, focusListBlock.node)) {
+      return false
+    }
+
+    return {focusListBlock, nextBlock: nextTextBlock}
   },
   actions: [
     (_, {nextBlock}) => [
@@ -641,10 +651,6 @@ const inheritListProperties = defineBehavior({
       return false
     }
 
-    if (event.block._type !== snapshot.context.schema.block.name) {
-      return false
-    }
-
     if (event.block.listItem !== undefined) {
       return false
     }
@@ -663,7 +669,15 @@ const inheritListProperties = defineBehavior({
       return false
     }
 
-    if (!isEmptyTextBlock(snapshot.context, focusListBlock.node)) {
+    const listSchema =
+      getPathSubSchema(adjustedSnapshot, focusListBlock.path) ??
+      snapshot.context.schema
+
+    if (!isTextBlock({schema: listSchema}, event.block)) {
+      return false
+    }
+
+    if (!isEmptyTextBlock({schema: listSchema}, focusListBlock.node)) {
       return false
     }
 

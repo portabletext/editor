@@ -1,4 +1,5 @@
 import type {PortableTextBlock} from '@portabletext/schema'
+import {getPathSubSchema} from '@portabletext/traversal'
 import type {EditorSelector} from '../editor/editor-selector'
 import type {BlockPath} from '../types/paths'
 import {getBlockEndPoint} from '../utils/util.get-block-end-point'
@@ -18,7 +19,10 @@ export function isAtTheEndOfBlock(block: {
     }
 
     const blockEndPoint = getBlockEndPoint({
-      context: snapshot.context,
+      context: {
+        schema:
+          getPathSubSchema(snapshot, block.path) ?? snapshot.context.schema,
+      },
       block,
     })
 

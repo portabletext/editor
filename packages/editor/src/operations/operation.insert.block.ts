@@ -1,4 +1,9 @@
-import {isSpan, isTextBlock} from '@portabletext/schema'
+import {
+  isSpan,
+  isTextBlock,
+  type PortableTextTextBlock,
+  type Schema,
+} from '@portabletext/schema'
 import {
   getEnclosingBlock,
   getParent,
@@ -190,7 +195,11 @@ function resolveTarget(args: {
     return {kind: 'after', blockPath: endBlockPath}
   }
 
-  const schemaContext = editor.snapshot.context
+  const schemaContext = {
+    schema:
+      getPathSubSchema(editor.snapshot, endBlockPath) ??
+      editor.snapshot.context.schema,
+  }
 
   if (!at) {
     if (isEmptyTextBlock(schemaContext, endBlock)) {
@@ -232,7 +241,8 @@ function resolveTarget(args: {
   }
 
   const blockIsText = isTextBlock(schemaContext, block)
-  const endBlockIsText = isTextBlock(schemaContext, endBlock)
+  const endBlockIsText =
+    getTextBlock(editor.snapshot, endBlockPath) !== undefined
 
   if (!endBlockIsText) {
     return {kind: 'after', blockPath: endBlockPath}
@@ -484,9 +494,12 @@ function mergeTextBlockFragment(args: {
   }
 
   const endBlock = endBlockEntry.node
+  const endBlockSchema =
+    getPathSubSchema(editor.snapshot, endBlockPath) ?? context.schema
 
   const {adjustedBlock, adjustedMarkDefs} = adjustFragmentKeys({
     context,
+    schema: endBlockSchema,
     block,
     endBlock,
   })
@@ -503,7 +516,12 @@ function mergeTextBlockFragment(args: {
 
   const endBlockStartPoint = editorStart(editor, endBlockPath)
   const atBlockStart = pointEquals(at, endBlockStartPoint)
-  const firstInsertedKey = insertFragmentChildren(editor, adjustedBlock, at)
+  const firstInsertedKey = insertFragmentChildren(
+    editor,
+    endBlockSchema,
+    adjustedBlock,
+    at,
+  )
 
   const resolvedAtPath = atPathRef.unref()
 
@@ -744,17 +762,14 @@ function resolveChildIndex(
  */
 function adjustFragmentKeys(args: {
   context: OperationSnapshot['context']
+  schema: Schema
   block: Node
-  endBlock: Node
+  endBlock: PortableTextTextBlock
 }): {adjustedBlock: Node; adjustedMarkDefs: Array<{_key: string}> | undefined} {
-  const {context, block, endBlock} = args
+  const {context, schema, block, endBlock} = args
 
-  if (!isTextBlock(context, block)) {
+  if (!isTextBlock({schema}, block)) {
     return {adjustedBlock: block, adjustedMarkDefs: undefined}
-  }
-
-  if (!isTextBlock(context, endBlock)) {
-    return {adjustedBlock: block, adjustedMarkDefs: block.markDefs}
   }
 
   const endBlockChildKeys = endBlock.children.map((child) => child._key)
@@ -819,10 +834,11 @@ function adjustFragmentKeys(args: {
  */
 function insertFragmentChildren(
   editor: PortableTextEditorEngine,
+  schema: Schema,
   block: Node,
   at: Point,
 ): string | undefined {
-  if (!isTextBlock(editor.snapshot.context, block)) {
+  if (!isTextBlock({schema}, block)) {
     return undefined
   }
 
