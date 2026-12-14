@@ -13,6 +13,7 @@ import {
   getChildren,
   getNearestSpan,
   getNode,
+  getNodes,
   getSpan,
   getTextBlock,
   isKeyedSegment,
@@ -29,7 +30,7 @@ import {
   parsePatch,
   type Patch as TextPatch,
 } from '@sanity/diff-match-patch'
-import {arraySegments, hasIndexedEntry} from './lib/array-index'
+import {arrayIndex, arraySegments, hasIndexedEntry} from './lib/array-index'
 import {getValue} from './lib/get-value'
 import {isRecord} from './lib/is-record'
 import type {Point, Step, StepPath} from './step-mapper'
@@ -124,6 +125,10 @@ export function interpretChange(
     ) {
       return undefined
     }
+    const replacement = interpretReplacement(schema, containers, value, patches)
+    if (replacement !== undefined) {
+      return freezeSteps(replacement)
+    }
     const decoded = decodeReceived(value, patches)
     if (typeof decoded === 'string') {
       return undefined
@@ -137,6 +142,571 @@ export function interpretChange(
 
 function isEnvelope(patch: Patch): boolean {
   return patch.type === 'setIfMissing' && patch.path.length === 0
+}
+
+/**
+ * Read a change whose every patch replaces a value outright. Each patch is
+ * read against the value the patches before it leave behind, and their steps
+ * are concatenated, so a later patch may address a path an earlier one
+ * created. Returns `undefined` as soon as one patch is a shape the reader
+ * below does not recognize, which then interprets the whole change.
+ */
+function interpretReplacement(
+  schema: Schema,
+  containers: Containers,
+  base: ReadonlyArray<PortableTextBlock>,
+  patches: ReadonlyArray<Patch>,
+): Array<Step> | undefined {
+  const replacements = patches.filter((candidate) => !isEnvelope(candidate))
+  if (replacements.length === 0) {
+    return undefined
+  }
+  const steps: Array<Step> = []
+  let value = base
+  for (const [index, patch] of replacements.entries()) {
+    const patchSteps = replacementSteps(schema, containers, value, patch)
+    if (patchSteps === undefined) {
+      return undefined
+    }
+    steps.push(...patchSteps)
+    if (index === replacements.length - 1) {
+      break
+    }
+    let next: unknown
+    try {
+      next = applyAll(value, [patch])
+    } catch {
+      return undefined
+    }
+    if (!Array.isArray(next)) {
+      return undefined
+    }
+    value = next
+  }
+  return steps
+}
+
+/**
+ * Read one `set` or `unset` that replaces a value outright: a span's `text`, a
+ * node, a node array, or a `_key` outside a text block. The patch names what
+ * the document should become, never what changed, so every step comes from
+ * comparing the input value with the value the patch leaves behind.
+ */
+function replacementSteps(
+  schema: Schema,
+  containers: Containers,
+  base: ReadonlyArray<PortableTextBlock>,
+  patch: Patch,
+): Array<Step> | undefined {
+  const baseSnapshot = toSnapshot(schema, containers, base)
+  const path = patch.path as StepPath
+  const last = path.at(-1)
+
+  const spanPath = path.slice(0, -1)
+  const span =
+    last === 'text' && (patch.type === 'set' || patch.type === 'unset')
+      ? isTextSpanAt(baseSnapshot, spanPath as Path)
+      : undefined
+  if (span) {
+    if (!isSpanArray(baseSnapshot, spanPath as Path)) {
+      return undefined
+    }
+    return textSteps(
+      spanPath,
+      span.node.text,
+      patch.type === 'set' && typeof patch.value === 'string'
+        ? patch.value
+        : '',
+    )
+  }
+
+  if (patch.type !== 'set') {
+    return undefined
+  }
+
+  if (last === '_key') {
+    const walk = walkPath(baseSnapshot, path as Path)
+    if (
+      typeof patch.value !== 'string' ||
+      walk.status !== 'found' ||
+      walk.rest.length !== 1 ||
+      // A rename under a text block is the `set.key` the gesture reader emits.
+      walk.nodes.some(
+        (node) => node.kind === 'text block' && node.path.length < path.length,
+      )
+    ) {
+      return undefined
+    }
+    const siblings = walk.nodes.at(-1)?.siblings
+    if (
+      !Array.isArray(siblings) ||
+      hasIndexedEntry(
+        siblings.map((sibling, index) =>
+          index === walk.nodes.at(-1)!.index
+            ? {...sibling, _key: patch.value}
+            : sibling,
+        ),
+      )
+    ) {
+      return undefined
+    }
+    return [{type: 'set.key', path: path.slice(0, -1), newKey: patch.value}]
+  }
+
+  const arrayPath = replacedArrayPath(baseSnapshot, path)
+  if (arrayPath === undefined) {
+    return undefined
+  }
+  let finalValue: unknown
+  try {
+    finalValue = applyAll(base, [patch])
+  } catch {
+    return undefined
+  }
+  if (hasInvalidPatchedArrays(finalValue, [patch])) {
+    return undefined
+  }
+  const finalSnapshot = toSnapshot(schema, containers, finalValue)
+  const oldArray = getValue(base, arrayPath as Path)
+  const newArray = getValue(finalValue, arrayPath as Path)
+  if (!Array.isArray(oldArray) || !Array.isArray(newArray)) {
+    return undefined
+  }
+  const replacement: Replacement = {steps: [], drops: [], rewrites: []}
+  if (
+    !diffArrays(
+      baseSnapshot,
+      finalSnapshot,
+      arrayPath,
+      oldArray,
+      newArray,
+      replacement,
+    )
+  ) {
+    return undefined
+  }
+  if (replacement.drops.length > 0) {
+    let probeValue = finalValue
+    for (const rewrite of [...replacement.rewrites].sort(
+      (left, right) => left.path.length - right.path.length,
+    )) {
+      probeValue = withValueAt(probeValue, rewrite.path, rewrite.value)
+    }
+    resolveDropNearest(toSnapshot(schema, containers, probeValue), replacement)
+  }
+  return replacement.steps
+}
+
+/**
+ * A `remove.node` whose `nearest` is filled in once every dropped node is
+ * known, since the nearest surviving span has to skip the siblings the same
+ * `set` drops.
+ */
+type Drop = {type: 'remove.node'; path: StepPath; nearest: Point | null}
+
+type Replacement = {
+  steps: Array<Step>
+  drops: Array<Drop>
+  rewrites: Array<{path: StepPath; value: unknown}>
+}
+
+/**
+ * The array a `set` replaced: the document itself, the array holding a node
+ * the `set` addressed, or a node's own structural child array.
+ */
+function replacedArrayPath(
+  snapshot: TraversalSnapshot,
+  path: StepPath,
+): StepPath | undefined {
+  if (path.length === 0) {
+    return []
+  }
+  const last = path.at(-1)
+  if (isKeyedSegment(last)) {
+    const walk = walkPath(snapshot, path as Path)
+    return walk.status === 'found' &&
+      walk.rest.length === 0 &&
+      getNode(snapshot, path as Path)
+      ? path.slice(0, -1)
+      : undefined
+  }
+  if (typeof last !== 'string') {
+    return undefined
+  }
+  const children = structuralChildren(snapshot, path.slice(0, -1))
+  return children?.fieldName === last ? path : undefined
+}
+
+function structuralChildren(
+  snapshot: TraversalSnapshot,
+  path: StepPath,
+): {children: Array<unknown>; fieldName: string; node: unknown} | undefined {
+  const walk = walkPath(snapshot, path as Path)
+  if (walk.status !== 'found' || walk.rest.length > 0) {
+    return undefined
+  }
+  const walked = walk.nodes.at(-1)
+  return walked?.children ? {...walked.children, node: walked.node} : undefined
+}
+
+/**
+ * Compare one array before and after a replacement. A span keeps its point
+ * when its key survives, a span whose key is gone hands its offsets to
+ * whichever spans carry its text now, and anything else that is gone is a
+ * removal. Returns `false` when the arrays cannot be addressed by key.
+ */
+function diffArrays(
+  oldSnapshot: TraversalSnapshot,
+  newSnapshot: TraversalSnapshot,
+  arrayPath: StepPath,
+  oldArray: ReadonlyArray<unknown>,
+  newArray: ReadonlyArray<unknown>,
+  replacement: Replacement,
+): boolean {
+  if (hasIndexedEntry(oldArray) || hasIndexedEntry(newArray)) {
+    return false
+  }
+  const newByKey = new Map<string, Record<string, unknown>>()
+  for (const item of newArray) {
+    if (isRecord(item) && typeof item['_key'] === 'string') {
+      newByKey.set(item['_key'], item)
+    }
+  }
+  const survived: Array<string> = []
+  const dropped: Array<string> = []
+  for (const item of oldArray) {
+    if (!isRecord(item) || typeof item['_key'] !== 'string') {
+      return false
+    }
+    ;(newByKey.has(item['_key']) ? survived : dropped).push(item['_key'])
+  }
+
+  const spans =
+    arrayPath.at(-1) === 'children' &&
+    isTextBlockAt(oldSnapshot, arrayPath.slice(0, -1) as Path) !== undefined
+
+  if (spans) {
+    const schema = oldSnapshot.context.schema
+    const oldRuns = spanRuns(schema, oldArray)
+    const newRuns = spanRuns(newSnapshot.context.schema, newArray)
+    for (const run of oldRuns) {
+      const after = newByKey.get(run.key)
+      if (isSpan({schema}, after) && after.text.length < run.text.length) {
+        replacement.steps.push({
+          type: 'remove.text',
+          path: [...arrayPath, {_key: run.key}],
+          offset: after.text.length,
+          length: run.text.length - after.text.length,
+        })
+      }
+    }
+    if (dropped.length > 0 && runText(oldRuns) === runText(newRuns)) {
+      // The runs on both sides are sorted by where their text starts, so one
+      // cursor walks the new runs across every dropped run in order. An empty
+      // run only holds the position it sits at, so the cursor passes it once
+      // that position is behind the run being mapped, and never before.
+      let cursor = 0
+      for (const run of oldRuns) {
+        while (
+          cursor < newRuns.length &&
+          newRuns[cursor]!.start + newRuns[cursor]!.text.length <= run.start &&
+          (newRuns[cursor]!.text.length > 0 ||
+            newRuns[cursor]!.start < run.start)
+        ) {
+          cursor++
+        }
+        if (newByKey.has(run.key)) {
+          continue
+        }
+        replacement.steps.push(...remapSteps(arrayPath, run, newRuns, cursor))
+      }
+    }
+  } else {
+    for (const key of survived) {
+      if (
+        !diffNodes(
+          oldSnapshot,
+          newSnapshot,
+          [...arrayPath, {_key: key}],
+          replacement,
+        )
+      ) {
+        return false
+      }
+    }
+  }
+
+  for (const key of dropped) {
+    const drop: Drop = {
+      type: 'remove.node',
+      path: [...arrayPath, {_key: key}],
+      nearest: null,
+    }
+    replacement.steps.push(drop)
+    replacement.drops.push(drop)
+  }
+  if (dropped.length > 0) {
+    replacement.rewrites.push({
+      path: arrayPath,
+      // The nodes this `set` drops stay in the places they held, emptied of
+      // everything that could hold a point, so the walk that looks for the
+      // nearest surviving span reads the positions the removals happened at
+      // and never lands on a node the same `set` drops.
+      value: oldArray.map((item) => {
+        const key = isRecord(item) ? String(item['_key']) : ''
+        return (
+          newByKey.get(key) ?? {
+            _type: isRecord(item) ? item['_type'] : undefined,
+            _key: key,
+          }
+        )
+      }),
+    })
+  }
+  return true
+}
+
+/**
+ * Compare one node a replacement keeps. A node that keeps its structural
+ * child field is compared field against field. One that loses it, by turning
+ * into a leaf or by changing which field holds its children, drops every
+ * descendant it had, which the shared unset rule answers by diffing the old
+ * array against an empty one.
+ */
+function diffNodes(
+  oldSnapshot: TraversalSnapshot,
+  newSnapshot: TraversalSnapshot,
+  nodePath: StepPath,
+  replacement: Replacement,
+): boolean {
+  const before = structuralChildren(oldSnapshot, nodePath)
+  if (!before) {
+    return true
+  }
+  const after = structuralChildren(newSnapshot, nodePath)
+  if (after && before.fieldName === after.fieldName) {
+    return diffArrays(
+      oldSnapshot,
+      newSnapshot,
+      [...nodePath, before.fieldName],
+      before.children,
+      after.children,
+      replacement,
+    )
+  }
+  if (before.children.length === 0) {
+    return true
+  }
+  // Nothing in the new value holds the dropped descendants, so the probe
+  // restores the node as it was, which the rewrite the empty diff pushes then
+  // empties: the walk reads the positions the removals happened at.
+  replacement.rewrites.push({path: nodePath, value: before.node})
+  return diffArrays(
+    oldSnapshot,
+    newSnapshot,
+    [...nodePath, before.fieldName],
+    before.children,
+    [],
+    replacement,
+  )
+}
+
+type SpanRun = {key: string; text: string; start: number}
+
+function spanRuns(
+  schema: Schema,
+  children: ReadonlyArray<unknown>,
+): Array<SpanRun> {
+  const runs: Array<SpanRun> = []
+  let start = 0
+  for (const child of children) {
+    if (isSpan({schema}, child)) {
+      runs.push({key: child._key, text: child.text, start})
+      start += child.text.length
+    }
+  }
+  return runs
+}
+
+function runText(runs: ReadonlyArray<SpanRun>): string {
+  return runs.map((run) => run.text).join('')
+}
+
+/**
+ * Hand a dropped span's offsets to the spans that carry its text now. Each
+ * stretch of text moves as one, and a zero-length move at every boundary
+ * pins an offset that lands exactly on one to the end of the earlier span,
+ * whichever affinity the caller asks for.
+ */
+function remapSteps(
+  arrayPath: StepPath,
+  run: SpanRun,
+  newRuns: ReadonlyArray<SpanRun>,
+  from_: number,
+): Array<Step> {
+  const steps: Array<Step> = []
+  const from = run.start
+  const to = run.start + run.text.length
+  if (from === to) {
+    // A span with no text holds one position and overlaps nothing, so the
+    // span that ends where it sat takes its only offset, and otherwise the
+    // span that starts there or whose text runs across it.
+    const earlier = newRuns[from_ - 1]
+    const target =
+      earlier && earlier.start + earlier.text.length === from
+        ? earlier
+        : newRuns[from_] !== undefined && newRuns[from_].start <= from
+          ? newRuns[from_]
+          : undefined
+    if (target) {
+      steps.push({
+        type: 'move.text',
+        from: {path: [...arrayPath, {_key: run.key}], offset: 0, length: 0},
+        to: {
+          path: [...arrayPath, {_key: target.key}],
+          offset: from - target.start,
+        },
+      })
+    }
+    return steps
+  }
+  let pinned = false
+  for (let index = from_; index < newRuns.length; index++) {
+    const target = newRuns[index]!
+    if (target.start >= to) {
+      break
+    }
+    const overlapStart = Math.max(from, target.start)
+    const overlapEnd = Math.min(to, target.start + target.text.length)
+    if (overlapStart >= overlapEnd) {
+      continue
+    }
+    const targetPath = [...arrayPath, {_key: target.key}]
+    if (!pinned) {
+      pinned = true
+      steps.push({
+        type: 'move.text',
+        from: {path: [...arrayPath, {_key: run.key}], offset: 0, length: 0},
+        to: {path: targetPath, offset: overlapStart - target.start},
+      })
+    }
+    steps.push(
+      {
+        type: 'move.text',
+        from: {
+          path: [...arrayPath, {_key: run.key}],
+          offset: overlapStart - from,
+          length: overlapEnd - overlapStart,
+        },
+        to: {path: targetPath, offset: overlapStart - target.start},
+      },
+      {
+        type: 'move.text',
+        from: {
+          path: [...arrayPath, {_key: run.key}],
+          offset: overlapEnd - from,
+          length: 0,
+        },
+        to: {path: targetPath, offset: overlapEnd - target.start},
+      },
+    )
+  }
+  return steps
+}
+
+/**
+ * The steps that turn one text into another: everything the two texts do not
+ * share at the front and at the back is removed, and whatever the new text
+ * puts there is inserted. An offset past the end of a shorter text lands on
+ * its end.
+ */
+function textSteps(
+  spanPath: StepPath,
+  oldText: string,
+  newText: string,
+): Array<Step> {
+  const shared = Math.min(oldText.length, newText.length)
+  let prefix = 0
+  while (prefix < shared && oldText[prefix] === newText[prefix]) {
+    prefix++
+  }
+  if (
+    prefix > 0 &&
+    isHighSurrogate(oldText.charCodeAt(prefix - 1)) &&
+    (isLowSurrogate(oldText.charCodeAt(prefix)) ||
+      isLowSurrogate(newText.charCodeAt(prefix)))
+  ) {
+    prefix--
+  }
+  let suffix = 0
+  while (
+    suffix < shared - prefix &&
+    oldText[oldText.length - 1 - suffix] ===
+      newText[newText.length - 1 - suffix]
+  ) {
+    suffix++
+  }
+  if (
+    suffix > 0 &&
+    isLowSurrogate(oldText.charCodeAt(oldText.length - suffix)) &&
+    (isHighSurrogate(oldText.charCodeAt(oldText.length - suffix - 1)) ||
+      isHighSurrogate(newText.charCodeAt(newText.length - suffix - 1)))
+  ) {
+    suffix--
+  }
+
+  const steps: Array<Step> = []
+  const removed = oldText.length - prefix - suffix
+  const inserted = newText.length - prefix - suffix
+  if (removed > 0) {
+    steps.push({
+      type: 'remove.text',
+      path: spanPath,
+      offset: prefix,
+      length: removed,
+    })
+  }
+  if (inserted > 0) {
+    steps.push({
+      type: 'insert.text',
+      path: spanPath,
+      offset: prefix,
+      length: inserted,
+    })
+  }
+  return steps
+}
+
+// A shared run of text can end between the two halves of a surrogate pair,
+// which is one character and so one place a point can sit. A run is only ever
+// shortened out of a pair, never grown into code units the two texts do not
+// share, so the half on either side of the boundary ends the run.
+function isHighSurrogate(code: number): boolean {
+  return code >= 0xd800 && code <= 0xdbff
+}
+
+function isLowSurrogate(code: number): boolean {
+  return code >= 0xdc00 && code <= 0xdfff
+}
+
+function withValueAt(root: unknown, path: StepPath, value: unknown): unknown {
+  if (path.length === 0) {
+    return value
+  }
+  const [segment, ...rest] = path
+  if (Array.isArray(root)) {
+    const index = arrayIndex(root, segment)
+    if (index < 0) {
+      return root
+    }
+    const copy = [...root]
+    copy[index] = withValueAt(root[index], rest, value)
+    return copy
+  }
+  if (isRecord(root) && typeof segment === 'string') {
+    return {...root, [segment]: withValueAt(root[segment], rest, value)}
+  }
+  return root
 }
 
 function decodeReceived(
@@ -1535,6 +2105,101 @@ function isSpanArray(snapshot: TraversalSnapshot, path: Path): boolean {
   )
 }
 
+/**
+ * Fill in each dropped node's `nearest`. The answer is the one an `unset` of
+ * that node would give, read from the document with every node this `set`
+ * drops already emptied. Drops that share an array are answered together:
+ * one walk of the array carries the nearest surviving span on each side past
+ * every drop in it, and the two spans outside the array are read once.
+ */
+function resolveDropNearest(
+  probe: TraversalSnapshot,
+  replacement: Replacement,
+): void {
+  const byArray = new Map<string, Array<Drop>>()
+  for (const drop of replacement.drops) {
+    const key = JSON.stringify(drop.path.slice(0, -1))
+    const group = byArray.get(key)
+    if (group) {
+      group.push(drop)
+    } else {
+      byArray.set(key, [drop])
+    }
+  }
+  for (const group of byArray.values()) {
+    const entries = getChildren(probe, group[0]!.path.slice(0, -1) as Path)
+    if (entries.length === 0) {
+      continue
+    }
+    // The probe left every dropped node in place with nothing inside it, so
+    // it holds no span and needs no walk of its own. Asking anyway would
+    // resolve its keyed path against the whole array once per drop.
+    const emptied = new Set(group.map((drop) => JSON.stringify(drop.path)))
+    const before = new Map<string, SpanEntry>()
+    const after = new Map<string, SpanEntry>()
+    let carried: SpanEntry | undefined
+    for (const entry of entries) {
+      const serialized = JSON.stringify(entry.path)
+      if (carried) {
+        before.set(serialized, carried)
+      }
+      if (!emptied.has(serialized)) {
+        carried = edgeSpan(probe, entry, 'backward') ?? carried
+      }
+    }
+    carried = undefined
+    for (const entry of [...entries].reverse()) {
+      const serialized = JSON.stringify(entry.path)
+      if (carried) {
+        after.set(serialized, carried)
+      }
+      if (!emptied.has(serialized)) {
+        carried = edgeSpan(probe, entry, 'forward') ?? carried
+      }
+    }
+    // Nothing in the array lies before its first entry or after its last, so
+    // these two look past the array, and every drop with no surviving sibling
+    // on that side gets the same answer.
+    const outwardBefore = getNearestSpan(probe, entries[0]!.path, {
+      direction: 'backward',
+    })
+    const outwardAfter = getNearestSpan(probe, entries.at(-1)!.path, {
+      direction: 'forward',
+    })
+    for (const drop of group) {
+      const serialized = JSON.stringify(drop.path)
+      drop.nearest = chooseNearest(
+        drop.path,
+        before.get(serialized) ?? outwardBefore,
+        after.get(serialized) ?? outwardAfter,
+      )
+    }
+  }
+}
+
+type SpanEntry = {node: PortableTextSpan; path: Path}
+
+// A copy of `edgeSpanIn`, the private helper `getNearestSpan` reads its
+// candidates with (`packages/traversal/src/traversal/get-nearest-span.ts`),
+// kept in sync by hand.
+function edgeSpan(
+  snapshot: TraversalSnapshot,
+  entry: {node: Node; path: Path},
+  direction: 'forward' | 'backward',
+): SpanEntry | undefined {
+  if (isSpan({schema: snapshot.context.schema}, entry.node)) {
+    return {node: entry.node, path: entry.path}
+  }
+  for (const descendant of getNodes(snapshot, {
+    at: entry.path,
+    match: (node) => isSpan({schema: snapshot.context.schema}, node),
+    direction,
+  })) {
+    return descendant as SpanEntry
+  }
+  return undefined
+}
+
 // A copy of the caret rule in `moveSelectionOutOfNode` (`packages/editor/src/engine/core/apply-operation.ts` on `next`) with `getNearestSpan` from `@portabletext/traversal`, `commonPath` and `isSiblingPath`, kept in sync by hand.
 function nearestPoint(
   snapshot: TraversalSnapshot,
@@ -1553,22 +2218,42 @@ function nearestPoint(
   const previous = getNearestSpan(snapshot, removedPath, {
     direction: 'backward',
   })
-  const previousIsSibling =
+  // A sibling before the removed node always wins, so the span after it is
+  // never asked for: looking forward reads the whole document again.
+  const next =
     previous !== undefined &&
     previous.path.length === removedPath.length &&
     pathEquals(previous.path.slice(0, -1), removedPath.slice(0, -1))
-  // A sibling before the removed node always wins, so the span after it is
-  // never asked for: looking forward reads the whole document again.
-  const next = previousIsSibling
-    ? undefined
-    : getNearestSpan(snapshot, removedPath, {direction: 'forward'})
+      ? undefined
+      : getNearestSpan(snapshot, removedPath, {direction: 'forward'})
+  return chooseNearest(removedPath, previous, next)
+}
+
+/**
+ * Where a caret in a removed node goes, given the nearest span on each side.
+ * Shared so a node a `set` drops answers exactly as an `unset` of it would.
+ */
+function chooseNearest(
+  removedPath: StepPath,
+  previous: SpanEntry | undefined,
+  next: SpanEntry | undefined,
+): Point | null {
+  if (removedPath.length === 1 && next !== undefined) {
+    return {path: next.path, offset: 0}
+  }
+  const candidate =
+    previous !== undefined &&
+    previous.path.length === removedPath.length &&
+    pathEquals(previous.path.slice(0, -1), removedPath.slice(0, -1))
+      ? undefined
+      : next
   const preferNext =
-    next !== undefined &&
+    candidate !== undefined &&
     (previous === undefined ||
       commonPathLength(previous.path, removedPath) <=
-        commonPathLength(next.path, removedPath))
-  return preferNext && next
-    ? {path: next.path, offset: 0}
+        commonPathLength(candidate.path, removedPath))
+  return preferNext && candidate
+    ? {path: candidate.path, offset: 0}
     : previous
       ? {path: previous.path, offset: previous.node.text.length}
       : null
