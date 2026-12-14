@@ -25,6 +25,7 @@ import type {PortableTextEditorEngine} from '../types/editor-engine'
 import {applyMergeNode} from './apply-merge-node'
 import {applyNodeProperties} from './apply-node-properties'
 import {createPlaceholderBlock} from './create-placeholder-block'
+import {isValidFieldPoint} from './field-point'
 import {getFullyCoveredContainers} from './get-fully-covered-container'
 import {planMergeKeyRenames} from './plan-merge-key-renames'
 
@@ -105,6 +106,7 @@ export function applyDelete(
 
   const removedText = mutateRange(editor, range, {
     capture,
+    collapsedInput,
     removeEmptyStartBlock,
   })
 
@@ -138,6 +140,7 @@ export function applyDelete(
 
 interface MutateOptions {
   capture: boolean
+  collapsedInput: boolean
   removeEmptyStartBlock: boolean
 }
 
@@ -156,7 +159,7 @@ function mutateRange(
   range: Range,
   options: MutateOptions,
 ): string | null {
-  const {capture, removeEmptyStartBlock} = options
+  const {capture, collapsedInput, removeEmptyStartBlock} = options
 
   const [start, end] = rangeEdges(range, editor.snapshot.context)
 
@@ -168,6 +171,16 @@ function mutateRange(
   }
 
   if (pathEquals(startBlock.path, endBlock.path)) {
+    if (
+      isValidFieldPoint(editor.snapshot, start) ||
+      isValidFieldPoint(editor.snapshot, end)
+    ) {
+      // A field point names the container's empty field itself, not a child
+      // position inside it, so it has no sibling the other endpoint can sit
+      // past. The container holds no content for the range to cover.
+      return null
+    }
+
     return deleteSameBlockRange(editor, start, end, capture)
   }
 
@@ -188,7 +201,9 @@ function mutateRange(
     return null
   }
 
-  deleteCrossParentRange(editor, startBlock.path, endBlock.path, start, end)
+  deleteCrossParentRange(editor, startBlock.path, endBlock.path, start, end, {
+    collapsedInput,
+  })
   return null
 }
 
@@ -261,8 +276,8 @@ function deleteSameParentCrossBlockRange(
   const endIsVoid = isLeafObject(editor.snapshot, endBlockPath)
 
   // Trim the start block's tail (unless start is void or the range begins
-  // at the block boundary).
-  if (!startIsVoid) {
+  // at a boundary).
+  if (!startIsVoid && !isValidFieldPoint(editor.snapshot, start)) {
     if (pathEquals(start.path, startBlockPath)) {
       // Block-level start (e.g. `[{_key: blockKey}]:0`): the range begins
       // at the block boundary, so every child should be cleared.
@@ -332,14 +347,16 @@ function deleteCrossParentRange(
   endBlockPath: Path,
   start: Point,
   end: Point,
+  options: {collapsedInput: boolean},
 ): void {
   // Compute fully-covered containers up front, before any trim mutates
   // the leaves. After trimming, container endpoints shrink and the
   // original range would falsely match shells that aren't fully covered.
-  const fullyCovered = getFullyCoveredContainers(editor, {
-    anchor: start,
-    focus: end,
-  })
+  const fullyCovered = getFullyCoveredContainers(
+    editor,
+    {anchor: start, focus: end},
+    {collapsedInput: options.collapsedInput},
+  )
 
   const lca = commonPath(startBlockPath, endBlockPath)
   const startBranchRoot = startBlockPath.slice(0, lca.length + 1)
@@ -347,7 +364,10 @@ function deleteCrossParentRange(
 
   // 1. Trim the start block: remove text after the offset and any
   //    trailing children inside the same block.
-  if (!pathEquals(start.path, startBlockPath)) {
+  if (
+    !pathEquals(start.path, startBlockPath) &&
+    !isValidFieldPoint(editor.snapshot, start)
+  ) {
     removeTextRange(editor, start.path, start.offset, undefined, false)
     removeSiblings(editor, start.path, 'forward')
   }
