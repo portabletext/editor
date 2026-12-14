@@ -17,6 +17,7 @@ export default defineConfig({
         gherkin: page('gherkin.html'),
         plain: page('plain.html'),
         textarea: page('textarea.html'),
+        concurrent: page('concurrent.html'),
       },
     },
   },
