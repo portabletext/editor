@@ -3,8 +3,8 @@ import {
   getSelectedSpans,
   isActiveDecorator,
 } from '@portabletext/editor/selectors'
-import {getPathSubSchema} from '@portabletext/editor/traversal'
 import type {InputRuleGuard} from '@portabletext/plugin-input-rule'
+import {getPathSubSchema} from '@portabletext/traversal'
 
 /**
  * @public

@@ -55,7 +55,8 @@
     "test:browser:webkit:watch": "vitest watch --project \"browser (webkit)\""
   },
   "dependencies": {
-    "@portabletext/plugin-input-rule": "workspace:^"
+    "@portabletext/plugin-input-rule": "workspace:^",
+    "@portabletext/traversal": "workspace:^"
   },
   "devDependencies": {
     "@portabletext/editor": "workspace:^",
