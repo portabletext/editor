@@ -58,6 +58,9 @@
     "test:browser:webkit:watch": "vitest watch --project \"browser (webkit)\"",
     "test:unit": "vitest run --project unit"
   },
+  "dependencies": {
+    "@portabletext/traversal": "workspace:^"
+  },
   "devDependencies": {
     "@portabletext/editor": "workspace:^",
     "@sanity/pkg-utils": "catalog:tooling",

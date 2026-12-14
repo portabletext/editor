@@ -7,7 +7,7 @@ import {
   type NativeBehaviorEvent,
 } from '@portabletext/editor/behaviors'
 import * as selectors from '@portabletext/editor/selectors'
-import {getPathSubSchema} from '@portabletext/editor/traversal'
+import {getPathSubSchema} from '@portabletext/traversal'
 import {useEffect} from 'react'
 import {looksLikeUrl} from './looks-like-url'
 
