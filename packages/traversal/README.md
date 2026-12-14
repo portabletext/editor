@@ -557,6 +557,32 @@ getUnionSchema(snapshot).annotations.map((type) => type.name)
 // ['link']
 ```
 
+### `isTextBlockIn`
+
+Checks whether a node is a text block in an array field, given that field's `of`, or at the document root when `of` is `undefined`. Unlike `getTextBlock`, it judges a node you already hold, so it takes no snapshot and no path, and says nothing about where the node sits.
+
+The field decides which names are text blocks: inside one they are exactly the names its `{type: 'block'}` members resolve to (`name` when the member has one, the schema's block name otherwise), so a field that renames the text block accepts only that name, and a field with no `{type: 'block'}` member holds no text blocks at all. At the root the text block is the schema's block name. A text block also has a `children` array.
+
+```ts continue
+import {isTextBlockIn} from '@portabletext/traversal'
+
+const calloutField = containers.get('callout')?.field.of
+
+isTextBlockIn(schema, undefined, snapshot.context.value[0]) // true
+isTextBlockIn(schema, undefined, snapshot.context.value[1]) // false (an image)
+isTextBlockIn(schema, calloutField, {
+  _type: 'block',
+  _key: 'b2',
+  children: [],
+}) // true
+
+// A field with no `{type: 'block'}` member holds no text blocks.
+isTextBlockIn(schema, [{type: 'image'}], snapshot.context.value[0]) // false
+
+// A text block always has a `children` array.
+isTextBlockIn(schema, undefined, {_type: 'block', _key: 'b3'}) // false
+```
+
 ## Comparing paths
 
 ### `isKeyedSegment`
