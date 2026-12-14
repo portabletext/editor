@@ -53,6 +53,18 @@ export const insertTextOperationImplementation: OperationImplementation<
     // into the field, in the same change as the text.
     const spanPath = materializeEmptyField(editor, emptyField)
     applySelect(editor, {path: spanPath, offset: 0})
+    // SPIKE candidate (b): on Android the keyboard has already written this
+    // text into the DOM itself. Writing it into the model too makes React
+    // mount the field's new block with the text already in it, next to the
+    // copy Chrome wrote, and Gboard then composes from past its own `ｋ` and
+    // never converts (device run 48798908558). Create the block empty and
+    // leave the native text standing: the composition's next update carries
+    // the whole composed text and lands on the span normally, and
+    // `redrawAndroidComposition` reconciles the leaf at `compositionend`,
+    // the way it already does for a stored empty block.
+    if (editor.androidComposition?.applying) {
+      return
+    }
     editor.apply({
       type: 'insert.text',
       path: spanPath,
