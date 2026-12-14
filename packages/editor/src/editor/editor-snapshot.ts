@@ -29,7 +29,7 @@ export type EditorContext = {
    * registered only inside a parent's `of` is reachable through that
    * parent's `of`, not as a top-level entry. For position-aware descent,
    * walk the entries with `getContainerChildren` from
-   * `@portabletext/editor/traversal`.
+   * `@portabletext/traversal`.
    *
    * @public
    */

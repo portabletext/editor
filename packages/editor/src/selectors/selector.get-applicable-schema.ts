@@ -42,7 +42,7 @@ export type ApplicableSchema = {
  * Useful for gating toolbar buttons, slash-command items, command palettes,
  * keyboard-shortcut hints and other selection-aware UIs.
  *
- * Pair with `getUnionSchema` (from `@portabletext/editor/traversal`) to render a static toolbar whose
+ * Pair with `getUnionSchema` (from `@portabletext/traversal`) to render a static toolbar whose
  * buttons stay stable across selection moves while gating their enabled
  * state on whether the corresponding name is in the relevant set.
  *
