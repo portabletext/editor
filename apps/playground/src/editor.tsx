@@ -19,7 +19,6 @@ import {
   type TextBlockRenderProps,
 } from '@portabletext/editor'
 import {NodePlugin} from '@portabletext/editor/plugins'
-import {getAncestors} from '@portabletext/editor/traversal'
 import {portableTextToMarkdown} from '@portabletext/markdown'
 import {DndProvider} from '@portabletext/plugin-dnd'
 import {ListIndexProvider} from '@portabletext/plugin-list-index'
@@ -30,6 +29,7 @@ import {
   createDecoratorGuard,
   TypographyPlugin,
 } from '@portabletext/plugin-typography'
+import {getAncestors} from '@portabletext/traversal'
 import {useActorRef, useSelector} from '@xstate/react'
 import {
   ActivityIcon,
