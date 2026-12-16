@@ -1083,6 +1083,461 @@ describe('event.history.undo', () => {
     expect(toTextspec(editor.getSnapshot().context)).toEqual('B: |')
   })
 
+  test('Scenario: Two Backspaces in separate flushes undo together', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      initialValue: [
+        {
+          _type: 'block',
+          _key: blockKey,
+          children: [{_type: 'span', _key: spanKey, text: 'foo', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+      ],
+    })
+
+    editor.send({type: 'focus'})
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {
+          path: [{_key: blockKey}, 'children', {_key: spanKey}],
+          offset: 3,
+        },
+        focus: {
+          path: [{_key: blockKey}, 'children', {_key: spanKey}],
+          offset: 3,
+        },
+      },
+    })
+
+    await userEvent.keyboard('{Backspace}')
+    expect(toTextspec(editor.getSnapshot().context)).toEqual('B: fo|')
+
+    await userEvent.keyboard('{Backspace}')
+    expect(toTextspec(editor.getSnapshot().context)).toEqual('B: f|')
+
+    editor.send({type: 'history.undo'})
+
+    expect(toTextspec(editor.getSnapshot().context)).toEqual('B: foo|')
+  })
+
+  test('Scenario: Typing `foo bar` through a forwarding Behavior undoes in two steps split at the space', async () => {
+    const {editor, locator} = await createTestEditor({
+      children: (
+        <BehaviorPlugin
+          behaviors={[
+            defineBehavior({
+              on: 'insert.text',
+              actions: [({event}) => [forward(event)]],
+            }),
+          ]}
+        />
+      ),
+    })
+
+    await userEvent.type(locator, 'foo bar')
+
+    await vi.waitFor(() => {
+      expect(toTextspec(editor.getSnapshot().context)).toEqual('B: foo bar|')
+    })
+
+    editor.send({type: 'history.undo'})
+
+    expect(toTextspec(editor.getSnapshot().context)).toEqual('B: foo|')
+
+    editor.send({type: 'history.undo'})
+
+    expect(toTextspec(editor.getSnapshot().context)).toEqual('B: |')
+  })
+
+  test('Scenario: Forwarded `remove.text` at non-adjacent offsets undoes one removal at a time', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      initialValue: [
+        {
+          _type: 'block',
+          _key: blockKey,
+          children: [{_type: 'span', _key: spanKey, text: 'abcdef', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+      ],
+      children: (
+        <BehaviorPlugin
+          behaviors={[
+            defineBehavior({
+              on: 'remove.text',
+              actions: [({event}) => [forward(event)]],
+            }),
+          ]}
+        />
+      ),
+    })
+
+    editor.send({
+      type: 'remove.text',
+      at: [{_key: blockKey}, 'children', {_key: spanKey}],
+      offset: 5,
+      text: 'f',
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'block',
+          _key: blockKey,
+          children: [{_type: 'span', _key: spanKey, text: 'abcde', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+      ])
+    })
+    editor.send({
+      type: 'remove.text',
+      at: [{_key: blockKey}, 'children', {_key: spanKey}],
+      offset: 2,
+      text: 'c',
+    })
+
+    expect(editor.getSnapshot().context.value).toEqual([
+      {
+        _type: 'block',
+        _key: blockKey,
+        children: [{_type: 'span', _key: spanKey, text: 'abde', marks: []}],
+        markDefs: [],
+        style: 'normal',
+      },
+    ])
+
+    editor.send({type: 'history.undo'})
+
+    expect(editor.getSnapshot().context.value).toEqual([
+      {
+        _type: 'block',
+        _key: blockKey,
+        children: [{_type: 'span', _key: spanKey, text: 'abcde', marks: []}],
+        markDefs: [],
+        style: 'normal',
+      },
+    ])
+  })
+
+  test('Scenario: Forwarded `remove.text` in another span undoes one removal at a time', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const firstSpanKey = keyGenerator()
+    const secondSpanKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: defineSchema({decorators: [{name: 'strong'}]}),
+      initialValue: [
+        {
+          _type: 'block',
+          _key: blockKey,
+          children: [
+            {_type: 'span', _key: firstSpanKey, text: 'ab', marks: []},
+            {_type: 'span', _key: secondSpanKey, text: 'cd', marks: ['strong']},
+          ],
+          markDefs: [],
+          style: 'normal',
+        },
+      ],
+      children: (
+        <BehaviorPlugin
+          behaviors={[
+            defineBehavior({
+              on: 'remove.text',
+              actions: [({event}) => [forward(event)]],
+            }),
+          ]}
+        />
+      ),
+    })
+
+    editor.send({
+      type: 'remove.text',
+      at: [{_key: blockKey}, 'children', {_key: secondSpanKey}],
+      offset: 1,
+      text: 'd',
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'block',
+          _key: blockKey,
+          children: [
+            {_type: 'span', _key: firstSpanKey, text: 'ab', marks: []},
+            {_type: 'span', _key: secondSpanKey, text: 'c', marks: ['strong']},
+          ],
+          markDefs: [],
+          style: 'normal',
+        },
+      ])
+    })
+    editor.send({
+      type: 'remove.text',
+      at: [{_key: blockKey}, 'children', {_key: firstSpanKey}],
+      offset: 0,
+      text: 'a',
+    })
+
+    expect(editor.getSnapshot().context.value).toEqual([
+      {
+        _type: 'block',
+        _key: blockKey,
+        children: [
+          {_type: 'span', _key: firstSpanKey, text: 'b', marks: []},
+          {_type: 'span', _key: secondSpanKey, text: 'c', marks: ['strong']},
+        ],
+        markDefs: [],
+        style: 'normal',
+      },
+    ])
+
+    editor.send({type: 'history.undo'})
+
+    expect(editor.getSnapshot().context.value).toEqual([
+      {
+        _type: 'block',
+        _key: blockKey,
+        children: [
+          {_type: 'span', _key: firstSpanKey, text: 'ab', marks: []},
+          {_type: 'span', _key: secondSpanKey, text: 'c', marks: ['strong']},
+        ],
+        markDefs: [],
+        style: 'normal',
+      },
+    ])
+  })
+
+  test('Scenario: Forwarded `insert.text` at non-adjacent offsets undoes one insertion at a time', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      initialValue: [
+        {
+          _type: 'block',
+          _key: blockKey,
+          children: [{_type: 'span', _key: spanKey, text: 'abc', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+      ],
+      children: (
+        <BehaviorPlugin
+          behaviors={[
+            defineBehavior({
+              on: 'insert.text',
+              actions: [({event}) => [forward(event)]],
+            }),
+          ]}
+        />
+      ),
+    })
+
+    editor.send({
+      type: 'insert.text',
+      at: [{_key: blockKey}, 'children', {_key: spanKey}],
+      offset: 0,
+      text: 'x',
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'block',
+          _key: blockKey,
+          children: [{_type: 'span', _key: spanKey, text: 'xabc', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+      ])
+    })
+    editor.send({
+      type: 'insert.text',
+      at: [{_key: blockKey}, 'children', {_key: spanKey}],
+      offset: 4,
+      text: 'y',
+    })
+
+    expect(editor.getSnapshot().context.value).toEqual([
+      {
+        _type: 'block',
+        _key: blockKey,
+        children: [{_type: 'span', _key: spanKey, text: 'xabcy', marks: []}],
+        markDefs: [],
+        style: 'normal',
+      },
+    ])
+
+    editor.send({type: 'history.undo'})
+
+    expect(editor.getSnapshot().context.value).toEqual([
+      {
+        _type: 'block',
+        _key: blockKey,
+        children: [{_type: 'span', _key: spanKey, text: 'xabc', marks: []}],
+        markDefs: [],
+        style: 'normal',
+      },
+    ])
+  })
+
+  test('Scenario: Forwarded `insert.text` in another span undoes one insertion at a time', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const firstSpanKey = keyGenerator()
+    const secondSpanKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: defineSchema({decorators: [{name: 'strong'}]}),
+      initialValue: [
+        {
+          _type: 'block',
+          _key: blockKey,
+          children: [
+            {_type: 'span', _key: firstSpanKey, text: 'ab', marks: []},
+            {_type: 'span', _key: secondSpanKey, text: 'cd', marks: ['strong']},
+          ],
+          markDefs: [],
+          style: 'normal',
+        },
+      ],
+      children: (
+        <BehaviorPlugin
+          behaviors={[
+            defineBehavior({
+              on: 'insert.text',
+              actions: [({event}) => [forward(event)]],
+            }),
+          ]}
+        />
+      ),
+    })
+
+    editor.send({
+      type: 'insert.text',
+      at: [{_key: blockKey}, 'children', {_key: firstSpanKey}],
+      offset: 0,
+      text: 'x',
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'block',
+          _key: blockKey,
+          children: [
+            {_type: 'span', _key: firstSpanKey, text: 'xab', marks: []},
+            {_type: 'span', _key: secondSpanKey, text: 'cd', marks: ['strong']},
+          ],
+          markDefs: [],
+          style: 'normal',
+        },
+      ])
+    })
+    editor.send({
+      type: 'insert.text',
+      at: [{_key: blockKey}, 'children', {_key: secondSpanKey}],
+      offset: 1,
+      text: 'y',
+    })
+
+    expect(editor.getSnapshot().context.value).toEqual([
+      {
+        _type: 'block',
+        _key: blockKey,
+        children: [
+          {_type: 'span', _key: firstSpanKey, text: 'xab', marks: []},
+          {_type: 'span', _key: secondSpanKey, text: 'cyd', marks: ['strong']},
+        ],
+        markDefs: [],
+        style: 'normal',
+      },
+    ])
+
+    editor.send({type: 'history.undo'})
+
+    expect(editor.getSnapshot().context.value).toEqual([
+      {
+        _type: 'block',
+        _key: blockKey,
+        children: [
+          {_type: 'span', _key: firstSpanKey, text: 'xab', marks: []},
+          {_type: 'span', _key: secondSpanKey, text: 'cd', marks: ['strong']},
+        ],
+        markDefs: [],
+        style: 'normal',
+      },
+    ])
+  })
+
+  test('Scenario: Undoing an edit whose span merge runs after a nested action set restores the text', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      initialValue: [
+        {
+          _type: 'block',
+          _key: blockKey,
+          children: [{_type: 'span', _key: spanKey, text: 'foo', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+      ],
+      children: (
+        <BehaviorPlugin
+          behaviors={[
+            defineBehavior({
+              on: 'custom.append',
+              actions: [
+                () => [
+                  raise({type: 'custom.insert span'}),
+                  raise({type: 'custom.noop'}),
+                ],
+              ],
+            }),
+            defineBehavior({
+              on: 'custom.insert span',
+              actions: [
+                () => [
+                  execute({
+                    type: 'insert.child',
+                    child: {_type: 'span', text: 'bar', marks: []},
+                  }),
+                ],
+              ],
+            }),
+          ]}
+        />
+      ),
+    })
+
+    await userEvent.click(locator)
+    await userEvent.keyboard('{End}')
+
+    editor.send({type: 'custom.append'})
+
+    expect(toTextspec(editor.getSnapshot().context)).toEqual('B: foobar|')
+
+    editor.send({type: 'history.undo'})
+
+    expect(toTextspec(editor.getSnapshot().context)).toEqual('B: foo|')
+  })
+
   test('Scenario: Remote-fallout normalization is not undoable', async () => {
     const keyGenerator = createTestKeyGenerator()
     const blockKey = keyGenerator()
