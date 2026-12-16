@@ -93,6 +93,7 @@
     },
     "patchedDependencies": {
       "@microsoft/api-extractor": "patches/@microsoft__api-extractor.patch",
+      "@vitest/browser": "patches/@vitest__browser.patch",
       "@vitest/browser-playwright": "patches/@vitest__browser-playwright.patch"
     }
   }

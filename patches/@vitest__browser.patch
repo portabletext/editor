@@ -1,0 +1,35 @@
+Skip writing a trace zip for a passing attempt under `retain-on-failure`.
+Vitest writes a zip for every attempt and `onAfterRunTask` deletes it
+again when the test passes, which costs most of the traced run time.
+The runner asks the provider to discard the chunk instead, and the
+provider side lives in patches/@vitest__browser-playwright.patch.
+Mirrors https://github.com/vitest-dev/vitest/pull/12265 for
+https://github.com/vitest-dev/vitest/issues/12257. Remove this patch
+and the discard branch in the provider patch once upstream ships it.
+
+Known limitation: the discard decision runs in `onAfterRetryTask`,
+before `aroundEach` teardown and the cleanup of fixtures those wrappers
+create. A failure there turns a discarded pass into a failure with no
+trace. This repo uses neither `aroundEach` nor `test.extend`, so it
+cannot happen here.
+
+diff --git a/dist/client/__vitest_browser__/tester-BH7uPfyB.js b/dist/client/__vitest_browser__/tester-BH7uPfyB.js
+index d84a13983c7c610fa4c70f7920fbab84760f84b3..7c6ee12187c5c46f94e37ce666dfa1d6de7ee0c0 100644
+--- a/dist/client/__vitest_browser__/tester-BH7uPfyB.js
++++ b/dist/client/__vitest_browser__/tester-BH7uPfyB.js
+@@ -875,6 +875,15 @@ function createBrowserRunner(mocker, state, coverageModule) {
+ 					stack: (_test$result4 = test.result) === null || _test$result4 === void 0 || (_test$result4 = _test$result4.errors) === null || _test$result4 === void 0 ? void 0 : _test$result4[0].stack
+ 				}]);
+ 				const name = getTraceName(test, retry, repeats);
++				if (this.config.browser.trace === "retain-on-failure" && test.result?.state === "pass" && !test.fails && !test.repeats) {
++					// `onAfterRunTask` deletes this attempt's zip anyway, so skip writing it. A `fails` test inverts
++					// its state after this hook, and a failed repeat keeps every repeat's zip, so both still write.
++					await this.commands.triggerCommand("__vitest_stopChunkTrace", [{
++						name,
++						discard: true
++					}]);
++					return;
++				}
+ 				if (!this.traces.has(test.id)) this.traces.set(test.id, []);
+ 				const traces = this.traces.get(test.id);
+ 				const { tracePath } = await this.commands.triggerCommand("__vitest_stopChunkTrace", [{ name }]);
