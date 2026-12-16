@@ -5,8 +5,7 @@ import {
   type JSONValue,
   type Patch,
 } from '@portabletext/patches'
-import {isSpan, type PortableTextBlock} from '@portabletext/schema'
-import {getNearestSpan, getNodes} from '@portabletext/traversal'
+import type {PortableTextBlock} from '@portabletext/schema'
 import {getValue} from '../../internal-utils/get-value'
 import {toKeyedPatchPath} from '../../internal-utils/operation-to-patches'
 import {safeStringify} from '../../internal-utils/safe-json'
@@ -18,8 +17,6 @@ import type {Node} from '../interfaces/node'
 import type {EngineOperation} from '../interfaces/operation'
 import type {Path} from '../interfaces/path'
 import type {Range} from '../interfaces/range'
-import {commonPath} from '../path/common-path'
-import {isSiblingPath} from '../path/is-sibling-path'
 import {transformPoint} from '../point/transform-point'
 import {isBackwardRange} from '../range/is-backward-range'
 import {isRange} from '../range/is-range'
@@ -32,6 +29,7 @@ import {
   removeChildren,
 } from '../utils/modify'
 import {hasRemoteFrame} from './apply-context'
+import {getRemovalNearest} from './get-removal-nearest'
 import {getSetInverse} from './get-set-inverse'
 import type {OperationTarget} from './operation-target'
 
@@ -624,44 +622,14 @@ function moveSelectionOutOfNode(editor: Editor, path: Path): void {
       if (result != null) {
         selection[key] = result
       } else {
-        // The point sat inside the removed subtree; move it to
-        // the span nearest to the removed node in document
-        // order.
-        const previousSpan = getNearestSpan(editor.snapshot, removedPath, {
-          direction: 'backward',
-        })
-        const nextSpan = getNearestSpan(editor.snapshot, removedPath, {
-          direction: 'forward',
-        })
+        const nearest = getRemovalNearest(editor, removedPath)
 
-        const preferNext =
-          nextSpan !== undefined &&
-          (previousSpan === undefined ||
-            (!isSiblingPath(previousSpan.path, removedPath) &&
-              commonPath(previousSpan.path, removedPath).length <=
-                commonPath(nextSpan.path, removedPath).length))
-
-        if (preferNext) {
-          selection[key] = {path: nextSpan.path, offset: 0}
-        } else if (previousSpan) {
-          selection[key] = {
-            path: previousSpan.path,
-            offset: previousSpan.node.text.length,
-          }
-        } else {
-          const [ownSpan] = getNodes(editor.snapshot, {
-            at: removedPath,
-            match: (node) =>
-              isSpan({schema: editor.snapshot.context.schema}, node),
-          })
-
-          if (!ownSpan) {
-            selection = null
-            break
-          }
-
-          selection[key] = {path: ownSpan.path, offset: 0}
+        if (!nearest) {
+          selection = null
+          break
         }
+
+        selection[key] = nearest
       }
     }
 
