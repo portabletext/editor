@@ -110,6 +110,18 @@ describe('the workflow', () => {
         runMinutes: 90,
         actionMinutes: 199,
       },
+      {
+        lang: 'ja',
+        file: 'tests/crashes.test.ts',
+        runMinutes: 90,
+        actionMinutes: 199,
+      },
+      {
+        lang: 'ja',
+        file: 'tests/ja.composition.test.ts',
+        runMinutes: 90,
+        actionMinutes: 199,
+      },
     ])
   })
 

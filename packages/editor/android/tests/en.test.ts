@@ -1,4 +1,4 @@
-// thumbjar-test-count: 4
+// thumbjar-test-count: 5
 import {runOnDevice} from 'thumbjar'
 import {expect, test} from 'vitest'
 
@@ -58,4 +58,20 @@ test('Scenario: Typing kyou twice after existing text', async (context) => {
   })
 
   expect(run.text).toEqual('xkyou kyou ')
+})
+
+// The collaborator's edit ends the composition, and the keyboard starts the next word fresh instead of rewriting `foo` over `bar`.
+test('Scenario: A collaborator sets the text of the word being composed', async (context) => {
+  const run = await runOnDevice(context, {
+    keyboard: 'en',
+    url: 'http://localhost:8765/editor.html',
+    prefix: 'x',
+    steps: [
+      {type: 'compose', letters: 'foo', commit: 'none'},
+      {type: 'page', action: 'remoteText', args: 'bar '},
+      {type: 'compose', letters: 'baz', commit: 'space'},
+    ],
+  })
+
+  expect(run.text).toEqual('bar baz ')
 })
