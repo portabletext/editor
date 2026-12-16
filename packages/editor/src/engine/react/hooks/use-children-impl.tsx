@@ -18,6 +18,7 @@ import {
 } from '../../../internal-utils/chunks'
 import {nodeSegment} from '../../../paths/node-segment'
 import type {ContainerConfig} from '../../../renderers/renderer.types'
+import {entryType} from '../../../schema/entry-type'
 import {
   isRenamedTextBlockType,
   isTextBlockType,
@@ -61,8 +62,8 @@ function resolveContainerForNode(
   }
   if (parentContainer?.of) {
     for (const entry of parentContainer.of) {
-      if ('container' in entry && entry.container.type === node._type) {
-        return entry
+      if (entryType(entry) === node._type) {
+        return 'container' in entry ? entry : undefined
       }
     }
   }

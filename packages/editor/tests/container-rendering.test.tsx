@@ -5,7 +5,11 @@ import type {ReactElement} from 'react'
 import {describe, expect, test, vi} from 'vitest'
 import {EventListenerPlugin} from '../src/plugins/plugin.event-listener'
 import {NodePlugin} from '../src/plugins/plugin.node'
-import {defineContainer, defineTextBlock} from '../src/renderers/renderer.types'
+import {
+  defineBlockObject,
+  defineContainer,
+  defineTextBlock,
+} from '../src/renderers/renderer.types'
 import {createTestEditor} from '../src/test/vitest'
 
 /**
@@ -653,6 +657,290 @@ describe('positional block-leaf override', () => {
         '[data-testid="callout-block"]',
       )
       expect(overrides.length).toEqual(1)
+    })
+  })
+
+  test('Scenario: A block-object override in callout.of beats a global container of the same type', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const noteKey = keyGenerator()
+    const noteBlockKey = keyGenerator()
+    const noteSpanKey = keyGenerator()
+
+    const {locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: defineSchema({
+        blockObjects: [
+          {
+            name: 'callout',
+            fields: [{name: 'content', type: 'array', of: [{type: 'note'}]}],
+          },
+          {
+            name: 'note',
+            fields: [{name: 'body', type: 'array', of: [{type: 'block'}]}],
+          },
+        ],
+      }),
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: calloutKey,
+          content: [
+            {
+              _type: 'note',
+              _key: noteKey,
+              body: [
+                {
+                  _type: 'block',
+                  _key: noteBlockKey,
+                  children: [
+                    {_type: 'span', _key: noteSpanKey, text: 'foo', marks: []},
+                  ],
+                  markDefs: [],
+                  style: 'normal',
+                },
+              ],
+            },
+          ],
+        },
+      ],
+      children: (
+        <NodePlugin
+          nodes={[
+            defineContainer({
+              type: 'callout',
+              arrayField: 'content',
+              render: ({attributes, children}) => (
+                <div data-testid="callout" {...attributes}>
+                  {children}
+                </div>
+              ),
+              of: [
+                defineBlockObject({
+                  type: 'note',
+                  render: ({attributes, children}) => (
+                    <div data-testid="callout-note" {...attributes}>
+                      {children}
+                    </div>
+                  ),
+                }),
+              ],
+            }),
+            defineContainer({
+              type: 'note',
+              arrayField: 'body',
+              render: ({attributes, children}) => (
+                <div data-testid="note" {...attributes}>
+                  {children}
+                </div>
+              ),
+            }),
+          ]}
+        />
+      ),
+    })
+
+    await vi.waitFor(() => {
+      const callout = locator.getByTestId('callout').element()
+      expect(
+        callout
+          .querySelectorAll('[data-testid]')
+          .values()
+          .map((element) => element.getAttribute('data-testid'))
+          .toArray(),
+      ).toEqual(['callout-note'])
+      expect(callout.querySelectorAll('[data-pt-block="text"]').length).toEqual(
+        0,
+      )
+    })
+  })
+
+  test('Scenario: A catch-all block-object override in callout.of leaves a global container of the same type in place', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const noteKey = keyGenerator()
+    const noteBlockKey = keyGenerator()
+    const noteSpanKey = keyGenerator()
+
+    const {locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: defineSchema({
+        blockObjects: [
+          {
+            name: 'callout',
+            fields: [{name: 'content', type: 'array', of: [{type: 'note'}]}],
+          },
+          {
+            name: 'note',
+            fields: [{name: 'body', type: 'array', of: [{type: 'block'}]}],
+          },
+        ],
+      }),
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: calloutKey,
+          content: [
+            {
+              _type: 'note',
+              _key: noteKey,
+              body: [
+                {
+                  _type: 'block',
+                  _key: noteBlockKey,
+                  children: [
+                    {_type: 'span', _key: noteSpanKey, text: 'foo', marks: []},
+                  ],
+                  markDefs: [],
+                  style: 'normal',
+                },
+              ],
+            },
+          ],
+        },
+      ],
+      children: (
+        <NodePlugin
+          nodes={[
+            defineContainer({
+              type: 'callout',
+              arrayField: 'content',
+              render: ({attributes, children}) => (
+                <div data-testid="callout" {...attributes}>
+                  {children}
+                </div>
+              ),
+              of: [
+                defineBlockObject({
+                  type: '*',
+                  render: ({attributes, children}) => (
+                    <div data-testid="callout-note" {...attributes}>
+                      {children}
+                    </div>
+                  ),
+                }),
+              ],
+            }),
+            defineContainer({
+              type: 'note',
+              arrayField: 'body',
+              render: ({attributes, children}) => (
+                <div data-testid="note" {...attributes}>
+                  {children}
+                </div>
+              ),
+            }),
+          ]}
+        />
+      ),
+    })
+
+    await vi.waitFor(() => {
+      const callout = locator.getByTestId('callout').element()
+      expect(
+        callout
+          .querySelectorAll('[data-testid]')
+          .values()
+          .map((element) => element.getAttribute('data-testid'))
+          .toArray(),
+      ).toEqual(['note'])
+      expect(callout.querySelectorAll('[data-pt-block="text"]').length).toEqual(
+        1,
+      )
+    })
+  })
+
+  test('Scenario: A text-block override in callout.of beats a global container of the same type', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const noteKey = keyGenerator()
+    const noteSpanKey = keyGenerator()
+
+    const {locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: defineSchema({
+        blockObjects: [
+          {
+            name: 'callout',
+            fields: [
+              {
+                name: 'content',
+                type: 'array',
+                of: [{type: 'block', name: 'note'}],
+              },
+            ],
+          },
+          {
+            name: 'note',
+            fields: [{name: 'body', type: 'array', of: [{type: 'block'}]}],
+          },
+        ],
+      }),
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: calloutKey,
+          content: [
+            {
+              _type: 'note',
+              _key: noteKey,
+              children: [
+                {_type: 'span', _key: noteSpanKey, text: 'foo', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ],
+      children: (
+        <NodePlugin
+          nodes={[
+            defineContainer({
+              type: 'callout',
+              arrayField: 'content',
+              render: ({attributes, children}) => (
+                <div data-testid="callout" {...attributes}>
+                  {children}
+                </div>
+              ),
+              of: [
+                defineTextBlock({
+                  type: 'note',
+                  render: ({attributes, children}) => (
+                    <div data-testid="callout-note" {...attributes}>
+                      {children}
+                    </div>
+                  ),
+                }),
+              ],
+            }),
+            defineContainer({
+              type: 'note',
+              arrayField: 'body',
+              render: ({attributes, children}) => (
+                <div data-testid="note" {...attributes}>
+                  {children}
+                </div>
+              ),
+            }),
+          ]}
+        />
+      ),
+    })
+
+    await vi.waitFor(() => {
+      const callout = locator.getByTestId('callout').element()
+      expect(
+        callout
+          .querySelectorAll('[data-testid]')
+          .values()
+          .map((element) => element.getAttribute('data-testid'))
+          .toArray(),
+      ).toEqual(['callout-note'])
+      expect(callout.querySelectorAll('[data-pt-block="text"]').length).toEqual(
+        1,
+      )
     })
   })
 })

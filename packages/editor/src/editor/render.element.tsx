@@ -15,6 +15,7 @@ import type {
   InlineObjectConfig,
   TextBlockConfig,
 } from '../renderers/renderer.types'
+import {entryType} from '../schema/entry-type'
 import {isRenamedTextBlockType} from '../schema/is-text-block-type'
 import type {EditorSchema} from './editor-schema'
 import {
@@ -108,6 +109,13 @@ export function RenderElement(props: {
         return globalContainerConfig ?? blockPositionalOverride
       }
       return blockPositionalOverride
+    }
+    if (
+      blockPositionalOverride &&
+      entryType(blockPositionalOverride) === type
+    ) {
+      // A '*' catch-all only picks a render and keeps the container.
+      return undefined
     }
     return globalContainerConfig
   }, [parentContainer, type, blockPositionalOverride, globalContainerConfig])
