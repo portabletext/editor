@@ -1027,6 +1027,81 @@ describe('registerDecorations: death by collapse', () => {
     expect(registration.getDecorations()).toEqual([])
   })
 
+  test("Scenario: a remote `set` of a decoration's span text kills it, even when the text comes back the same", async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const spanPath = [{_key: blockKey}, 'children', {_key: spanKey}]
+
+    const onMapped = vi.fn()
+    const render = (props: DecorationRenderProps) => (
+      <span data-testid="tracked-decoration">{props.children}</span>
+    )
+    const range = {
+      anchor: {path: spanPath, offset: 4},
+      focus: {path: spanPath, offset: 7},
+    }
+
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      initialValue: [
+        {
+          _type: 'block',
+          _key: blockKey,
+          children: [
+            {_type: 'span', _key: spanKey, text: 'foo bar baz', marks: []},
+          ],
+          markDefs: [],
+        },
+      ],
+    })
+
+    const registeredDecoration: Decoration = {
+      id: 'trackable',
+      type: 'range',
+      render,
+      range,
+    }
+
+    const registration = editor.registerDecorations({
+      decorations: [registeredDecoration],
+      onMapped,
+    })
+
+    await vi.waitFor(() => {
+      expect(
+        document.querySelector('[data-testid="tracked-decoration"]'),
+      ).not.toEqual(null)
+    })
+
+    editor.send({
+      type: 'apply',
+      patches: [
+        {
+          type: 'set',
+          path: [...spanPath, 'text'],
+          value: 'foo bar baz',
+          origin: 'remote',
+        },
+      ],
+    })
+
+    await vi.waitFor(() => {
+      expect(onMapped).toHaveBeenCalledTimes(1)
+    })
+
+    expect(onMapped.mock.calls[0]?.[0]).toEqual([
+      {
+        id: 'trackable',
+        previousRange: range,
+        newRange: null,
+        contentTouched: true,
+        origin: 'remote',
+      },
+    ])
+    expect(registration.getDecorations()).toEqual([])
+  })
+
   test('Scenario: a partial interior deletion that leaves the range non-empty does not kill it', async () => {
     const keyGenerator = createTestKeyGenerator()
     const blockKey = keyGenerator()
