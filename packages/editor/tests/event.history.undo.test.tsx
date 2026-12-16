@@ -2072,7 +2072,7 @@ describe('event.history.undo', () => {
     })
   })
 
-  test.fails('Scenario: Undoing an older entry after a remote insert before it', async () => {
+  test.fails("Scenario: Undoing an older entry after a remote insert before it keeps the collaborator's text", async () => {
     const keyGenerator = createTestKeyGenerator()
     const blockKey = keyGenerator()
     const spanKey = keyGenerator()
@@ -2122,7 +2122,7 @@ describe('event.history.undo', () => {
     })
   })
 
-  test.fails('Scenario: Undoing an older entry after a remote insert right before it', async () => {
+  test.fails("Scenario: Undoing an older entry after a remote insert right before it keeps the collaborator's text", async () => {
     const keyGenerator = createTestKeyGenerator()
     const blockKey = keyGenerator()
     const spanKey = keyGenerator()
@@ -2172,7 +2172,7 @@ describe('event.history.undo', () => {
     })
   })
 
-  test.fails("Scenario: Undoing an older entry after a remote delete of a newer entry's text", async () => {
+  test.fails("Scenario: Undoing an older entry after a remote delete of a newer entry's text removes only the older entry's text", async () => {
     const keyGenerator = createTestKeyGenerator()
     const blockKey = keyGenerator()
     const spanKey = keyGenerator()
@@ -2219,7 +2219,7 @@ describe('event.history.undo', () => {
     })
   })
 
-  test.fails('Scenario: Redoing an older entry after a remote insert before it', async () => {
+  test.fails("Scenario: Redoing an older entry after a remote insert before it restores the text and keeps the collaborator's text", async () => {
     const keyGenerator = createTestKeyGenerator()
     const blockKey = keyGenerator()
     const spanKey = keyGenerator()
@@ -2272,7 +2272,7 @@ describe('event.history.undo', () => {
     })
   })
 
-  test.fails('Scenario: Undoing a split after a collaborator edits the second block', async () => {
+  test.fails("Scenario: Undoing a split after a collaborator edits the second block rejoins the blocks and keeps the collaborator's text", async () => {
     const keyGenerator = createTestKeyGenerator()
     const blockKey = keyGenerator()
     const spanKey = keyGenerator()
@@ -2318,7 +2318,7 @@ describe('event.history.undo', () => {
     })
   })
 
-  test.fails('Scenario: Undoing a merge after a collaborator edits the merged block', async () => {
+  test.fails("Scenario: Undoing a merge after a collaborator edits the merged block splits the blocks again and keeps the collaborator's text", async () => {
     const keyGenerator = createTestKeyGenerator()
     const fooBlockKey = keyGenerator()
     const fooSpanKey = keyGenerator()
@@ -2369,7 +2369,7 @@ describe('event.history.undo', () => {
     })
   })
 
-  test.fails('Scenario: Undoing typing inside text a collaborator splits off', async () => {
+  test.fails('Scenario: Undoing typing inside text a collaborator splits off removes the typed text from the new block', async () => {
     const keyGenerator = createTestKeyGenerator()
     const blockKey = keyGenerator()
     const spanKey = keyGenerator()
@@ -2389,6 +2389,8 @@ describe('event.history.undo', () => {
       ])
     })
 
+    const remoteBlockKey = keyGenerator()
+    const remoteSpanKey = keyGenerator()
     editor.send({
       type: 'apply',
       patches: [
@@ -2397,10 +2399,14 @@ describe('event.history.undo', () => {
           type: 'insert',
           path: [{_key: blockKey}],
           position: 'after',
-          items: [textBlock('remote-block', 'remote-span', 'bZar')],
+          items: [textBlock(remoteBlockKey, remoteSpanKey, 'bZar')],
           origin: 'remote',
         },
       ],
+    })
+    expect({remoteBlockKey, remoteSpanKey}).toEqual({
+      remoteBlockKey: 'k4',
+      remoteSpanKey: 'k5',
     })
     const afterRemote = editor.getSnapshot().context.value
     editor.send({type: 'history.undo'})
@@ -2409,11 +2415,11 @@ describe('event.history.undo', () => {
     expect({afterRemote, afterUndo}).toEqual({
       afterRemote: [
         textBlock(blockKey, spanKey, 'foo '),
-        textBlock('remote-block', 'remote-span', 'bZar'),
+        textBlock(remoteBlockKey, remoteSpanKey, 'bZar'),
       ],
       afterUndo: [
         textBlock(blockKey, spanKey, 'foo '),
-        textBlock('remote-block', 'remote-span', 'bar'),
+        textBlock(remoteBlockKey, remoteSpanKey, 'bar'),
       ],
     })
   })

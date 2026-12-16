@@ -710,7 +710,7 @@ describe('RangeDecorations', () => {
     })
   })
 
-  test.fails('Scenario: A remote split moves a Range Decoration onto the text split off', async () => {
+  test.fails('Scenario: A remote split moves a Range Decoration onto the text split off, in the new block', async () => {
     const keyGenerator = createTestKeyGenerator()
     const blockKey = keyGenerator()
     const spanKey = keyGenerator()
@@ -760,6 +760,8 @@ describe('RangeDecorations', () => {
         .toBeInTheDocument(),
     )
 
+    const splitBlockKey = keyGenerator()
+    expect(splitBlockKey).toBe('k4')
     editor.send({
       type: 'apply',
       patches: [
@@ -776,7 +778,7 @@ describe('RangeDecorations', () => {
           items: [
             {
               _type: 'block',
-              _key: 'k4',
+              _key: splitBlockKey,
               children: [
                 {_type: 'span', _key: spanKey, text: 'bar baz', marks: []},
               ],
@@ -793,11 +795,11 @@ describe('RangeDecorations', () => {
       expect(onMoved.mock.calls.at(-1)?.[0]).toEqual({
         newSelection: {
           anchor: {
-            path: [{_key: 'k4'}, 'children', {_key: spanKey}],
+            path: [{_key: splitBlockKey}, 'children', {_key: spanKey}],
             offset: 0,
           },
           focus: {
-            path: [{_key: 'k4'}, 'children', {_key: spanKey}],
+            path: [{_key: splitBlockKey}, 'children', {_key: spanKey}],
             offset: 3,
           },
         },
