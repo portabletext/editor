@@ -24,6 +24,7 @@ import {resolveContainerByPath} from '../schema/resolve-container-by-path'
 import type {PortableTextEditorEngine} from '../types/editor-engine'
 import {applyMergeNode} from './apply-merge-node'
 import {applyNodeProperties} from './apply-node-properties'
+import {applySelect} from './apply-selection'
 import {createPlaceholderBlock} from './create-placeholder-block'
 import {isValidFieldPoint} from './field-point'
 import {getFullyCoveredContainers} from './get-fully-covered-container'
@@ -113,7 +114,7 @@ export function applyDelete(
   if (mode === 'collapse-to-start') {
     const adjusted = startRef?.unref() ?? endRef?.unref() ?? null
     if (adjusted) {
-      editor.select(adjusted)
+      applySelect(editor, adjusted)
     }
   } else {
     startRef?.unref()
