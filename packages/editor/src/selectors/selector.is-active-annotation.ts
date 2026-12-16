@@ -1,4 +1,5 @@
-import {isSpan, isTextBlock} from '@portabletext/schema'
+import {isSpan} from '@portabletext/schema'
+import {getNodes, getTextBlock} from '@portabletext/traversal'
 import type {EditorSelector} from '../editor/editor-selector'
 import {getActiveAnnotationsMarks} from './selector.get-active-annotation-marks'
 import {getSelectedTextBlocks} from './selector.get-selected-text-blocks'
@@ -31,11 +32,23 @@ export function isActiveAnnotation(
     if (mode === 'partial' && isSelectionExpanded(snapshot)) {
       // An expanded selection "partially selects" the annotation when it
       // covers at least one character of annotated text.
-      const selectedValue = getSelectedValue(snapshot)
+      // The slice keeps the ancestor envelope, so text blocks inside
+      // containers are found by walking it at any depth.
+      const selectedSnapshot = {
+        context: {
+          schema: snapshot.context.schema,
+          containers: snapshot.context.containers,
+          value: getSelectedValue(snapshot),
+        },
+      }
 
-      return selectedValue.some((block) => {
-        if (!isTextBlock(snapshot.context, block)) {
-          return false
+      for (const entry of getNodes(selectedSnapshot, {
+        match: (node) => 'children' in node && Array.isArray(node.children),
+      })) {
+        const block = getTextBlock(selectedSnapshot, entry.path)?.node
+
+        if (!block) {
+          continue
         }
 
         const annotationKeys = new Set(
@@ -45,10 +58,10 @@ export function isActiveAnnotation(
         )
 
         if (annotationKeys.size === 0) {
-          return false
+          continue
         }
 
-        return block.children.some(
+        const coversAnnotatedText = block.children.some(
           (child) =>
             isSpan(snapshot.context, child) &&
             // Spans the selection only touches at a zero-width boundary
@@ -59,7 +72,13 @@ export function isActiveAnnotation(
             child.text.length > 0 &&
             child.marks?.some((mark) => annotationKeys.has(mark)),
         )
-      })
+
+        if (coversAnnotatedText) {
+          return true
+        }
+      }
+
+      return false
     }
 
     // `'partial'` with a collapsed selection falls through to here: a
