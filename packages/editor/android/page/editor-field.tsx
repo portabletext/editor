@@ -4,15 +4,10 @@ import {
   PortableTextEditable,
   useEditor,
 } from '@portabletext/editor'
-import {
-  getBlockEndPoint,
-  getTextBlockText,
-  isEqualSelectionPoints,
-  isTextBlock,
-} from '@portabletext/editor/utils'
+import {getTextBlockText, isTextBlock} from '@portabletext/editor/utils'
 import {createTestKeyGenerator} from '@portabletext/test'
 import {useContext, useState} from 'react'
-import {PageHostContext, useJar, waitFor} from './host'
+import {focusEditorAtEnd, PageHostContext, useJar} from './host'
 import {toJson} from './to-json'
 
 const schemaDefinition = defineSchema({styles: [{name: 'normal'}]})
@@ -67,38 +62,7 @@ function Editable() {
         },
       },
     },
-    // Setting the DOM selection behind the editor's back leaves it with no selection and the focus on
-    // `<body>`, so focus and the caret go through the editor and the mount waits for its snapshot to agree.
-    async (focusable) => {
-      await waitFor(() => {
-        const {context} = editor.getSnapshot()
-        const lastBlock = context.value.at(-1)
-        if (!lastBlock) {
-          return false
-        }
-        // Read from the live snapshot: the value the editor starts with is replaced once it has synced.
-        const end = getBlockEndPoint({
-          context,
-          block: {node: lastBlock, path: [{_key: lastBlock._key}]},
-        })
-        const {selection} = context
-        if (
-          document.activeElement === focusable &&
-          selection !== null &&
-          isEqualSelectionPoints(selection.anchor, end) &&
-          isEqualSelectionPoints(selection.focus, end)
-        ) {
-          return true
-        }
-        // Events sent before the editable has rendered are dropped, so send again until they take.
-        if (document.activeElement === focusable) {
-          editor.send({type: 'select', at: {anchor: end, focus: end}})
-        } else {
-          editor.send({type: 'focus'})
-        }
-        return false
-      }, 'the editor to focus with the caret at the end')
-    },
+    (focusable) => focusEditorAtEnd(editor, focusable),
   )
   return (
     <PortableTextEditable
