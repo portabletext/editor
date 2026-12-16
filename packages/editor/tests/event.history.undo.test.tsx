@@ -1,4 +1,4 @@
-import {applyAll, type Patch} from '@portabletext/patches'
+import {applyAll, diffMatchPatch, type Patch} from '@portabletext/patches'
 import {defineSchema} from '@portabletext/schema'
 import {createTestKeyGenerator, toTextspec} from '@portabletext/test'
 import React from 'react'
@@ -2069,6 +2069,352 @@ describe('event.history.undo', () => {
       undosLength: 2,
       redosLength: 0,
       consoleErrors: [],
+    })
+  })
+
+  test.fails('Scenario: Undoing an older entry after a remote insert before it', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      initialValue: [textBlock(blockKey, spanKey, 'hello world')],
+    })
+    const spanPath = [{_key: blockKey}, 'children', {_key: spanKey}]
+
+    editor.send({type: 'focus'})
+    const atSix = {path: spanPath, offset: 6}
+    editor.send({type: 'select', at: {anchor: atSix, focus: atSix}})
+    await userEvent.type(locator, 'X')
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        textBlock(blockKey, spanKey, 'hello Xworld'),
+      ])
+    })
+    const atZero = {path: spanPath, offset: 0}
+    editor.send({type: 'select', at: {anchor: atZero, focus: atZero}})
+    await userEvent.type(locator, 'ab')
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        textBlock(blockKey, spanKey, 'abhello Xworld'),
+      ])
+    })
+
+    editor.send({
+      type: 'apply',
+      patches: [
+        diffMatchPatch('abhello Xworld', 'abhello! Xworld', [
+          ...spanPath,
+          'text',
+        ]),
+      ],
+    })
+    const afterRemote = editor.getSnapshot().context.value
+    editor.send({type: 'history.undo'})
+    const afterFirstUndo = editor.getSnapshot().context.value
+    editor.send({type: 'history.undo'})
+    const afterSecondUndo = editor.getSnapshot().context.value
+
+    expect({afterRemote, afterFirstUndo, afterSecondUndo}).toEqual({
+      afterRemote: [textBlock(blockKey, spanKey, 'abhello! Xworld')],
+      afterFirstUndo: [textBlock(blockKey, spanKey, 'hello! Xworld')],
+      afterSecondUndo: [textBlock(blockKey, spanKey, 'hello! world')],
+    })
+  })
+
+  test.fails('Scenario: Undoing an older entry after a remote insert right before it', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      initialValue: [textBlock(blockKey, spanKey, 'hello world')],
+    })
+    const spanPath = [{_key: blockKey}, 'children', {_key: spanKey}]
+
+    editor.send({type: 'focus'})
+    const atSix = {path: spanPath, offset: 6}
+    editor.send({type: 'select', at: {anchor: atSix, focus: atSix}})
+    await userEvent.type(locator, 'X')
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        textBlock(blockKey, spanKey, 'hello Xworld'),
+      ])
+    })
+    const atZero = {path: spanPath, offset: 0}
+    editor.send({type: 'select', at: {anchor: atZero, focus: atZero}})
+    await userEvent.type(locator, 'ab')
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        textBlock(blockKey, spanKey, 'abhello Xworld'),
+      ])
+    })
+
+    editor.send({
+      type: 'apply',
+      patches: [
+        diffMatchPatch('abhello Xworld', 'abhello !Xworld', [
+          ...spanPath,
+          'text',
+        ]),
+      ],
+    })
+    const afterRemote = editor.getSnapshot().context.value
+    editor.send({type: 'history.undo'})
+    const afterFirstUndo = editor.getSnapshot().context.value
+    editor.send({type: 'history.undo'})
+    const afterSecondUndo = editor.getSnapshot().context.value
+
+    expect({afterRemote, afterFirstUndo, afterSecondUndo}).toEqual({
+      afterRemote: [textBlock(blockKey, spanKey, 'abhello !Xworld')],
+      afterFirstUndo: [textBlock(blockKey, spanKey, 'hello !Xworld')],
+      afterSecondUndo: [textBlock(blockKey, spanKey, 'hello !world')],
+    })
+  })
+
+  test.fails("Scenario: Undoing an older entry after a remote delete of a newer entry's text", async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      initialValue: [textBlock(blockKey, spanKey, 'hello world')],
+    })
+    const spanPath = [{_key: blockKey}, 'children', {_key: spanKey}]
+
+    editor.send({type: 'focus'})
+    const atSix = {path: spanPath, offset: 6}
+    editor.send({type: 'select', at: {anchor: atSix, focus: atSix}})
+    await userEvent.type(locator, 'X')
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        textBlock(blockKey, spanKey, 'hello Xworld'),
+      ])
+    })
+    const atZero = {path: spanPath, offset: 0}
+    editor.send({type: 'select', at: {anchor: atZero, focus: atZero}})
+    await userEvent.type(locator, 'ab')
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        textBlock(blockKey, spanKey, 'abhello Xworld'),
+      ])
+    })
+
+    editor.send({
+      type: 'apply',
+      patches: [
+        diffMatchPatch('abhello Xworld', 'hello Xworld', [...spanPath, 'text']),
+      ],
+    })
+    const afterRemote = editor.getSnapshot().context.value
+    editor.send({type: 'history.undo'})
+    const afterFirstUndo = editor.getSnapshot().context.value
+    editor.send({type: 'history.undo'})
+    const afterSecondUndo = editor.getSnapshot().context.value
+
+    expect({afterRemote, afterFirstUndo, afterSecondUndo}).toEqual({
+      afterRemote: [textBlock(blockKey, spanKey, 'hello Xworld')],
+      afterFirstUndo: [textBlock(blockKey, spanKey, 'hello world')],
+      afterSecondUndo: [textBlock(blockKey, spanKey, 'hello world')],
+    })
+  })
+
+  test.fails('Scenario: Redoing an older entry after a remote insert before it', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      initialValue: [textBlock(blockKey, spanKey, 'hello world')],
+    })
+    const spanPath = [{_key: blockKey}, 'children', {_key: spanKey}]
+
+    editor.send({type: 'focus'})
+    const atSix = {path: spanPath, offset: 6}
+    editor.send({type: 'select', at: {anchor: atSix, focus: atSix}})
+    await userEvent.type(locator, 'X')
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        textBlock(blockKey, spanKey, 'hello Xworld'),
+      ])
+    })
+    const atZero = {path: spanPath, offset: 0}
+    editor.send({type: 'select', at: {anchor: atZero, focus: atZero}})
+    await userEvent.type(locator, 'ab')
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        textBlock(blockKey, spanKey, 'abhello Xworld'),
+      ])
+    })
+
+    editor.send({
+      type: 'apply',
+      patches: [
+        diffMatchPatch('abhello Xworld', 'abhello! Xworld', [
+          ...spanPath,
+          'text',
+        ]),
+      ],
+    })
+    const afterRemote = editor.getSnapshot().context.value
+    editor.send({type: 'history.undo'})
+    const afterFirstUndo = editor.getSnapshot().context.value
+    editor.send({type: 'history.undo'})
+    const afterSecondUndo = editor.getSnapshot().context.value
+    editor.send({type: 'history.redo'})
+    const afterRedo = editor.getSnapshot().context.value
+
+    expect({afterRemote, afterFirstUndo, afterSecondUndo, afterRedo}).toEqual({
+      afterRemote: [textBlock(blockKey, spanKey, 'abhello! Xworld')],
+      afterFirstUndo: [textBlock(blockKey, spanKey, 'hello! Xworld')],
+      afterSecondUndo: [textBlock(blockKey, spanKey, 'hello! world')],
+      afterRedo: [textBlock(blockKey, spanKey, 'hello! Xworld')],
+    })
+  })
+
+  test.fails('Scenario: Undoing a split after a collaborator edits the second block', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      initialValue: [textBlock(blockKey, spanKey, 'foo bar')],
+    })
+
+    editor.send({type: 'focus'})
+    const caret = {
+      path: [{_key: blockKey}, 'children', {_key: spanKey}],
+      offset: 4,
+    }
+    editor.send({type: 'select', at: {anchor: caret, focus: caret}})
+    editor.send({type: 'insert.break'})
+    await vi.waitFor(() => {
+      expect(toTextspec(editor.getSnapshot().context)).toEqual(
+        'B: foo\\s\nB: |bar',
+      )
+    })
+
+    editor.send({
+      type: 'apply',
+      patches: [
+        diffMatchPatch('bar', 'baXr', [
+          {_key: 'k4'},
+          'children',
+          {_key: spanKey},
+          'text',
+        ]),
+      ],
+    })
+    const afterRemote = editor.getSnapshot().context.value
+    editor.send({type: 'history.undo'})
+    const afterUndo = editor.getSnapshot().context.value
+
+    expect({afterRemote, afterUndo}).toEqual({
+      afterRemote: [
+        textBlock(blockKey, spanKey, 'foo '),
+        textBlock('k4', spanKey, 'baXr'),
+      ],
+      afterUndo: [textBlock(blockKey, spanKey, 'foo baXr')],
+    })
+  })
+
+  test.fails('Scenario: Undoing a merge after a collaborator edits the merged block', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const fooBlockKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const barBlockKey = keyGenerator()
+    const barSpanKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      initialValue: [
+        textBlock(fooBlockKey, fooSpanKey, 'foo'),
+        textBlock(barBlockKey, barSpanKey, 'bar'),
+      ],
+    })
+
+    editor.send({type: 'focus'})
+    const caret = {
+      path: [{_key: barBlockKey}, 'children', {_key: barSpanKey}],
+      offset: 0,
+    }
+    editor.send({type: 'select', at: {anchor: caret, focus: caret}})
+    editor.send({type: 'delete.backward', unit: 'character'})
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        textBlock(fooBlockKey, fooSpanKey, 'foobar'),
+      ])
+    })
+
+    editor.send({
+      type: 'apply',
+      patches: [
+        diffMatchPatch('foobar', 'foXobar', [
+          {_key: fooBlockKey},
+          'children',
+          {_key: fooSpanKey},
+          'text',
+        ]),
+      ],
+    })
+    const afterRemote = editor.getSnapshot().context.value
+    editor.send({type: 'history.undo'})
+    const afterUndo = editor.getSnapshot().context.value
+
+    expect({afterRemote, afterUndo}).toEqual({
+      afterRemote: [textBlock(fooBlockKey, fooSpanKey, 'foXobar')],
+      afterUndo: [
+        textBlock(fooBlockKey, fooSpanKey, 'foXo'),
+        textBlock(barBlockKey, barSpanKey, 'bar'),
+      ],
+    })
+  })
+
+  test.fails('Scenario: Undoing typing inside text a collaborator splits off', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      initialValue: [textBlock(blockKey, spanKey, 'foo bar')],
+    })
+    const spanPath = [{_key: blockKey}, 'children', {_key: spanKey}]
+
+    editor.send({type: 'focus'})
+    const caret = {path: spanPath, offset: 5}
+    editor.send({type: 'select', at: {anchor: caret, focus: caret}})
+    await userEvent.type(locator, 'Z')
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        textBlock(blockKey, spanKey, 'foo bZar'),
+      ])
+    })
+
+    editor.send({
+      type: 'apply',
+      patches: [
+        diffMatchPatch('foo bZar', 'foo ', [...spanPath, 'text']),
+        {
+          type: 'insert',
+          path: [{_key: blockKey}],
+          position: 'after',
+          items: [textBlock('remote-block', 'remote-span', 'bZar')],
+          origin: 'remote',
+        },
+      ],
+    })
+    const afterRemote = editor.getSnapshot().context.value
+    editor.send({type: 'history.undo'})
+    const afterUndo = editor.getSnapshot().context.value
+
+    expect({afterRemote, afterUndo}).toEqual({
+      afterRemote: [
+        textBlock(blockKey, spanKey, 'foo '),
+        textBlock('remote-block', 'remote-span', 'bZar'),
+      ],
+      afterUndo: [
+        textBlock(blockKey, spanKey, 'foo '),
+        textBlock('remote-block', 'remote-span', 'bar'),
+      ],
     })
   })
 })
