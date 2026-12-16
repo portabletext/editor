@@ -1445,3 +1445,96 @@ describe(`${getSelectedValue.name} with a compact selection`, () => {
     ).toEqual([{_type: 'callout', _key: 'c0', content: []}])
   })
 })
+
+describe(`${getSelectedValue.name} with a renamed text block in a container`, () => {
+  const keyGenerator = createTestKeyGenerator()
+  const calloutKey = keyGenerator()
+  const paragraphKey = keyGenerator()
+  const fooKey = keyGenerator()
+  const barKey = keyGenerator()
+  const schema = compileSchema(
+    defineSchema({
+      blockObjects: [
+        {
+          name: 'callout',
+          fields: [
+            {
+              name: 'content',
+              type: 'array',
+              of: [{type: 'block', name: 'paragraph'}],
+            },
+          ],
+        },
+      ],
+    }),
+  )
+  const containers = resolveContainers(schema, [
+    defineContainer({type: 'callout', arrayField: 'content'}),
+  ])
+
+  test('a selection inside a renamed text block slices its spans', () => {
+    const snapshot = createTestSnapshot({
+      context: {
+        schema,
+        containers,
+        value: [
+          {
+            _type: 'callout',
+            _key: calloutKey,
+            content: [
+              {
+                _type: 'paragraph',
+                _key: paragraphKey,
+                children: [
+                  {_type: 'span', _key: fooKey, text: 'foo', marks: []},
+                  {_type: 'span', _key: barKey, text: 'bar', marks: []},
+                ],
+                markDefs: [],
+              },
+            ],
+          },
+        ],
+        selection: {
+          anchor: {
+            path: [
+              {_key: calloutKey},
+              'content',
+              {_key: paragraphKey},
+              'children',
+              {_key: fooKey},
+            ],
+            offset: 1,
+          },
+          focus: {
+            path: [
+              {_key: calloutKey},
+              'content',
+              {_key: paragraphKey},
+              'children',
+              {_key: barKey},
+            ],
+            offset: 0,
+          },
+        },
+      },
+    })
+
+    expect(getSelectedValue(snapshot)).toEqual([
+      {
+        _type: 'callout',
+        _key: calloutKey,
+        content: [
+          {
+            _type: 'paragraph',
+            _key: paragraphKey,
+            children: [
+              {_type: 'span', _key: fooKey, text: 'oo', marks: []},
+              {_type: 'span', _key: barKey, text: '', marks: []},
+            ],
+            markDefs: [],
+          },
+        ],
+      },
+    ])
+  })
+})

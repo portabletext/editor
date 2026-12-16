@@ -4,7 +4,11 @@ import {
   type PortableTextBlock,
   type PortableTextChild,
 } from '@portabletext/schema'
-import {isKeyedSegment, type RegisteredContainer} from '@portabletext/traversal'
+import {
+  getPathSubSchema,
+  isKeyedSegment,
+  type RegisteredContainer,
+} from '@portabletext/traversal'
 import type {EditorSelector} from '../editor/editor-selector'
 import type {EditorContext} from '../editor/editor-snapshot'
 import type {Path} from '../engine/interfaces/path'
@@ -120,9 +124,11 @@ function sliceArray({
       continue
     }
 
-    if (isTextBlock({schema: context.schema}, block)) {
+    const blockSchema = getPathSubSchema({context}, blockPath) ?? context.schema
+
+    if (isTextBlock({schema: blockSchema}, block)) {
       const sliced = sliceBoundaryTextBlock({
-        context,
+        context: {...context, schema: blockSchema},
         block,
         blockPath,
         startEdge: startPointForBlock,
