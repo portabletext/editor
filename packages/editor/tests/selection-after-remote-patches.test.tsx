@@ -552,6 +552,209 @@ describe('Feature: Selection adjustment after remote patches', () => {
       expect(editor.getSnapshot().context.selection).toEqual(afterBarSelection)
     })
   })
+
+  test("Scenario: Remote text set of the caret's span puts the caret at the end of the new text", async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const b1 = keyGenerator()
+    const s1 = keyGenerator()
+    const spanPath = [{_key: b1}, 'children', {_key: s1}]
+
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      initialValue: [
+        {
+          _type: 'block',
+          _key: b1,
+          children: [{_type: 'span', _key: s1, text: 'foo', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+      ],
+    })
+
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {path: spanPath, offset: 1},
+        focus: {path: spanPath, offset: 1},
+      },
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.selection).toEqual({
+        anchor: {path: spanPath, offset: 1},
+        focus: {path: spanPath, offset: 1},
+        backward: false,
+      })
+    })
+
+    editor.send({
+      type: 'apply',
+      patches: [set('barbaz', [...spanPath, 'text'])],
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'block',
+          _key: b1,
+          children: [{_type: 'span', _key: s1, text: 'barbaz', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+      ])
+    })
+
+    expect(editor.getSnapshot().context.selection).toEqual({
+      anchor: {path: spanPath, offset: 6},
+      focus: {path: spanPath, offset: 6},
+      backward: false,
+    })
+  })
+
+  test("Scenario: Remote replacement of the caret's block under the same key moves the caret to the nearest span", async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const b1 = keyGenerator()
+    const s1 = keyGenerator()
+    const b2 = keyGenerator()
+    const s2 = keyGenerator()
+
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      initialValue: [
+        {
+          _type: 'block',
+          _key: b1,
+          children: [{_type: 'span', _key: s1, text: 'foo', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+        {
+          _type: 'block',
+          _key: b2,
+          children: [{_type: 'span', _key: s2, text: 'bar', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+      ],
+    })
+
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {path: [{_key: b2}, 'children', {_key: s2}], offset: 1},
+        focus: {path: [{_key: b2}, 'children', {_key: s2}], offset: 1},
+      },
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.selection).toEqual({
+        anchor: {path: [{_key: b2}, 'children', {_key: s2}], offset: 1},
+        focus: {path: [{_key: b2}, 'children', {_key: s2}], offset: 1},
+        backward: false,
+      })
+    })
+
+    editor.send({
+      type: 'apply',
+      patches: [
+        set(
+          {
+            _type: 'block',
+            _key: b2,
+            children: [{_type: 'span', _key: s2, text: 'baz', marks: []}],
+            markDefs: [],
+            style: 'normal',
+          },
+          [{_key: b2}],
+        ),
+      ],
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'block',
+          _key: b1,
+          children: [{_type: 'span', _key: s1, text: 'foo', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+        {
+          _type: 'block',
+          _key: b2,
+          children: [{_type: 'span', _key: s2, text: 'baz', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+      ])
+    })
+
+    expect(editor.getSnapshot().context.selection).toEqual({
+      anchor: {path: [{_key: b1}, 'children', {_key: s1}], offset: 3},
+      focus: {path: [{_key: b1}, 'children', {_key: s1}], offset: 3},
+      backward: false,
+    })
+  })
+
+  test("Scenario: Remote rename of the caret's block keeps the caret in the renamed block", async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const b1 = keyGenerator()
+    const s1 = keyGenerator()
+    const renamedKey = keyGenerator()
+
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      initialValue: [
+        {
+          _type: 'block',
+          _key: b1,
+          children: [{_type: 'span', _key: s1, text: 'foo', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+      ],
+    })
+
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {path: [{_key: b1}, 'children', {_key: s1}], offset: 2},
+        focus: {path: [{_key: b1}, 'children', {_key: s1}], offset: 2},
+      },
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.selection).toEqual({
+        anchor: {path: [{_key: b1}, 'children', {_key: s1}], offset: 2},
+        focus: {path: [{_key: b1}, 'children', {_key: s1}], offset: 2},
+        backward: false,
+      })
+    })
+
+    editor.send({
+      type: 'apply',
+      patches: [set(renamedKey, [{_key: b1}, '_key'])],
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'block',
+          _key: renamedKey,
+          children: [{_type: 'span', _key: s1, text: 'foo', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+      ])
+    })
+
+    expect(editor.getSnapshot().context.selection).toEqual({
+      anchor: {path: [{_key: renamedKey}, 'children', {_key: s1}], offset: 2},
+      focus: {path: [{_key: renamedKey}, 'children', {_key: s1}], offset: 2},
+      backward: false,
+    })
+  })
 })
 
 describe.each([

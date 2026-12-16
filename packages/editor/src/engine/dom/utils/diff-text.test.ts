@@ -6,8 +6,15 @@ import {
 import {createTestKeyGenerator} from '@portabletext/test'
 import {describe, expect, test} from 'vitest'
 import {createTestSnapshot} from '../../../../test-utils/create-test-snapshot'
+import {buildIndexMaps} from '../../../internal-utils/build-index-maps'
+import {IndexMap} from '../../../internal-utils/index-map'
 import {defineContainer} from '../../../renderers/renderer.types'
-import {resolveContainers} from '../../../schema/resolve-containers-batch'
+import {
+  resolveContainers,
+  resolveContainersRich,
+} from '../../../schema/resolve-containers-batch'
+import type {PortableTextEditorEngine} from '../../../types/editor-engine'
+import {inTestChange} from '../../core/change.test-utils'
 import {createEditor} from '../../create-editor'
 import type {Path} from '../../interfaces/path'
 import {withDOM} from '../plugin/with-dom'
@@ -46,10 +53,12 @@ const schema = compileSchema(
   }),
 )
 
-const containers = resolveContainers(schema, [
+const containerDefinitions = [
   defineContainer({type: 'callout', arrayField: 'content'}),
   defineContainer({type: 'note', arrayField: 'body'}),
-])
+]
+
+const containers = resolveContainers(schema, containerDefinitions)
 
 describe.each([
   {depth: 'at the root', wrap: atRoot},
@@ -106,6 +115,93 @@ describe.each([
         {type: 'set', path: [...spanPath, 'text'], value: 'foo'},
       ),
     ).toEqual({path: spanPath, offset: 6})
+  })
+})
+
+describe.each([
+  {depth: 'at the root', wrap: atRoot},
+  {depth: 'inside a callout', wrap: inCallout},
+  {depth: 'inside a callout inside a callout', wrap: inNestedCallout},
+  {depth: 'inside a field with its own sub-schema', wrap: inNote},
+])('Pending DOM state through a `children` replacement $depth', ({wrap}) => {
+  test('a pending diff, selection and action on the replaced span are dropped, even when its key comes back', () => {
+    const {editor, blockPath, spanPath, spanKey} = setUpEngine(wrap)
+    editor.pendingDiffs = [
+      {id: 0, path: spanPath, diff: {start: 3, end: 3, text: 'qux'}},
+    ]
+    editor.pendingSelection = {
+      anchor: {path: spanPath, offset: 1},
+      focus: {path: spanPath, offset: 1},
+    }
+    editor.pendingAction = {
+      at: {path: spanPath, offset: 1},
+      run: () => {},
+    }
+
+    inTestChange(editor, () =>
+      editor.apply({
+        type: 'set',
+        path: [...blockPath, 'children'],
+        value: [
+          {_type: schema.span.name, _key: spanKey, text: 'foo', marks: []},
+        ],
+      }),
+    )
+
+    expect(editor.pendingDiffs).toEqual([])
+    expect(editor.pendingSelection).toEqual(null)
+    expect(editor.pendingAction).toEqual(null)
+  })
+})
+
+describe.each([
+  {depth: 'at the root', wrap: atRoot},
+  {depth: 'inside a callout', wrap: inCallout},
+  {depth: 'inside a callout inside a callout', wrap: inNestedCallout},
+  {depth: 'inside a field with its own sub-schema', wrap: inNote},
+])('Pending DOM state through a span text `set` $depth', ({wrap}) => {
+  test('a pending diff whose target range is replaced is dropped', () => {
+    const {editor, spanPath} = setUpEngine(wrap)
+    editor.pendingDiffs = [
+      {id: 0, path: spanPath, diff: {start: 1, end: 2, text: 'bar'}},
+    ]
+
+    inTestChange(editor, () =>
+      editor.apply({type: 'set', path: [...spanPath, 'text'], value: 'foo'}),
+    )
+
+    expect(editor.pendingDiffs).toEqual([])
+  })
+
+  test('a pending selection inside replaced text is dropped', () => {
+    const {editor, spanPath} = setUpEngine(wrap)
+    editor.pendingSelection = {
+      anchor: {path: spanPath, offset: 1},
+      focus: {path: spanPath, offset: 2},
+    }
+
+    inTestChange(editor, () =>
+      editor.apply({type: 'set', path: [...spanPath, 'text'], value: 'bar'}),
+    )
+
+    expect(editor.pendingSelection).toEqual(null)
+  })
+
+  test('a ranged pending action inside replaced text is dropped', () => {
+    const {editor, spanPath} = setUpEngine(wrap)
+    editor.pendingAction = {
+      at: {
+        anchor: {path: spanPath, offset: 1},
+        focus: {path: spanPath, offset: 2},
+      },
+      run: () => {},
+    }
+
+    inTestChange(editor, () =>
+      editor.apply({type: 'set', path: [...spanPath, 'text'], value: 'bar'}),
+    )
+
+    expect(editor.pendingAction).toEqual(null)
   })
 })
 
@@ -191,5 +287,54 @@ function inNote(keyGenerator: () => string): ReturnType<Wrap> {
   return {
     wrapValue: (blocks) => [{_type: 'note', _key: noteKey, body: blocks}],
     prefix: [{_key: noteKey}, 'body'],
+  }
+}
+
+function setUpEngine(wrap: Wrap) {
+  const keyGenerator = createTestKeyGenerator()
+  const {wrapValue, prefix} = wrap(keyGenerator)
+  const blockKey = keyGenerator()
+  const spanKey = keyGenerator()
+  const snapshot = createTestSnapshot({
+    context: {
+      schema,
+      containers,
+      keyGenerator,
+      value: wrapValue([
+        {
+          _type: schema.block.name,
+          _key: blockKey,
+          children: [
+            {
+              _type: schema.span.name,
+              _key: spanKey,
+              text: 'foobarbaz',
+              marks: [],
+            },
+          ],
+          markDefs: [],
+          style: 'normal',
+        },
+      ]),
+    },
+  })
+  const editor = withDOM(createEditor()) as ReturnType<typeof withDOM> &
+    PortableTextEditorEngine
+  editor.containers = resolveContainersRich(schema, containerDefinitions)
+  editor.indexMap = new IndexMap()
+  buildIndexMaps(snapshot.context, {indexMap: editor.indexMap})
+  editor.verifiedUniqueChildGroups = new Set()
+  editor.snapshot = {
+    ...snapshot,
+    indexMap: editor.indexMap,
+  } as PortableTextEditorEngine['snapshot']
+
+  const blockPath = [...prefix, {_key: blockKey}]
+
+  return {
+    editor,
+    blockPath,
+    spanPath: [...blockPath, 'children', {_key: spanKey}],
+    spanKey,
   }
 }
