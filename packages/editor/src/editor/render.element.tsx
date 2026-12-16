@@ -15,6 +15,7 @@ import type {
   InlineObjectConfig,
   TextBlockConfig,
 } from '../renderers/renderer.types'
+import {isRenamedTextBlockType} from '../schema/is-text-block-type'
 import type {EditorSchema} from './editor-schema'
 import {
   findBlockPositionalOverride,
@@ -99,6 +100,9 @@ export function RenderElement(props: {
   // renders, because the structural commitment - it's a container
   // with this arrayField - is separable from the rendering choice).
   const containerConfig = useMemo<ContainerConfig | undefined>(() => {
+    if (isRenamedTextBlockType(parentContainer?.field.of, type)) {
+      return undefined
+    }
     if (blockPositionalOverride && 'container' in blockPositionalOverride) {
       if (blockPositionalOverride.container.render === undefined) {
         return globalContainerConfig ?? blockPositionalOverride
@@ -106,7 +110,7 @@ export function RenderElement(props: {
       return blockPositionalOverride
     }
     return globalContainerConfig
-  }, [blockPositionalOverride, globalContainerConfig])
+  }, [parentContainer, type, blockPositionalOverride, globalContainerConfig])
 
   // Compose the active text-block scope value (provided via context to
   // inline children so they can read positional `of` overrides for
