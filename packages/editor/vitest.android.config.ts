@@ -1,11 +1,11 @@
 import {fileURLToPath} from 'node:url'
-import {deviceProject} from 'thumbjar/vitest'
-import {defineConfig} from 'vitest/config'
+import {jarProject} from 'thumbjar/vitest'
+import {defineConfig, mergeConfig} from 'vitest/config'
 
 /**
  * The Android device tests, kept out of `vitest.config.ts` so `vitest --run`
- * never needs an emulator. `thumbjar run` prepares the device and runs
- * the `device` project.
+ * never needs an emulator. `thumbjar run` prepares the device for one
+ * keyboard, and the project of that keyboard runs its test files.
  */
 export default defineConfig({
   root: fileURLToPath(new URL('android', import.meta.url)),
@@ -22,14 +22,22 @@ export default defineConfig({
           include: ['scripts/**/*.test.ts'],
         },
       },
-      deviceProject({
-        include: ['tests/*.test.ts'],
-        outDir: fileURLToPath(new URL('android/out', import.meta.url)),
-        pageUrl: 'http://localhost:8765/editor.html',
-        summaryFile: process.env.GITHUB_STEP_SUMMARY,
-        pageHint:
-          'Build it with `pnpm --filter @portabletext/editor build:android` and serve it with `thumbjar serve`, see `android/README.md`.',
-      }),
+      mergeConfig(
+        jarProject({
+          device: 'android',
+          keyboard: 'en-US',
+          include: ['tests/en*.test.ts'],
+        }),
+        {test: {provide: {editorDevice: 'android'}}},
+      ),
+      mergeConfig(
+        jarProject({
+          device: 'android',
+          keyboard: 'ja-JP',
+          include: ['tests/ja*.test.ts'],
+        }),
+        {test: {provide: {editorDevice: 'android'}}},
+      ),
     ],
   },
 })

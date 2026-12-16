@@ -19,7 +19,7 @@
     "check:format": "oxfmt --check . && prettier --check \"**/*.{astro,feature}\"",
     "check:knip": "NODE_OPTIONS=\"$NODE_OPTIONS --conditions=source\" knip",
     "check:lint": "oxlint",
-    "check:types": "turbo check:types && tsc --project .github/scripts/tsconfig.json",
+    "check:types": "turbo check:types",
     "check:types:watch": "turbo check:types:watch",
     "clean": "turbo clean && del .turbo && del node_modules",
     "dev": "turbo dev",

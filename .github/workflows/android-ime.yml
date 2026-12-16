@@ -3,10 +3,10 @@ name: Android IME
 # Types on real Gboard in an Android emulator into a test page built from
 # the workspace editor, see `packages/editor/android/README.md`.
 #
-# Each job runs its row's device test file through thumbjar's Android
-# action, on a fresh emulator prepared for the row's language. The action
-# retries once on a fresh emulator when the first never booted, adb lost it
-# or Gboard's Japanese dictionary never loaded, see thumbjar's `docs/ci.md`.
+# Each job runs its row's device test file with `thumbjar run`, on a fresh
+# emulator prepared for the row's keyboard. `thumbjar run` retries once on a
+# fresh emulator when the first never booted, adb lost it or Gboard's setup
+# or Japanese dictionary failed, see thumbjar's `docs/running.md`.
 #
 # The `main` ruleset requires the `Android IME` job, so every pull request
 # starts this workflow. The emulator jobs run only when `changes` matches a
@@ -64,9 +64,9 @@ jobs:
     runs-on: ubuntu-latest
     # Backstops only: `thumbjar run` bounds its own work and logs the reason when it stops the work, see
     # the time budget in `packages/editor/android/README.md`. The job's cap is the sum of every
-    # step's cap, so a hang in every step still leaves time for the action's upload, and
+    # step's cap, so a hang in every step still leaves time for the upload, and
     # `budget.test.ts` keeps it so.
-    timeout-minutes: 294
+    timeout-minutes: 360
     env:
       TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
       TURBO_TEAM: ${{ vars.TURBO_TEAM }}
@@ -75,46 +75,14 @@ jobs:
       fail-fast: false
       matrix:
         # One row per device test file CI runs, on a device prepared for its
-        # language. `tests/en-textarea.test.ts` is a control run by hand.
-        # `runMinutes` caps one run. `actionMinutes` caps the action, two runs
-        # plus 19, see the step cap in thumbjar's `docs/ci.md`.
+        # keyboard. `tests/en-textarea.test.ts` is a control run by hand.
         suite:
-          - {
-              lang: ja,
-              file: tests/ja.test.ts,
-              runMinutes: 90,
-              actionMinutes: 199,
-            }
-          - {
-              lang: en,
-              file: tests/en.test.ts,
-              runMinutes: 90,
-              actionMinutes: 199,
-            }
-          - {
-              lang: ja,
-              file: tests/ja.enter.test.ts,
-              runMinutes: 90,
-              actionMinutes: 199,
-            }
-          - {
-              lang: en,
-              file: tests/en.enter.test.ts,
-              runMinutes: 90,
-              actionMinutes: 199,
-            }
-          - {
-              lang: en,
-              file: tests/en.insert.break.test.ts,
-              runMinutes: 124,
-              actionMinutes: 267,
-            }
-          - {
-              lang: en,
-              file: tests/en.insert.text.test.ts,
-              runMinutes: 90,
-              actionMinutes: 199,
-            }
+          - {keyboard: ja-JP, file: tests/ja.test.ts}
+          - {keyboard: en-US, file: tests/en.test.ts}
+          - {keyboard: ja-JP, file: tests/ja.enter.test.ts}
+          - {keyboard: en-US, file: tests/en.enter.test.ts}
+          - {keyboard: en-US, file: tests/en.insert.break.test.ts}
+          - {keyboard: en-US, file: tests/en.insert.text.test.ts}
         api: [36]
 
     steps:
@@ -144,21 +112,31 @@ jobs:
           pnpm --filter @portabletext/editor build:android
           node -e "console.log('EDITOR_VERSION', require('./packages/editor/package.json').version)"
 
-      # `thumbjar` resolves the test file against the page directory's parent, so the action runs in
-      # `android/`, where `dist/` sits next to `tests/`.
+      - name: Set up Android
+        working-directory: packages/editor
+        timeout-minutes: 128
+        run: pnpm exec thumbjar setup android --with-kvm
+
       - name: Run on emulator
-        timeout-minutes: ${{ matrix.suite.actionMinutes }}
-        uses: portabletext/thumbjar/android@v1
+        working-directory: packages/editor
+        timeout-minutes: 200
+        run: >-
+          pnpm exec thumbjar run
+          --device android
+          --keyboard ${{ matrix.suite.keyboard }}
+          --page android/dist/index.html
+          -- pnpm exec vitest run
+          --config vitest.android.config.ts
+          --project ${{ matrix.suite.keyboard }}
+          ${{ matrix.suite.file }}
+
+      - name: Upload diagnostics
+        if: always()
+        timeout-minutes: 5
+        uses: actions/upload-artifact@v7
         with:
-          test: ${{ matrix.suite.file }}
-          keyboard: ${{ matrix.suite.lang }}
-          working-directory: packages/editor/android
-          page-dir: dist
-          config: ../vitest.android.config.ts
-          project: device
-          out-dir: out
-          artifact-name: android-ime-${{ steps.suite.outputs.name }}-api${{ matrix.api }}-${{ github.run_attempt }}
-          api-level: ${{ matrix.api }}
+          name: android-ime-${{ steps.suite.outputs.name }}-api${{ matrix.api }}-${{ github.run_attempt }}
+          path: packages/editor/out/
 
   result:
     name: Android IME

@@ -12,53 +12,35 @@ vi.mock('../../gherkin.ts', async (importOriginal) => {
       _run: Parameters<typeof original.deviceDefinitions>[0],
       differences: Parameters<typeof original.deviceDefinitions>[1],
     ) =>
-      original.deviceDefinitions((context, options): Promise<Run> => {
+      original.deviceDefinitions((context, steps): Promise<Run> => {
         device.calls++
         expect(context.task.name).toEqual(
           'Pressing Enter when selecting the entire content',
         )
-        expect(options.steps).toEqual([
-          {type: 'page', action: 'state', args: 'B: foo\n{IMAGE}\nB: bar'},
-          {type: 'page', action: 'focus'},
-          {type: 'page', action: 'all', args: 'forwards'},
+        expect(steps).toEqual([
+          {type: 'page', name: 'state', args: 'B: foo\n{IMAGE}\nB: bar'},
+          {type: 'page', name: 'focus'},
+          {type: 'page', name: 'all', args: 'forwards'},
           {type: 'enter'},
-          {type: 'page', action: 'undo'},
+          {type: 'page', name: 'undo'},
         ])
         return Promise.resolve({
           text: 'foo\nbar',
           selection: null,
           events: [],
-          steps: options.steps.map((step, index) => ({
-            type: step.type,
-            status: 'done',
-            stateAfter:
-              process.env['RACEJAR_DEVICE_PROBE'] === 'nostate'
-                ? undefined
-                : process.env['RACEJAR_DEVICE_PROBE'] === 'malformed' &&
-                    index === 0
-                  ? {value: [null], selection: null}
-                  : index === 3
-                    ? editorState(
-                        ['fixed', 'enter-fixed'].includes(
-                          process.env['RACEJAR_DEVICE_PROBE'] ?? '',
-                        )
-                          ? 'B: |'
-                          : process.env['RACEJAR_DEVICE_PROBE'] === 'garbage'
-                            ? 'B: zzz|'
-                            : 'B:\nB: |',
-                      )
-                    : index === 4 &&
-                        !['fixed', 'undo-fixed'].includes(
-                          process.env['RACEJAR_DEVICE_PROBE'] ?? '',
-                        )
-                      ? editorState('B: |')
-                      : editorState('B: ^foo\n{IMAGE}\nB: bar|'),
-            textAfter: 'foo\nbar',
-            selectionAfter: null,
-            focusedAfter: true,
-            events: [],
-            keys: [],
-          })),
+          steps: steps.map((step, index) => {
+            const stateAfter = stateAt(index)
+            return {
+              type: step.type,
+              status: 'done',
+              ...(stateAfter === undefined ? {} : {stateAfter}),
+              textAfter: 'foo\nbar',
+              selectionAfter: null,
+              focusedAfter: true,
+              events: [],
+              keys: [],
+            }
+          }),
         })
       }, differences),
   }
@@ -69,3 +51,23 @@ afterAll(() => {
 })
 
 await import('../../../tests/en.insert.break.test.ts')
+
+function stateAt(index: number) {
+  const probe = process.env['RACEJAR_DEVICE_PROBE']
+  if (probe === 'nostate') {
+    return undefined
+  }
+  if (probe === 'malformed' && index === 0) {
+    return {value: [null], selection: null}
+  }
+  if (index === 3) {
+    if (probe === 'fixed' || probe === 'enter-fixed') {
+      return editorState('B: |')
+    }
+    return editorState(probe === 'garbage' ? 'B: zzz|' : 'B:\nB: |')
+  }
+  if (index === 4 && probe !== 'fixed' && probe !== 'undo-fixed') {
+    return editorState('B: |')
+  }
+  return editorState('B: ^foo\n{IMAGE}\nB: bar|')
+}

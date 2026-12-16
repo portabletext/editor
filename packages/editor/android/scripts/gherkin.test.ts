@@ -2,7 +2,7 @@ import {compileFeature} from 'racejar'
 import type {Run} from 'thumbjar'
 import {expect, test, vi} from 'vitest'
 import type {TestContext} from 'vitest'
-import {editorState} from './fixtures/editor-state.ts'
+import {editorBlocks, editorState} from './fixtures/editor-state.ts'
 import {
   assertBoundaries,
   collect,
@@ -22,11 +22,11 @@ test('collects interleaved assertions against their preceding boundary', () => {
   collect(collection, 'Outcome', 'the editor state is "B: f;;B: bar|oo"')
   expect(collection).toEqual({
     steps: [
-      {type: 'page', action: 'state', args: 'B: foo'},
-      {type: 'page', action: 'focus'},
-      {type: 'page', action: 'after', args: 'f'},
+      {type: 'page', name: 'state', args: 'B: foo'},
+      {type: 'page', name: 'focus'},
+      {type: 'page', name: 'after', args: 'f'},
       {type: 'enter'},
-      {type: 'page', action: 'insert', args: 'bar'},
+      {type: 'page', name: 'insert', args: 'bar'},
     ],
     assertions: [
       {
@@ -320,7 +320,7 @@ for (const [name, value] of [
   ['null item', [null]],
   ['string item', ['foo']],
   ['non-array', {}],
-  ['mixed items', [...editorState('B: foo|').value, null]],
+  ['mixed items', [...editorBlocks('B: foo|'), null]],
   ['null child', [{_type: 'block', children: [null]}]],
   ['string child', [{_type: 'block', children: ['foo']}]],
   ['non-array children', [{_type: 'block', children: {}}]],

@@ -1,4 +1,3 @@
-// thumbjar-test-count: 9
 import {readFileSync} from 'node:fs'
 import type {Scenario} from 'racejar'
 import {Feature} from 'racejar/vitest'

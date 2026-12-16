@@ -32,54 +32,58 @@ jobs:
   simulator:
     if: ${{ !startsWith(github.head_ref, 'changeset-release/') }}
     runs-on: macos-15
-    timeout-minutes: 100
+    # The sum of every step's cap, so a hang in every step still leaves time for the upload.
+    timeout-minutes: 351
     strategy:
       fail-fast: false
       matrix:
-        lang: [en, ja]
+        include:
+          - {lang: en, keyboard: en-US}
+          - {lang: ja, keyboard: ja-JP}
     steps:
       - uses: actions/checkout@v7
+        timeout-minutes: 3
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        timeout-minutes: 2
       - uses: actions/setup-node@v6
+        timeout-minutes: 3
         with:
           node-version: 24
       - name: Select Xcode 16.4
+        timeout-minutes: 3
         run: |
           sudo xcode-select -s /Applications/Xcode_16.4.app/Contents/Developer
           xcodebuild -version
           xcrun simctl list runtimes available
       - run: pnpm install --frozen-lockfile
-      - name: Build the existing Android page
+        timeout-minutes: 8
+      - name: Build the test page
+        timeout-minutes: 10
         run: |
           pnpm exec turbo build --filter='@portabletext/editor...'
           pnpm --filter @portabletext/editor build:android
-      - name: Install Appium and XCUITest
-        run: |
-          npm install --prefix "$RUNNER_TEMP/thumbjar-appium" appium@4.0.0
-          "$RUNNER_TEMP/thumbjar-appium/node_modules/.bin/appium" driver install xcuitest@13.1.3
-      - name: Set up the newest iOS runtime on an iPhone
-        timeout-minutes: 30
-        run: bash .github/scripts/thumbjar-ios-setup.sh ${{ matrix.lang }} packages/editor/android/out
-      - name: Start Appium and page server
+
+      - name: Set up iOS
         working-directory: packages/editor
-        run: |
-          pnpm exec thumbjar serve android/dist --port 8765 > android/out/http.log 2>&1 &
-          "$RUNNER_TEMP/thumbjar-appium/node_modules/.bin/appium" --keep-alive-timeout 1800 --log android/out/appium.log --log-level info > /dev/null 2>&1 &
-          ready=false
-          for attempt in $(seq 1 60); do
-            if curl -sf http://127.0.0.1:4723/status > /dev/null && curl -sfI http://localhost:8765/editor.html > /dev/null; then ready=true; break; fi
-            sleep 2
-          done
-          test "$ready" = true
-      - name: Warm Safari before language tests
-        timeout-minutes: 6
-        run: node .github/scripts/thumbjar-ios-warm.mjs
+        timeout-minutes: 117
+        run: pnpm exec thumbjar setup ios
+
       - name: Run language tests
         working-directory: packages/editor
-        run: |
-          pnpm exec vitest run --config vitest.ios.config.ts --project device tests/${{ matrix.lang }}.test.ts
+        timeout-minutes: 200
+        run: >-
+          pnpm exec thumbjar run
+          --device ios
+          --keyboard ${{ matrix.keyboard }}
+          --page android/dist/index.html
+          -- pnpm exec vitest run
+          --config vitest.ios.config.ts
+          --project ios-${{ matrix.keyboard }}
+          tests/${{ matrix.lang }}.test.ts
+
       - uses: actions/upload-artifact@v7
         if: always()
+        timeout-minutes: 5
         with:
           name: thumbjar-ios-${{ matrix.lang }}
-          path: packages/editor/android/out/
+          path: packages/editor/out/

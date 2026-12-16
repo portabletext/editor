@@ -11,12 +11,12 @@ When "bar" is inserted
 Then the editor state is "B: bar|"`,
   expectFail: () => true,
   ...deviceDefinitions(
-    (_context, options) =>
+    (_context, steps) =>
       Promise.resolve({
         text: '',
         selection: null,
         events: [],
-        steps: options.steps.map((step) => ({
+        steps: steps.map((step) => ({
           type: step.type,
           status: 'done',
           stateAfter: editorState('B: baz|'),

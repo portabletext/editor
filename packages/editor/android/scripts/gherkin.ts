@@ -1,8 +1,8 @@
 import {compileSchema, isTypedObject} from '@portabletext/schema'
 import {toTextspec} from '@portabletext/test'
 import {After, Before, Given, Then, When} from 'racejar'
-import {runOnDevice} from 'thumbjar'
 import type {Run, Step} from 'thumbjar'
+import {jar} from 'thumbjar/vitest'
 import {afterAll, expect} from 'vitest'
 import type {TestContext} from 'vitest'
 import {safeStringify} from '../../src/internal-utils/safe-json.ts'
@@ -30,8 +30,11 @@ type Context = TestContext & {
 
 type KnownDifference = {scenario: string; boundary: number; actual: string}
 
+/** Drives `steps` on the device and returns one record per step, in order. */
+type RunSteps = (context: TestContext, steps: Step[]) => Promise<Run>
+
 export function deviceDefinitions(
-  run: typeof runOnDevice = runOnDevice,
+  run: RunSteps = runOnGherkinPage,
   differences: KnownDifference[] = [],
 ) {
   const unexpected: unknown[] = []
@@ -65,12 +68,7 @@ export function deviceDefinitions(
         const failures: unknown[] = []
         const invalid = new Set<number>()
         try {
-          const result = await run(context, {
-            url: 'http://localhost:8765/gherkin.html',
-            keyboard: 'en',
-            prefix: '',
-            steps: context.collection.steps,
-          })
+          const result = await run(context, context.collection.steps)
           if (!listed.length) {
             assertBoundaries(context.collection, result)
             return
@@ -150,6 +148,15 @@ export function deviceDefinitions(
   }
 }
 
+async function runOnGherkinPage(
+  context: TestContext,
+  steps: Step[],
+): Promise<Run> {
+  const run = await jar(context).page('mount', 'gherkin').steps(steps).run()
+  // The `mount` step is not one of the feature's steps, so the boundaries keep their numbers.
+  return {...run, steps: run.steps.slice(1)}
+}
+
 export function collect(
   collection: Collection,
   type: string,
@@ -165,7 +172,7 @@ export function collect(
       state[1]?.replace(/\\(["\\])/g, '$1') ?? doc ?? '',
     )
     if (type === 'Context') {
-      collection.steps.push({type: 'page', action: 'state', args: expected})
+      collection.steps.push({type: 'page', name: 'state', args: expected})
     } else {
       collection.assertions.push({
         boundary: collection.steps.length - 1,
@@ -180,7 +187,7 @@ export function collect(
     return
   }
   if (text === 'the editor is focused') {
-    collection.steps.push({type: 'page', action: 'focus'})
+    collection.steps.push({type: 'page', name: 'focus'})
     return
   }
   const caret = /^the caret is (put )?(before|after) "((?:[^"\\]|\\.)*)"$/.exec(
@@ -190,7 +197,7 @@ export function collect(
     const expected = caret[3]!.replace(/\\(["\\])/g, '$1')
     const kind = caret[2] === 'before' ? 'before' : 'after'
     if (caret[1]) {
-      collection.steps.push({type: 'page', action: kind, args: expected})
+      collection.steps.push({type: 'page', name: kind, args: expected})
     } else {
       collection.assertions.push({
         boundary: collection.steps.length - 1,
@@ -205,7 +212,7 @@ export function collect(
   if (selection) {
     collection.steps.push({
       type: 'page',
-      action: 'selection',
+      name: 'selection',
       args: normalize(selection[1]?.replace(/\\(["\\])/g, '$1') ?? doc ?? ''),
     })
     return
@@ -216,21 +223,21 @@ export function collect(
   ) {
     collection.steps.push({
       type: 'page',
-      action: 'all',
+      name: 'all',
       args: text.endsWith('backwards') ? 'backwards' : 'forwards',
     })
     return
   }
   if (value !== undefined && tail === 'is selected') {
-    collection.steps.push({type: 'page', action: 'select', args: value})
+    collection.steps.push({type: 'page', name: 'select', args: value})
     return
   }
   if (value !== undefined && tail === 'is inserted') {
-    collection.steps.push({type: 'page', action: 'insert', args: value})
+    collection.steps.push({type: 'page', name: 'insert', args: value})
     return
   }
   if (value !== undefined && tail === 'is typed' && /^[a-z -]*$/.test(value)) {
-    collection.steps.push({type: 'compose', text: value, commit: 'none'})
+    collection.steps.push({type: 'type', text: value})
     return
   }
   const pressed = /^is pressed(?: (\d+) times)?$/.exec(tail ?? '')
@@ -248,7 +255,7 @@ export function collect(
   if (text === 'undo is performed' || text === 'redo is performed') {
     collection.steps.push({
       type: 'page',
-      action: text.startsWith('undo') ? 'undo' : 'redo',
+      name: text.startsWith('undo') ? 'undo' : 'redo',
     })
     return
   }
