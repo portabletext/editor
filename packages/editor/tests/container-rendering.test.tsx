@@ -1367,6 +1367,99 @@ const unrenamedCalloutContainer = defineContainer({
 })
 
 describe('renamed text block in a container', () => {
+  test('Scenario: A text block renamed to the name of a registered container renders as a text block', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const {locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: defineSchema({
+        blockObjects: [
+          {
+            name: 'callout',
+            fields: [
+              {
+                name: 'content',
+                type: 'array',
+                of: [{type: 'block', name: 'note'}],
+              },
+            ],
+          },
+          {
+            name: 'note',
+            fields: [{name: 'body', type: 'array', of: [{type: 'block'}]}],
+          },
+        ],
+      }),
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: calloutKey,
+          content: [
+            {
+              _type: 'note',
+              _key: blockKey,
+              children: [
+                {_type: 'span', _key: spanKey, text: 'foo', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ],
+      children: (
+        <NodePlugin
+          nodes={[
+            defineContainer({
+              type: 'callout',
+              arrayField: 'content',
+              render: ({attributes, children}) => (
+                <div data-testid="callout" {...attributes}>
+                  {children}
+                </div>
+              ),
+            }),
+            defineContainer({
+              type: 'note',
+              arrayField: 'body',
+              render: ({attributes, children}) => (
+                <div data-testid="note" {...attributes}>
+                  {children}
+                </div>
+              ),
+            }),
+          ]}
+        />
+      ),
+    })
+
+    await vi.waitFor(() => {
+      expect(
+        normalizeInnerHTML(locator.getByTestId('callout').element().outerHTML),
+      ).toEqual(
+        [
+          '<div data-testid="callout" data-pt-block="container" data-pt-path="[_key==&quot;k0&quot;]">',
+          '<div',
+          ' data-pt-path="[_key==&quot;k0&quot;].content[_key==&quot;k1&quot;]"',
+          ' data-pt-block="text">',
+          '<span',
+          ' data-pt-path="[_key==&quot;k0&quot;].content[_key==&quot;k1&quot;].children[_key==&quot;k2&quot;]"',
+          ' data-pt-inline="span">',
+          '<span data-pt-marks="true">',
+          '<span data-pt-text="true">',
+          'foo',
+          '</span>',
+          '</span>',
+          '</span>',
+          '</div>',
+          '</div>',
+        ].join(''),
+      )
+    })
+  })
+
   test('Scenario: A text block renamed by the field renders as a text block', async () => {
     const keyGenerator = createTestKeyGenerator()
     const calloutKey = keyGenerator()

@@ -18,7 +18,10 @@ import {
 } from '../../../internal-utils/chunks'
 import {nodeSegment} from '../../../paths/node-segment'
 import type {ContainerConfig} from '../../../renderers/renderer.types'
-import {isTextBlockType} from '../../../schema/is-text-block-type'
+import {
+  isRenamedTextBlockType,
+  isTextBlockType,
+} from '../../../schema/is-text-block-type'
 import {isNonArrayObject} from '../../../utils/is-non-array-object'
 import {isEditor} from '../../editor/is-editor'
 import type {Editor} from '../../interfaces/editor'
@@ -53,6 +56,9 @@ function resolveContainerForNode(
   parentContainer: ContainerConfig | undefined,
   node: PortableTextObject,
 ): ContainerConfig | undefined {
+  if (isRenamedTextBlockType(parentContainer?.field.of, node._type)) {
+    return undefined
+  }
   if (parentContainer?.of) {
     for (const entry of parentContainer.of) {
       if ('container' in entry && entry.container.type === node._type) {
