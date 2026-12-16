@@ -23,7 +23,7 @@ The two Enter files have two tests each. One starts with `- ` in the block and t
 
 `tests/en-textarea.test.ts` types `kyou` twice on English Gboard into a plain `textarea`, mounted with `.page('mount', 'textarea')`, and expects `Kyou kyou `. It is a control for `textarea` support in thumbjar, and CI never runs it, since the workflow's matrix has no row for it. Run it against a prepared device, see [Running it](#running-it).
 
-`.github/workflows/thumbjar-ios.yml` runs `tests/en.test.ts` and `tests/ja.test.ts` on an iOS Simulator the same way, one job per file. It is not a required check. On iOS the editor leaves the first word of an empty block lowercase, so the empty-block test in `tests/en.test.ts` is `test.fails` there. `vitest.ios.config.ts` provides `editorDevice: 'ios'` to pick that, and `vitest.android.config.ts` provides `'android'`.
+`.github/workflows/thumbjar-ios.yml` runs `tests/en.test.ts` and `tests/ja.test.ts` on an iOS Simulator the same way, one job per file. It is not a required check. iOS autocorrect turns `kyou` into `Khoi`, as it does on a phone, so `tests/en.test.ts` expects `Khoi` there. `vitest.ios.config.ts` provides `editorDevice: 'ios'` to pick that, and `vitest.android.config.ts` provides `'android'`.
 
 Every pull request starts the Android workflow. The emulator jobs run only when the pull request touches the editor's input handling, this directory or the editor's `package.json`, where the `thumbjar` version is set, and otherwise the `Android IME` check passes without them. It also runs every night against `main`, and on demand. Version Packages pull requests from this repository, whose head branch is `changeset-release/main` or `changeset-release/next`, skip the emulator and pass.
 
