@@ -32,13 +32,21 @@ export const abstractMoveBehaviors = [
       const originIndex = siblings.findIndex(
         (sibling) => sibling.node._key === originEntry.node._key,
       )
-      const destinationIndex = siblings.findIndex(
-        (sibling) => sibling.node._key === destinationEntry.node._key,
+      const sameParent = pathEquals(
+        parentPath(originEntry.path),
+        parentPath(destinationEntry.path),
       )
       // Direction is meaningful only when origin and destination share a
-      // parent. For cross-container moves `destinationIndex` is -1, falling
-      // back to `position: 'before'`, which inserts the block immediately
-      // before the destination inside its container.
+      // parent. A destination in another container can reuse the key of one
+      // of the origin's siblings, so the key lookup alone is not enough. For
+      // cross-container moves `destinationIndex` is -1, falling back to
+      // `position: 'before'`, which inserts the block immediately before the
+      // destination inside its container.
+      const destinationIndex = sameParent
+        ? siblings.findIndex(
+            (sibling) => sibling.node._key === destinationEntry.node._key,
+          )
+        : -1
       const movingDown =
         originIndex !== -1 &&
         destinationIndex !== -1 &&
@@ -47,10 +55,7 @@ export const abstractMoveBehaviors = [
       const selection = snapshot.context.selection
       const movedSelection =
         selection &&
-        pathEquals(
-          parentPath(originEntry.path),
-          parentPath(destinationEntry.path),
-        ) &&
+        sameParent &&
         (pathContains(originEntry.path, selection.anchor.path) ||
           pathContains(originEntry.path, selection.focus.path))
           ? selection
