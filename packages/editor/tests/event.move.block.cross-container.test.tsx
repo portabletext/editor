@@ -475,4 +475,122 @@ describe('event.move.block cross-container', () => {
       },
     ])
   })
+
+  test.fails('Scenario: Typing after moving a root block with the caret into a container lands at the same offset in the moved block', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const rootBlockKey = keyGenerator()
+    const rootSpanKey = keyGenerator()
+    const calloutKey = keyGenerator()
+    const innerBlockKey = keyGenerator()
+    const innerSpanKey = keyGenerator()
+
+    const {editor} = await createTestEditor({
+      initialValue: [
+        {
+          _key: rootBlockKey,
+          _type: 'block',
+          children: [
+            {_key: rootSpanKey, _type: 'span', text: 'root', marks: []},
+          ],
+          markDefs: [],
+          style: 'normal',
+        },
+        {
+          _type: 'callout',
+          _key: calloutKey,
+          content: [
+            {
+              _type: 'block',
+              _key: innerBlockKey,
+              children: [
+                {_type: 'span', _key: innerSpanKey, text: 'inner', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ],
+      keyGenerator,
+      schemaDefinition,
+      children: <NodePlugin nodes={calloutContainer} />,
+    })
+
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {
+          path: [{_key: rootBlockKey}, 'children', {_key: rootSpanKey}],
+          offset: 2,
+        },
+        focus: {
+          path: [{_key: rootBlockKey}, 'children', {_key: rootSpanKey}],
+          offset: 2,
+        },
+      },
+    })
+
+    editor.send({
+      type: 'move.block',
+      at: [{_key: rootBlockKey}],
+      to: [{_key: calloutKey}, 'content', {_key: innerBlockKey}],
+    })
+
+    editor.send({type: 'insert.text', text: 'x'})
+
+    expect({
+      value: editor.getSnapshot().context.value,
+      selection: editor.getSnapshot().context.selection,
+    }).toEqual({
+      value: [
+        {
+          _type: 'callout',
+          _key: calloutKey,
+          content: [
+            {
+              _key: rootBlockKey,
+              _type: 'block',
+              children: [
+                {_key: rootSpanKey, _type: 'span', text: 'roxot', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+            {
+              _type: 'block',
+              _key: innerBlockKey,
+              children: [
+                {_type: 'span', _key: innerSpanKey, text: 'inner', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ],
+      selection: {
+        anchor: {
+          path: [
+            {_key: calloutKey},
+            'content',
+            {_key: rootBlockKey},
+            'children',
+            {_key: rootSpanKey},
+          ],
+          offset: 3,
+        },
+        focus: {
+          path: [
+            {_key: calloutKey},
+            'content',
+            {_key: rootBlockKey},
+            'children',
+            {_key: rootSpanKey},
+          ],
+          offset: 3,
+        },
+        backward: false,
+      },
+    })
+  })
 })
