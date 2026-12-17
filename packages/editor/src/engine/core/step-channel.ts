@@ -101,11 +101,11 @@ export function deliverSteps(
 }
 
 /**
- * Run `fn` without mapping refs through the steps it produces. Split and
- * merge apply their primitive pieces in here: the pieces would map refs
- * as a removal and an insertion, so the helpers map refs with split and
- * merge semantics themselves. Frames nest. Close the frame before
- * normalization runs, so repair operations map refs normally.
+ * Run `fn` without mapping refs through the steps it produces. Span text
+ * split and merge apply their primitive pieces in here: the pieces would
+ * map refs as a removal and an insertion, so the helpers map refs with
+ * text split and merge semantics themselves. Frames nest. Close the frame
+ * before normalization runs, so repair operations map refs normally.
  */
 export function withoutStepDelivery(editor: Editor, fn: () => void): void {
   editor.stepSuppressionDepth++

@@ -269,7 +269,7 @@ describe('event.move.block cross-container', () => {
     ])
   })
 
-  test('Scenario: Moving a selected root block into a container that holds a block with the same key leaves the caret on the nearest remaining span', async () => {
+  test('Scenario: Moving a selected root block into a container that holds a block with the same key keeps the caret in the moved block under its new key', async () => {
     const keyGenerator = createTestKeyGenerator()
     const sharedKey = keyGenerator()
     const rootSpanKey = keyGenerator()
@@ -340,7 +340,7 @@ describe('event.move.block cross-container', () => {
               _key: 'k6',
               _type: 'block',
               children: [
-                {_key: rootSpanKey, _type: 'span', text: 'foo', marks: []},
+                {_key: rootSpanKey, _type: 'span', text: 'fxoo', marks: []},
               ],
               markDefs: [],
               style: 'normal',
@@ -349,7 +349,7 @@ describe('event.move.block cross-container', () => {
               _type: 'block',
               _key: sharedKey,
               children: [
-                {_type: 'span', _key: innerSpanKey, text: 'xbar', marks: []},
+                {_type: 'span', _key: innerSpanKey, text: 'bar', marks: []},
               ],
               markDefs: [],
               style: 'normal',
@@ -362,21 +362,21 @@ describe('event.move.block cross-container', () => {
           path: [
             {_key: calloutKey},
             'content',
-            {_key: sharedKey},
+            {_key: 'k6'},
             'children',
-            {_key: innerSpanKey},
+            {_key: rootSpanKey},
           ],
-          offset: 1,
+          offset: 2,
         },
         focus: {
           path: [
             {_key: calloutKey},
             'content',
-            {_key: sharedKey},
+            {_key: 'k6'},
             'children',
-            {_key: innerSpanKey},
+            {_key: rootSpanKey},
           ],
-          offset: 1,
+          offset: 2,
         },
         backward: false,
       },
@@ -476,7 +476,7 @@ describe('event.move.block cross-container', () => {
     ])
   })
 
-  test.fails('Scenario: Typing after moving a root block with the caret into a container lands at the same offset in the moved block', async () => {
+  test('Scenario: Typing after moving a root block with the caret into a container lands at the same offset in the moved block', async () => {
     const keyGenerator = createTestKeyGenerator()
     const rootBlockKey = keyGenerator()
     const rootSpanKey = keyGenerator()

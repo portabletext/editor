@@ -32,7 +32,7 @@ function getEditorHtml() {
 }
 
 describe('registerDecorations: registration and errors', () => {
-  test.fails('Scenario: a registered decoration stays on its text when move.block moves its block past a sibling', async () => {
+  test('Scenario: a registered decoration stays on its text when move.block moves its block past a sibling', async () => {
     const keyGenerator = createTestKeyGenerator()
     const fooBlockKey = keyGenerator()
     const fooSpanKey = keyGenerator()
@@ -98,6 +98,91 @@ describe('registerDecorations: registration and errors', () => {
       {id: 'foo-decoration', range},
     ])
   })
+  test('Scenario: a registered decoration spanning blocks reports its content touched when move.block moves a block between its edges', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const fooBlockKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const barBlockKey = keyGenerator()
+    const barSpanKey = keyGenerator()
+    const bazBlockKey = keyGenerator()
+    const bazSpanKey = keyGenerator()
+    const fooSpanPath = [{_key: fooBlockKey}, 'children', {_key: fooSpanKey}]
+    const bazSpanPath = [{_key: bazBlockKey}, 'children', {_key: bazSpanKey}]
+    const onMapped = vi.fn()
+
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      initialValue: [
+        {
+          _type: 'block',
+          _key: fooBlockKey,
+          children: [{_type: 'span', _key: fooSpanKey, text: 'foo', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+        {
+          _type: 'block',
+          _key: barBlockKey,
+          children: [{_type: 'span', _key: barSpanKey, text: 'bar', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+        {
+          _type: 'block',
+          _key: bazBlockKey,
+          children: [{_type: 'span', _key: bazSpanKey, text: 'baz', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+      ],
+    })
+
+    const range = {
+      anchor: {path: fooSpanPath, offset: 1},
+      focus: {path: bazSpanPath, offset: 2},
+    }
+    const registration = editor.registerDecorations({
+      decorations: [
+        {
+          id: 'spanning',
+          type: 'range',
+          render: (props) => (
+            <span data-testid="spanning">{props.children}</span>
+          ),
+          range,
+        },
+      ],
+      onMapped,
+    })
+
+    editor.send({
+      type: 'move.block',
+      at: [{_key: bazBlockKey}],
+      to: [{_key: barBlockKey}],
+    })
+
+    await vi.waitFor(() => {
+      expect(
+        editor.getSnapshot().context.value?.map((block) => block._key),
+      ).toEqual([fooBlockKey, bazBlockKey, barBlockKey])
+    })
+
+    expect(onMapped.mock.calls).toEqual([
+      [
+        [
+          {
+            id: 'spanning',
+            previousRange: range,
+            newRange: range,
+            contentTouched: true,
+            origin: 'local',
+          },
+        ],
+      ],
+    ])
+    expect(registration.getDecorations()).toEqual([{id: 'spanning', range}])
+  })
+
   test('Scenario: registerDecorations decorates text', async () => {
     const keyGenerator = createTestKeyGenerator()
     const blockKey = keyGenerator()
@@ -2677,6 +2762,143 @@ describe('Rendering', () => {
 
     await vi.waitFor(() => {
       expect(editor.getSnapshot().context.value?.length).toBe(2)
+    })
+  })
+
+  test('Scenario: inserting a block object between two differently marked spans moves a decoration inside the trailing span into the new block', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const leadingSpanKey = keyGenerator()
+    const trailingSpanKey = keyGenerator()
+    const imageKey = keyGenerator()
+    const trailingSpanPath = [
+      {_key: blockKey},
+      'children',
+      {_key: trailingSpanKey},
+    ]
+    const onMapped = vi.fn()
+
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: defineSchema({
+        decorators: [{name: 'strong'}],
+        blockObjects: [{name: 'image'}],
+      }),
+      initialValue: [
+        {
+          _key: blockKey,
+          _type: 'block',
+          children: [
+            {_key: leadingSpanKey, _type: 'span', text: 'foo', marks: []},
+            {
+              _key: trailingSpanKey,
+              _type: 'span',
+              text: 'bar baz',
+              marks: ['strong'],
+            },
+          ],
+          markDefs: [],
+          style: 'normal',
+        },
+      ],
+    })
+
+    const registration = editor.registerDecorations({
+      decorations: [
+        {
+          id: 'trailing',
+          type: 'range',
+          render: (props) => (
+            <span data-testid="trailing">{props.children}</span>
+          ),
+          range: {
+            anchor: {path: trailingSpanPath, offset: 4},
+            focus: {path: trailingSpanPath, offset: 7},
+          },
+        },
+      ],
+      onMapped,
+    })
+
+    editor.send({
+      type: 'insert.block',
+      block: {_type: 'image', _key: imageKey},
+      placement: 'auto',
+      at: {
+        anchor: {path: trailingSpanPath, offset: 0},
+        focus: {path: trailingSpanPath, offset: 0},
+      },
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value?.length).toBe(3)
+    })
+
+    const newBlockKey = editor.getSnapshot().context.value![2]!._key
+    const newSpanPath = [
+      {_key: newBlockKey},
+      'children',
+      {_key: trailingSpanKey},
+    ]
+
+    expect(onMapped.mock.calls).toEqual([
+      [
+        [
+          {
+            id: 'trailing',
+            previousRange: {
+              anchor: {path: trailingSpanPath, offset: 4},
+              focus: {path: trailingSpanPath, offset: 7},
+            },
+            newRange: {
+              anchor: {path: newSpanPath, offset: 4},
+              focus: {path: newSpanPath, offset: 7},
+            },
+            contentTouched: false,
+            origin: 'local',
+          },
+        ],
+      ],
+    ])
+    expect({
+      value: editor.getSnapshot().context.value,
+      decorations: registration.getDecorations(),
+    }).toEqual({
+      value: [
+        {
+          _key: blockKey,
+          _type: 'block',
+          children: [
+            {_key: leadingSpanKey, _type: 'span', text: 'foo', marks: []},
+          ],
+          markDefs: [],
+          style: 'normal',
+        },
+        {_type: 'image', _key: imageKey},
+        {
+          _key: newBlockKey,
+          _type: 'block',
+          children: [
+            {
+              _key: trailingSpanKey,
+              _type: 'span',
+              text: 'bar baz',
+              marks: ['strong'],
+            },
+          ],
+          markDefs: [],
+          style: 'normal',
+        },
+      ],
+      decorations: [
+        {
+          id: 'trailing',
+          range: {
+            anchor: {path: newSpanPath, offset: 4},
+            focus: {path: newSpanPath, offset: 7},
+          },
+        },
+      ],
     })
   })
 

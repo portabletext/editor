@@ -72,10 +72,8 @@ export function invalidateVerifiedGroups(
   if (operation.type === 'move') {
     // The node leaves its group and joins the destination's. It keeps its
     // key, and no group inside it changes.
-    const destinationGroupPath =
-      operation.position === 'to' ? operation.path : operation.path.slice(0, -1)
     if (drop(operation.from.slice(0, -1))) {
-      drop(destinationGroupPath)
+      drop(operation.path.slice(0, -1))
     }
     return
   }

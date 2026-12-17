@@ -70,7 +70,9 @@
       ]
     }
   ],
-  "actions": ["send {type: 'move.block down', at: block 1}"],
+  "actions": [
+    "send {type: 'move.block down', at: block 1}"
+  ],
   "patches": [
     {
       "type": "unset",
@@ -127,7 +129,6 @@
       "origin": "local"
     }
   ],
-  "mutationSizes": [3],
   "result": "CALLOUT:\n  B: bar\n  B: foo",
   "resultValue": [
     {
@@ -183,7 +184,22 @@
         ],
         "offset": 0
       },
-      "editor": null
+      "editor": {
+        "path": [
+          {
+            "_key": "k4"
+          },
+          "content",
+          {
+            "_key": "k0"
+          },
+          "children",
+          {
+            "_key": "k1"
+          }
+        ],
+        "offset": 0
+      }
     },
     {
       "point": {
@@ -202,7 +218,22 @@
         ],
         "offset": 1
       },
-      "editor": null
+      "editor": {
+        "path": [
+          {
+            "_key": "k4"
+          },
+          "content",
+          {
+            "_key": "k0"
+          },
+          "children",
+          {
+            "_key": "k1"
+          }
+        ],
+        "offset": 1
+      }
     },
     {
       "point": {
@@ -221,7 +252,22 @@
         ],
         "offset": 2
       },
-      "editor": null
+      "editor": {
+        "path": [
+          {
+            "_key": "k4"
+          },
+          "content",
+          {
+            "_key": "k0"
+          },
+          "children",
+          {
+            "_key": "k1"
+          }
+        ],
+        "offset": 2
+      }
     },
     {
       "point": {
@@ -240,7 +286,22 @@
         ],
         "offset": 3
       },
-      "editor": null
+      "editor": {
+        "path": [
+          {
+            "_key": "k4"
+          },
+          "content",
+          {
+            "_key": "k0"
+          },
+          "children",
+          {
+            "_key": "k1"
+          }
+        ],
+        "offset": 3
+      }
     },
     {
       "point": {
@@ -378,5 +439,8 @@
         "offset": 3
       }
     }
+  ],
+  "mutationSizes": [
+    3
   ]
 }

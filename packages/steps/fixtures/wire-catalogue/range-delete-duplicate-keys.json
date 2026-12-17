@@ -22,7 +22,9 @@
           "_type": "span",
           "_key": "e0-k2",
           "text": "bar",
-          "marks": ["strong"]
+          "marks": [
+            "strong"
+          ]
         }
       ],
       "markDefs": [],
@@ -42,14 +44,19 @@
           "_type": "span",
           "_key": "e0-k2",
           "text": "bar",
-          "marks": ["strong"]
+          "marks": [
+            "strong"
+          ]
         }
       ],
       "markDefs": [],
       "style": "normal"
     }
   ],
-  "seedTerse": ["foo ,bar", "foo ,bar"],
+  "seedTerse": [
+    "foo ,bar",
+    "foo ,bar"
+  ],
   "actions": [
     "select {anchor at offset 0 on kA/e0-k2, focus at offset 3 on kB/e0-k1}",
     "send {type: 'delete', direction: 'backward', unit: 'character'}"
@@ -116,6 +123,19 @@
       "origin": "local"
     },
     {
+      "type": "unset",
+      "path": [
+        {
+          "_key": "kB"
+        },
+        "children",
+        {
+          "_key": "k2"
+        }
+      ],
+      "origin": "local"
+    },
+    {
       "type": "setIfMissing",
       "path": [
         {
@@ -149,6 +169,19 @@
       "origin": "local"
     },
     {
+      "type": "unset",
+      "path": [
+        {
+          "_key": "kB"
+        },
+        "children",
+        {
+          "_key": "k3"
+        }
+      ],
+      "origin": "local"
+    },
+    {
       "type": "setIfMissing",
       "path": [
         {
@@ -176,7 +209,9 @@
           "_type": "span",
           "_key": "k3",
           "text": "bar",
-          "marks": ["strong"]
+          "marks": [
+            "strong"
+          ]
         }
       ],
       "origin": "local"
@@ -232,5 +267,7 @@
       "origin": "local"
     }
   ],
-  "resultTerse": ["foo  ,bar"]
+  "resultTerse": [
+    "foo  ,bar"
+  ]
 }

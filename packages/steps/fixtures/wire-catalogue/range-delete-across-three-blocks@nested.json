@@ -90,7 +90,9 @@
       ]
     }
   ],
-  "actions": ["send {type: 'delete.backward', unit: 'character'}"],
+  "actions": [
+    "send {type: 'delete.backward', unit: 'character'}"
+  ],
   "patches": [
     {
       "type": "diffMatchPatch",
@@ -153,6 +155,27 @@
         "text"
       ],
       "value": "@@ -1,3 +1 @@\n-ba\n z\n",
+      "origin": "local"
+    },
+    {
+      "type": "unset",
+      "path": [
+        {
+          "_key": "k7"
+        },
+        "content",
+        {
+          "_key": "k6"
+        },
+        "content",
+        {
+          "_key": "k4"
+        },
+        "children",
+        {
+          "_key": "k5"
+        }
+      ],
       "origin": "local"
     },
     {
@@ -266,7 +289,6 @@
       "origin": "local"
     }
   ],
-  "mutationSizes": [8],
   "result": "ASIDE:\n  CALLOUT:\n    B: fo|z",
   "resultValue": [
     {
@@ -725,5 +747,8 @@
         "offset": 3
       }
     }
+  ],
+  "mutationSizes": [
+    8
   ]
 }

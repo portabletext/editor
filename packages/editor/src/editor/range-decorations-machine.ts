@@ -21,6 +21,7 @@ import {hasRemoteFrame} from '../engine/core/apply-context'
 import {subscribeToSteps} from '../engine/core/step-channel'
 import type {Node, NodeEntry} from '../engine/interfaces/node'
 import type {EngineOperation} from '../engine/interfaces/operation'
+import type {Path} from '../engine/interfaces/path'
 import type {Range} from '../engine/interfaces/range'
 import {isAfterPoint} from '../engine/point/is-after-point'
 import {isBeforePoint} from '../engine/point/is-before-point'
@@ -506,6 +507,12 @@ function operationTouchesRange(
     case 'insert': {
       const walk = walkPath(snapshot, operation.path)
 
+      if (operation.type === 'insert' && walk.status === 'found') {
+        // The new node lands beside the one at `path`, so it touches the
+        // range only when it lands between the range's edges.
+        return landsInside(snapshot, range, operation)
+      }
+
       if (walk.status !== 'found' || walk.rest.length === 0) {
         return rangeIntersects(snapshot, range, operation.path)
       }
@@ -545,35 +552,40 @@ function operationTouchesRange(
 }
 
 /**
- * Whether a `move` puts its node between `range`'s edges: after the
+ * Whether a `move` or `insert` puts its node between `range`'s edges: after the
  * sibling it lands after, or before the one it lands before, with that
- * sibling inside the range on the side the node lands on.
+ * sibling inside the range on the side the node lands on. An `insert` keeps
+ * the numeric anchor its caller gave, so the anchor is keyed here, on the
+ * document before the operation, before it is compared with the range's
+ * keyed edges.
  */
 function landsInside(
   snapshot: TraversalSnapshot,
   range: NonNullable<EditorSelection>,
-  operation: Extract<EngineOperation, {type: 'move'}>,
+  operation: {position: 'before' | 'after'; path: Path},
 ): boolean {
   const [start, end] = rangeEdges(range, snapshot.context)
-
-  if (operation.position === 'to') {
-    // Appended, the node lands after everything in the owner's array: in
-    // the range when the owner is in it and the range ends past it.
-    const ownerPath = operation.path.slice(0, -1)
-
-    return (
-      ownerPath.length > 0 &&
-      rangeIntersects(snapshot, range, ownerPath) &&
-      !pathContains(ownerPath, end.path)
-    )
-  }
-
   const edge = operation.position === 'after' ? end : start
+  const anchor = keyedPath(snapshot, operation.path)
 
   return (
-    rangeIntersects(snapshot, range, operation.path) &&
-    !pathContains(operation.path, edge.path)
+    rangeIntersects(snapshot, range, anchor) && !pathContains(anchor, edge.path)
   )
+}
+
+/**
+ * `path` with numeric segments replaced by the keys of the nodes they
+ * address in `snapshot`, so it compares against the keyed paths that
+ * ranges carry. A path that doesn't resolve is returned as it is.
+ */
+function keyedPath(snapshot: TraversalSnapshot, path: Path): Path {
+  const walk = walkPath(snapshot, path)
+
+  if (walk.status !== 'found' || walk.rest.length > 0) {
+    return path
+  }
+
+  return walk.nodes.at(-1)?.path ?? path
 }
 
 /**
