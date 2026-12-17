@@ -38,7 +38,7 @@ jobs:
       devices: ${{ github.event_name != 'pull_request' || (!(startsWith(github.head_ref, 'changeset-release/') && github.event.pull_request.head.repo.full_name == github.repository) && steps.filter.outputs.devices == 'true') }}
     steps:
       # Version Packages pull requests, from `changeset-release/main` and `changeset-release/next`, only bump
-      # versions and changelogs. Other pull requests that touch `packages/editor/package.json` still run.
+      # versions and changelogs, so they skip the device jobs.
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         id: filter
         if: github.event_name == 'pull_request' && !(startsWith(github.head_ref, 'changeset-release/') && github.event.pull_request.head.repo.full_name == github.repository)
@@ -50,8 +50,8 @@ jobs:
               - packages/editor/src/engine/react/hooks/use-track-user-input.ts
               - packages/editor/src/engine/dom/plugin/dom-editor.ts
               - packages/editor/src/behaviors/behavior.abstract.input.ts
+              - packages/editor/src/behaviors/behavior.abstract.keyboard.ts
               - packages/editor/src/editor/Editable.tsx
-              - packages/editor/package.json
               - packages/editor/devices/**
               - packages/editor/vitest.devices.config.ts
               - .github/workflows/device-tests.yml
