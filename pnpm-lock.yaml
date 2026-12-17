@@ -218,8 +218,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/keyboard-shortcuts
       '@portabletext/markdown':
-        specifier: ^2.9.7
-        version: 2.9.7
+        specifier: ^2.10.1
+        version: 2.10.1
       '@portabletext/patches':
         specifier: workspace:*
         version: link:../../packages/patches
@@ -459,8 +459,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/keyboard-shortcuts
       '@portabletext/markdown':
-        specifier: ^2.9.7
-        version: 2.9.7
+        specifier: ^2.10.1
+        version: 2.10.1
       '@portabletext/patches':
         specifier: workspace:*
         version: link:../../packages/patches
@@ -4698,8 +4698,8 @@ packages:
     resolution: {integrity: sha512-gRD0iAeUqwNtalDvGaQMjY/d+THZmxeip+p92EQKZ+OpMcVm1xroxYbPRsDJefDioKyCsw8iDXXh0+4eZw85hg==}
     engines: {node: '>=22.12'}
 
-  '@portabletext/markdown@2.9.7':
-    resolution: {integrity: sha512-4jeD9IEokdFZVJ8bYEdHHEPgG142hha/XSUS4uoJ00I6U4zV6VlzdRJrQ8Q/FeXkF2iB67Cp00CYPKila2T60w==}
+  '@portabletext/markdown@2.10.1':
+    resolution: {integrity: sha512-zM8JEJSvgpRT8DoJh7difWcJzr10amihINC1omgsyC2CVo+sqsaurwyMaj85a4dXBqszoURniUiVbJL0dGdnmg==}
     engines: {node: '>=22.12'}
 
   '@portabletext/react@8.0.1':
@@ -7828,6 +7828,7 @@ packages:
   dts-resolver@3.0.0:
     resolution: {integrity: sha512-1T1f+z+4tl9XD+m+0HBgWoL/nm0bOIffyWaUuUSBlFg/86IWvfx+wjNaO/ybU0AJzG9/Mi5hBUgGV6zCmWEN7Q==}
     engines: {node: ^22.18.0 || >=24.0.0}
+    deprecated: 'Deprecated: oxc-resolver now has a built-in .d.ts resolver. Use ResolverFactory#resolveDtsSync from oxc-resolver >= 11.25.0 instead. See https://github.com/sxzz/dts-resolver#migration'
     peerDependencies:
       oxc-resolver: '>=11.0.0'
     peerDependenciesMeta:
@@ -15099,7 +15100,7 @@ snapshots:
       - '@types/react'
       - vitest
 
-  '@portabletext/markdown@2.9.7':
+  '@portabletext/markdown@2.10.1':
     dependencies:
       '@mdit/plugin-alert': 2.2.0(markdown-it@15.0.3)
       '@portabletext/schema': link:packages/schema
@@ -15110,8 +15111,8 @@ snapshots:
 
   '@portabletext/react@8.0.1(react@19.3.1)':
     dependencies:
-      '@portabletext/toolkit': 6.0.0
-      '@portabletext/types': 4.0.2
+      '@portabletext/toolkit': 6.1.1
+      '@portabletext/types': 4.0.3
       react: 19.3.1
 
   '@portabletext/react@8.0.2(react@19.3.1)':
