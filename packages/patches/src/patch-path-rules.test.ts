@@ -25,11 +25,8 @@ const knownDifferences = new Set<PatchPathRule['id']>([
   'duplicate-dmp',
   'missing-intermediate-inc',
   'missing-intermediate-dec',
-  'present-null-setIfMissing',
   'present-[]-setIfMissing',
   'present-{}-setIfMissing',
-  'primitive-null-deep-set',
-  'primitive-null-deep-setIfMissing',
   'primitive-null-deep-inc',
   'primitive-null-deep-dec',
   'primitive-"foo"-deep-set',
@@ -42,8 +39,6 @@ const knownDifferences = new Set<PatchPathRule['id']>([
   'primitive-[]-deep-setIfMissing',
   'primitive-[]-deep-inc',
   'primitive-[]-deep-dec',
-  'null-0-setIfMissing',
-  'null-1-setIfMissing',
 ])
 
 const depths: Array<{

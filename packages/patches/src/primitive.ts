@@ -25,7 +25,10 @@ export function applyPatchToUnknown(
   }
 
   if (patch.type === 'setIfMissing') {
-    return value === undefined ? patch.value : (value as JSONValue)
+    // Sanity treats `null` as missing, so `setIfMissing` replaces it.
+    return value === undefined || value === null
+      ? patch.value
+      : (value as JSONValue)
   }
 
   if (patch.type === 'unset') {
