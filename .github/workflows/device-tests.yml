@@ -1,0 +1,205 @@
+name: Device tests
+
+# Types on a real Android keyboard (Gboard in an emulator) and the iOS keyboard (in the Simulator) into
+# a test page built from the workspace editor, see `packages/editor/devices/`.
+#
+# Each job prepares one device and keyboard with `thumbjar setup` and runs that project's test file
+# with `thumbjar run`, which retries once on a fresh device for the faults listed in thumbjar's
+# `docs/running.md`.
+#
+# The `changes` job decides whether the device jobs run: only when the pull request touches a path in
+# its filter. The required `Android IME` job passes without them otherwise. iOS runs the same tests
+# but is not a required check.
+
+on:
+  pull_request:
+    # `edited` covers base-branch retargets, which change the commit set
+    # without firing `synchronize`.
+    types: [opened, synchronize, reopened, edited]
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: device-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      devices: ${{ github.event_name != 'pull_request' || (!(startsWith(github.head_ref, 'changeset-release/') && github.event.pull_request.head.repo.full_name == github.repository) && steps.filter.outputs.devices == 'true') }}
+    steps:
+      # Version Packages pull requests, from `changeset-release/main` and `changeset-release/next`, only bump
+      # versions and changelogs. Other pull requests that touch `packages/editor/package.json` still run.
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        id: filter
+        if: github.event_name == 'pull_request' && !(startsWith(github.head_ref, 'changeset-release/') && github.event.pull_request.head.repo.full_name == github.repository)
+        with:
+          filters: |
+            devices:
+              - packages/editor/src/engine/react/components/editable.tsx
+              - packages/editor/src/engine/react/hooks/android-input-manager/**
+              - packages/editor/src/engine/react/hooks/use-track-user-input.ts
+              - packages/editor/src/engine/dom/plugin/dom-editor.ts
+              - packages/editor/src/behaviors/behavior.abstract.input.ts
+              - packages/editor/src/editor/Editable.tsx
+              - packages/editor/package.json
+              - packages/editor/devices/**
+              - packages/editor/vitest.devices.config.ts
+              - .github/workflows/device-tests.yml
+
+  android:
+    name: Android (${{ matrix.keyboard }})
+    needs: changes
+    if: needs.changes.outputs.devices == 'true'
+    runs-on: ubuntu-latest
+    # The sum of every step's cap, so a hang in every step still leaves time for the upload.
+    timeout-minutes: 360
+    env:
+      TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
+      TURBO_TEAM: ${{ vars.TURBO_TEAM }}
+    strategy:
+      fail-fast: false
+      matrix:
+        keyboard: [en-US, ja-JP]
+    steps:
+      - uses: actions/checkout@v7
+        timeout-minutes: 3
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        timeout-minutes: 2
+      - uses: actions/setup-node@v6
+        timeout-minutes: 3
+        with:
+          node-version: 24
+
+      - name: Install project dependencies
+        timeout-minutes: 8
+        run: pnpm install
+
+      - name: Build the test page
+        timeout-minutes: 10
+        run: |
+          pnpm exec turbo build --filter='@portabletext/editor...'
+          pnpm --filter @portabletext/editor build:devices
+
+      - name: Set up Android
+        working-directory: packages/editor
+        timeout-minutes: 128
+        run: pnpm exec thumbjar setup android --with-kvm
+
+      - name: Run on Android
+        working-directory: packages/editor
+        timeout-minutes: 200
+        run: >-
+          pnpm exec thumbjar run
+          --device android
+          --keyboard ${{ matrix.keyboard }}
+          --page devices/dist/index.html
+          -- pnpm exec vitest run
+          --config vitest.devices.config.ts
+          --project android-${{ matrix.keyboard }}
+
+      - name: Upload diagnostics
+        if: always()
+        timeout-minutes: 5
+        uses: actions/upload-artifact@v7
+        with:
+          name: device-tests-android-${{ matrix.keyboard }}-${{ github.run_attempt }}
+          path: packages/editor/out/
+
+  ios:
+    name: iOS device tests (${{ matrix.keyboard }})
+    needs: changes
+    if: needs.changes.outputs.devices == 'true'
+    runs-on: macos-15
+    # The sum of every step's cap, so a hang in every step still leaves time for the upload.
+    timeout-minutes: 351
+    env:
+      TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
+      TURBO_TEAM: ${{ vars.TURBO_TEAM }}
+    strategy:
+      fail-fast: false
+      matrix:
+        keyboard: [en-US, ja-JP]
+    steps:
+      - uses: actions/checkout@v7
+        timeout-minutes: 3
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        timeout-minutes: 2
+      - uses: actions/setup-node@v6
+        timeout-minutes: 3
+        with:
+          node-version: 24
+
+      - name: Select Xcode 16.4
+        timeout-minutes: 3
+        run: |
+          sudo xcode-select -s /Applications/Xcode_16.4.app/Contents/Developer
+          xcodebuild -version
+          xcrun simctl list runtimes available
+
+      - name: Install project dependencies
+        timeout-minutes: 8
+        run: pnpm install
+
+      - name: Build the test page
+        timeout-minutes: 10
+        run: |
+          pnpm exec turbo build --filter='@portabletext/editor...'
+          pnpm --filter @portabletext/editor build:devices
+
+      - name: Set up iOS
+        working-directory: packages/editor
+        timeout-minutes: 117
+        run: pnpm exec thumbjar setup ios
+
+      - name: Run on iOS
+        working-directory: packages/editor
+        timeout-minutes: 200
+        run: >-
+          pnpm exec thumbjar run
+          --device ios
+          --keyboard ${{ matrix.keyboard }}
+          --page devices/dist/index.html
+          -- pnpm exec vitest run
+          --config vitest.devices.config.ts
+          --project ios-${{ matrix.keyboard }}
+
+      - name: Upload diagnostics
+        if: always()
+        timeout-minutes: 5
+        uses: actions/upload-artifact@v7
+        with:
+          name: device-tests-ios-${{ matrix.keyboard }}-${{ github.run_attempt }}
+          path: packages/editor/out/
+
+  # The required check. Only Android gates pull requests; iOS reports on its own.
+  result:
+    name: Android IME
+    needs: [changes, android]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      CHANGES_RESULT: ${{ needs.changes.result }}
+      DEVICES_CHANGED: ${{ needs.changes.outputs.devices }}
+      ANDROID_RESULT: ${{ needs.android.result }}
+    steps:
+      - name: Check the Android jobs
+        run: |
+          echo "changes: $CHANGES_RESULT, devices: $DEVICES_CHANGED, android: $ANDROID_RESULT"
+          test "$CHANGES_RESULT" = success
+          if [ "$DEVICES_CHANGED" = true ]; then
+            test "$ANDROID_RESULT" = success
+          else
+            test "$DEVICES_CHANGED" = false
+            test "$ANDROID_RESULT" = skipped
+          fi

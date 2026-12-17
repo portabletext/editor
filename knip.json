@@ -27,12 +27,10 @@
         "src/test/vitest/_exports/index.ts!",
         "src/utils/_exports/index.ts!",
         "package.config.ts!",
-        "vitest.android.config.ts",
-        "vitest.ios.config.ts",
-        "android/vite.config.ts",
-        "android/page/editor.tsx",
-        "android/page/gherkin.tsx",
-        "android/scripts/fixtures/suites/*.ts"
+        "vitest.devices.config.ts",
+        "devices/vite.config.ts",
+        "devices/page/main.tsx",
+        "devices/*.test.ts"
       ],
       "ignoreDependencies": [
         "oxc-transform-react",
@@ -127,7 +125,7 @@
     ".": {
       "entry": ["bundle-stats.config.ts"],
       "ignoreDependencies": ["@playwright/test"],
-      "project": ["**", ".github/scripts/**"]
+      "project": ["**"]
     }
   }
 }
