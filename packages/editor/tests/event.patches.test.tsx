@@ -6437,6 +6437,10 @@ describe('event.patches', () => {
 
     expect(applyAll(initialValue, patches)).toEqual(undefined)
 
+    // The root unset removed the caret, so place it again before typing
+    expect(editor.getSnapshot().context.selection).toEqual(null)
+    await userEvent.click(locator)
+
     await userEvent.type(locator, 'f')
 
     const expectedValue: Array<PortableTextBlock> = [
