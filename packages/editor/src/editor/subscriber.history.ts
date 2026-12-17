@@ -56,7 +56,8 @@ export function subscribeHistory({
     const isNoOp =
       ((operation.type === 'set' ||
         operation.type === 'unset' ||
-        operation.type === 'insert') &&
+        operation.type === 'insert' ||
+        operation.type === 'move') &&
         !operation.inverse) ||
       ((operation.type === 'insert.text' || operation.type === 'remove.text') &&
         operation.text.length === 0)

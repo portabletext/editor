@@ -2887,7 +2887,7 @@ function replayOperations(
     .flatMap((change) => change.operations)
     .reduce(
       (value, operation) =>
-        applyAll(value, [operationToPatch(value, operation)]) ?? [],
+        applyAll(value, operationToPatches(value, operation)) ?? [],
       snapshotValue,
     )
 }
@@ -2904,12 +2904,31 @@ function replayLocalPatches(
 }
 
 /**
- * The patch that applies `operation` to `value`, so a session's operations
+ * The patches that apply `operation` to `value`, so a session's operations
  * can be replayed onto a plain copy of the snapshot.
  */
-function operationToPatch(
+function operationToPatches(
   value: Array<PortableTextBlock>,
   operation: ChangeEvent['operations'][number],
+): Array<Patch> {
+  if (operation.type === 'move') {
+    // Both paths address `value` before the move, so read the node and
+    // its destination there, then put the node in place of the copy.
+    const node = getAt(value, operation.from)
+    const placeholder = {_key: '__moving', _type: '__moving'}
+    return [
+      set(placeholder, operation.from),
+      insert([node], operation.position, operation.path),
+      unset([...operation.from.slice(0, -1), {_key: '__moving'}]),
+    ]
+  }
+
+  return [operationToPatch(value, operation)]
+}
+
+function operationToPatch(
+  value: Array<PortableTextBlock>,
+  operation: Exclude<ChangeEvent['operations'][number], {type: 'move'}>,
 ): Patch {
   switch (operation.type) {
     case 'insert': {
@@ -2951,11 +2970,11 @@ function operationToPatch(
   }
 }
 
-function getTextAt(
+function getAt(
   value: Array<PortableTextBlock>,
   path: ChangeEvent['operations'][number]['path'],
-): string {
-  const span = path.reduce<unknown>((node, segment) => {
+): unknown {
+  return path.reduce<unknown>((node, segment) => {
     if (typeof segment === 'string' || typeof segment === 'number') {
       return (node as Record<string | number, unknown> | undefined)?.[segment]
     }
@@ -2968,8 +2987,13 @@ function getTextAt(
       (candidate: {_key?: string}) => candidate._key === segment._key,
     )
   }, value)
+}
 
-  return (span as {text?: string} | undefined)?.text ?? ''
+function getTextAt(
+  value: Array<PortableTextBlock>,
+  path: ChangeEvent['operations'][number]['path'],
+): string {
+  return (getAt(value, path) as {text?: string} | undefined)?.text ?? ''
 }
 
 test('Scenario: A `change` listener that edits on a remote `change` gets the local fix of the remote `change` before its own edit', async () => {

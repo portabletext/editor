@@ -7,6 +7,7 @@ import {
   textBlockDepthsContainers,
   textBlockDepthsSchemaDefinition,
 } from '../../../test-utils/text-block-depths'
+import {subscribeIndexMaps} from '../../editor/subscriber.index-maps'
 import {withRemoteChanges} from '../../engine-plugins/engine-plugin.remote-changes'
 import {buildIndexMaps} from '../../internal-utils/build-index-maps'
 import {IndexMap} from '../../internal-utils/index-map'
@@ -16,6 +17,7 @@ import {createEditor} from '../create-editor'
 import {pathRef} from '../editor/path-ref'
 import {pointRef} from '../editor/point-ref'
 import {rangeRef} from '../editor/range-ref'
+import type {EngineOperation} from '../interfaces/operation'
 import {apply} from './apply'
 import {inTestChange} from './change.test-utils'
 import {subscribeToOperations} from './operation-channel'
@@ -1464,6 +1466,154 @@ describe(`${apply.name} at index 0 of an empty array`, () => {
         inverse: {type: 'unset', path: [{_key: 'k0'}, 'content', {_key: 'k1'}]},
       },
     ])
+  })
+})
+
+describe(`${apply.name} moving to index 0 of a container field`, () => {
+  test("a `move` 'before' `[0]` of an empty array moves the node into it", () => {
+    const keyGenerator = createTestKeyGenerator()
+    const imageKey = keyGenerator()
+    const calloutKey = keyGenerator()
+    const editor = createBareEditor([
+      {_type: 'image', _key: imageKey},
+      {_type: 'callout', _key: calloutKey, content: []},
+    ])
+    const operation: EngineOperation = {
+      type: 'move',
+      from: [0],
+      position: 'before',
+      path: [1, 'content', 0],
+    }
+
+    inTestChange(editor, () => apply(editor, operation))
+
+    expect({value: editor.snapshot.context.value, operation}).toEqual({
+      value: [
+        {
+          _type: 'callout',
+          _key: calloutKey,
+          content: [{_type: 'image', _key: imageKey}],
+        },
+      ],
+      operation: {
+        type: 'move',
+        from: [{_key: imageKey}],
+        position: 'before',
+        path: [{_key: calloutKey}, 'content', 0],
+        inverse: {
+          type: 'move',
+          from: [{_key: calloutKey}, 'content', {_key: imageKey}],
+          position: 'before',
+          path: [{_key: calloutKey}],
+        },
+      },
+    })
+  })
+
+  test.each([
+    {name: 'absent', fields: {}},
+    {name: 'null', fields: {content: null}},
+    {name: 'a string', fields: {content: 'foo'}},
+    {name: 'an object', fields: {content: {_key: 'foo'}}},
+  ])(
+    "a `move` 'before' `[0]` of a field that is $name changes nothing",
+    ({fields}) => {
+      const keyGenerator = createTestKeyGenerator()
+      const imageKey = keyGenerator()
+      const calloutKey = keyGenerator()
+      const value = [
+        {_type: 'image', _key: imageKey},
+        {_type: 'callout', _key: calloutKey, ...fields},
+      ] as Array<PortableTextBlock>
+      const editor = createBareEditor(value)
+      const operations: Array<unknown> = []
+      const steps: Array<unknown> = []
+      subscribeToOperations(
+        editor,
+        (event) => operations.push(event.operation),
+        {phase: 'before'},
+      )
+      subscribeToOperations(editor, (event) => operations.push(event.operation))
+      subscribeToSteps(editor, (event) => steps.push(...event.steps))
+      let applied = true
+      let entries: Array<unknown> = []
+
+      inTestChange(editor, () => {
+        applied = apply(editor, {
+          type: 'move',
+          from: [0],
+          position: 'before',
+          path: [1, 'content', 0],
+        })
+        entries = [...(editor.change?.entries ?? [])]
+      })
+
+      expect({
+        applied,
+        value: editor.snapshot.context.value,
+        operations,
+        steps,
+        entries,
+        recorded: editor.operations,
+      }).toEqual({
+        applied: false,
+        value,
+        operations: [],
+        steps: [],
+        entries: [],
+        recorded: [],
+      })
+    },
+  )
+})
+
+describe(`${apply.name} keeping the index map through a numeric \`move\``, () => {
+  test('an outward move from a container whose root index shifts leaves the map a fresh build would make', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const rootImageKey = keyGenerator()
+    const calloutKey = keyGenerator()
+    const firstKey = keyGenerator()
+    const secondKey = keyGenerator()
+    const editor = createBareEditor([
+      {_type: 'image', _key: rootImageKey},
+      {
+        _type: 'callout',
+        _key: calloutKey,
+        content: [
+          {_type: 'image', _key: firstKey},
+          {_type: 'image', _key: secondKey},
+        ],
+      },
+    ])
+    subscribeIndexMaps(editor.snapshot.context, editor)
+
+    inTestChange(editor, () =>
+      apply(editor, {
+        type: 'move',
+        from: [1, 'content', 0],
+        position: 'before',
+        path: [0],
+      }),
+    )
+
+    const freshIndexMap = new IndexMap()
+    buildIndexMaps(editor.snapshot.context, {indexMap: freshIndexMap})
+
+    expect({
+      value: editor.snapshot.context.value,
+      indexMap: Object.fromEntries([...editor.indexMap].sort()),
+    }).toEqual({
+      value: [
+        {_type: 'image', _key: firstKey},
+        {_type: 'image', _key: rootImageKey},
+        {
+          _type: 'callout',
+          _key: calloutKey,
+          content: [{_type: 'image', _key: secondKey}],
+        },
+      ],
+      indexMap: Object.fromEntries([...freshIndexMap].sort()),
+    })
   })
 })
 

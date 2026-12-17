@@ -33,6 +33,24 @@ export function transformOperation(
   const snapshot: TraversalSnapshot = editor.snapshot
   const transformedOperation = {...operation}
 
+  if (transformedOperation.type === 'move') {
+    // Undo moves the node from where the move put it back next to its old
+    // neighbour, so both must survive the remote change. Text inside the
+    // node keeps its offsets wherever the node is.
+    const paths = transformedOperation.inverse
+      ? [transformedOperation.inverse.from, transformedOperation.inverse.path]
+      : [transformedOperation.from, transformedOperation.path]
+
+    if (paths.some((path) => patchRemoves(patch, path))) {
+      debug.history(
+        `Skipping 'move' operation whose node or return placement the '${patch.type}' patch removed`,
+      )
+      return []
+    }
+
+    return [transformedOperation]
+  }
+
   if (patch.type === 'insert') {
     // An `insert` operation's path is the sibling it was placed next to; the
     // node it created, which undo removes, is at its inverse path.
@@ -171,6 +189,26 @@ export function transformOperation(
     return [transformedOperation]
   }
   return [transformedOperation]
+}
+
+/**
+ * Whether `patch` removes what `path` addresses, or replaces it with a node
+ * that reuses its key.
+ */
+function patchRemoves(patch: Patch, path: Path): boolean {
+  if (patch.type === 'unset') {
+    return patch.path.length === 0 || pathContains(patch.path, path)
+  }
+
+  if (patch.type === 'insert') {
+    return insertPatchReplacesTarget(patch, path)
+  }
+
+  if (patch.type === 'set') {
+    return patch.path.length === 0 || pathContains(patch.path, path)
+  }
+
+  return false
 }
 
 function insertPatchReplacesTarget(

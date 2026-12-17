@@ -3,6 +3,7 @@ import {
   diffMatchPatch,
   insert,
   set,
+  setIfMissing,
   unset,
 } from '@portabletext/patches'
 import {
@@ -575,6 +576,135 @@ describe(operationToPatches.name, () => {
         },
       ),
     ).toEqual([unset([{_key: barBlockKey}])])
+  })
+
+  test('a `move` unsets the node and inserts it next to its new neighbour, read before the move', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const fooBlockKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const barBlockKey = keyGenerator()
+    const barSpanKey = keyGenerator()
+    const bazBlockKey = keyGenerator()
+    const bazSpanKey = keyGenerator()
+    const beforeValue = [
+      textBlock(fooBlockKey, fooSpanKey, 'foo'),
+      textBlock(barBlockKey, barSpanKey, 'bar'),
+      textBlock(bazBlockKey, bazSpanKey, 'baz'),
+    ]
+    const afterValue = [
+      textBlock(barBlockKey, barSpanKey, 'bar'),
+      textBlock(fooBlockKey, fooSpanKey, 'foo'),
+      textBlock(bazBlockKey, bazSpanKey, 'baz'),
+    ]
+
+    const patches = operationToPatches(
+      {type: 'move', from: [0], position: 'after', path: [1]},
+      {
+        beforeValue,
+        afterSnapshot: createTestSnapshot({
+          context: {schema, value: afterValue},
+        }),
+      },
+    )
+
+    expect({patches, replayed: applyAll(beforeValue, patches)}).toEqual({
+      patches: [
+        unset([{_key: fooBlockKey}]),
+        insert([textBlock(fooBlockKey, fooSpanKey, 'foo')], 'after', [
+          {_key: barBlockKey},
+        ]),
+      ],
+      replayed: afterValue,
+    })
+  })
+
+  test("a `move` 'before' index 0 of an empty child array inserts at its start", () => {
+    const keyGenerator = createTestKeyGenerator()
+    const fooBlockKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const barBlockKey = keyGenerator()
+    const barSpanKey = keyGenerator()
+    const bar: PortableTextTextBlock = {
+      ...textBlock(barBlockKey, barSpanKey, 'bar'),
+      children: [],
+    }
+    const beforeValue = [textBlock(fooBlockKey, fooSpanKey, 'foo'), bar]
+    const afterValue = [
+      {...textBlock(fooBlockKey, fooSpanKey, 'foo'), children: []},
+      {
+        ...bar,
+        children: [{_type: 'span', _key: fooSpanKey, text: 'foo', marks: []}],
+      },
+    ]
+
+    const patches = operationToPatches(
+      {
+        type: 'move',
+        from: [{_key: fooBlockKey}, 'children', {_key: fooSpanKey}],
+        position: 'before',
+        path: [{_key: barBlockKey}, 'children', 0],
+      },
+      {
+        beforeValue,
+        afterSnapshot: createTestSnapshot({
+          context: {schema, value: afterValue},
+        }),
+      },
+    )
+
+    expect({patches, replayed: applyAll(beforeValue, patches)}).toEqual({
+      patches: [
+        unset([{_key: fooBlockKey}, 'children', {_key: fooSpanKey}]),
+        setIfMissing([], [{_key: barBlockKey}, 'children']),
+        insert(
+          [{_type: 'span', _key: fooSpanKey, text: 'foo', marks: []}],
+          'before',
+          [{_key: barBlockKey}, 'children', 0],
+        ),
+      ],
+      replayed: afterValue,
+    })
+  })
+
+  test("a `move` 'after' the last item of its own array inserts after it", () => {
+    const keyGenerator = createTestKeyGenerator()
+    const fooBlockKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const barBlockKey = keyGenerator()
+    const barSpanKey = keyGenerator()
+    const beforeValue = [
+      textBlock(fooBlockKey, fooSpanKey, 'foo'),
+      textBlock(barBlockKey, barSpanKey, 'bar'),
+    ]
+    const afterValue = [
+      textBlock(barBlockKey, barSpanKey, 'bar'),
+      textBlock(fooBlockKey, fooSpanKey, 'foo'),
+    ]
+
+    const patches = operationToPatches(
+      {
+        type: 'move',
+        from: [{_key: fooBlockKey}],
+        position: 'after',
+        path: [{_key: barBlockKey}],
+      },
+      {
+        beforeValue,
+        afterSnapshot: createTestSnapshot({
+          context: {schema, value: afterValue},
+        }),
+      },
+    )
+
+    expect({patches, replayed: applyAll(beforeValue, patches)}).toEqual({
+      patches: [
+        unset([{_key: fooBlockKey}]),
+        insert([textBlock(fooBlockKey, fooSpanKey, 'foo')], 'after', [
+          {_key: barBlockKey},
+        ]),
+      ],
+      replayed: afterValue,
+    })
   })
 
   test('a `set.selection` emits nothing', () => {

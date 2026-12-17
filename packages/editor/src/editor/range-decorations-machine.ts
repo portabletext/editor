@@ -4,6 +4,7 @@ import {
   getEnclosingBlock,
   isBlock,
   isKeyedSegment,
+  pathContains,
   rangeIntersects,
   type TraversalSnapshot,
   walkPath,
@@ -465,7 +466,9 @@ function movePropDecoratedRanges(
 
 /**
  * A `set`/`unset`/`insert` touches `range` when it targets a node inside
- * it. `insert.text`/`remove.text` touch when the affected span overlaps
+ * it. A `move` touches `range` when the node leaves or joins the content
+ * between its edges, and not when the range sits wholly inside the moved
+ * node, whose content is unchanged. `insert.text`/`remove.text` touch when the affected span overlaps
  * `range`'s content: an insertion exactly at `range`'s own start/end
  * offset doesn't touch it (matching `mapRangeThroughSteps`'s affinity), but a
  * removal reaching into `range` from either side does. A collapsed
@@ -523,9 +526,54 @@ function operationTouchesRange(
         rangeIntersects(snapshot, range, owner.path)
       )
     }
+    case 'move': {
+      if (
+        pathContains(operation.from, range.anchor.path) &&
+        pathContains(operation.from, range.focus.path)
+      ) {
+        return false
+      }
+
+      return (
+        rangeIntersects(snapshot, range, operation.from) ||
+        landsInside(snapshot, range, operation)
+      )
+    }
     default:
       return false
   }
+}
+
+/**
+ * Whether a `move` puts its node between `range`'s edges: after the
+ * sibling it lands after, or before the one it lands before, with that
+ * sibling inside the range on the side the node lands on.
+ */
+function landsInside(
+  snapshot: TraversalSnapshot,
+  range: NonNullable<EditorSelection>,
+  operation: Extract<EngineOperation, {type: 'move'}>,
+): boolean {
+  const [start, end] = rangeEdges(range, snapshot.context)
+
+  if (operation.position === 'to') {
+    // Appended, the node lands after everything in the owner's array: in
+    // the range when the owner is in it and the range ends past it.
+    const ownerPath = operation.path.slice(0, -1)
+
+    return (
+      ownerPath.length > 0 &&
+      rangeIntersects(snapshot, range, ownerPath) &&
+      !pathContains(ownerPath, end.path)
+    )
+  }
+
+  const edge = operation.position === 'after' ? end : start
+
+  return (
+    rangeIntersects(snapshot, range, operation.path) &&
+    !pathContains(operation.path, edge.path)
+  )
 }
 
 /**

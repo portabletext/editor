@@ -6,15 +6,24 @@ import {
   type Patch,
 } from '@portabletext/patches'
 import {isSpan, type PortableTextBlock} from '@portabletext/schema'
-import {getNodes, pathContains, type WalkedNode} from '@portabletext/traversal'
+import {
+  getNodes,
+  pathContains,
+  walkPath,
+  type WalkedNode,
+} from '@portabletext/traversal'
 import {getValue} from '../../internal-utils/get-value'
 import {safeStringify} from '../../internal-utils/safe-json'
-import {nodeSegments} from '../../paths/node-segment'
+import {nodeSegment, nodeSegments} from '../../paths/node-segment'
 import {serializePath} from '../../paths/serialize-path'
 import {isNonArrayObject} from '../../utils/is-non-array-object'
 import type {Editor} from '../interfaces/editor'
 import type {Node} from '../interfaces/node'
-import type {EngineOperation} from '../interfaces/operation'
+import type {
+  EngineOperation,
+  MoveOperation,
+  MoveOperationData,
+} from '../interfaces/operation'
 import type {Path} from '../interfaces/path'
 import type {Point} from '../interfaces/point'
 import type {Range} from '../interfaces/range'
@@ -31,6 +40,7 @@ import {
 import {hasRemoteFrame} from './apply-context'
 import {getRemovalNearest} from './get-removal-nearest'
 import {getSetInverse} from './get-set-inverse'
+import {arrayPathOf, type MoveTarget} from './move-target'
 import type {OperationTarget} from './operation-target'
 
 /**
@@ -406,6 +416,14 @@ export function applyOperation(
       return steps
     }
 
+    case 'move': {
+      if (target.kind !== 'move') {
+        return []
+      }
+
+      return applyMove(editor, op, target)
+    }
+
     case 'set.selection': {
       const {newProperties} = op
 
@@ -454,6 +472,118 @@ export function applyOperation(
       return []
     }
   }
+}
+
+/**
+ * Take the node out of its array and put it at the resolved destination,
+ * in one write. The destination owner is walked again once the node is
+ * out, because it may share ancestors with the source. Returns the `move`
+ * step from the node's old path to its new one.
+ */
+function applyMove(
+  editor: Editor,
+  op: MoveOperation,
+  target: MoveTarget,
+): Array<Step> {
+  const {source} = target
+  const node = source.node
+  const sourceArrayPath = arrayPathOf(target.sourceOwnerNodes)
+  const destinationArrayPath = arrayPathOf(target.ownerNodes)
+  // The destination index counts the node's own place when it moves
+  // later in its own array.
+  const index =
+    target.sameArray && target.index > source.index
+      ? target.index - 1
+      : target.index
+
+  if (!op.inverse && !hasRemoteFrame(editor.applyContext)) {
+    op.inverse = {
+      ...getMoveBack(
+        source,
+        sourceArrayPath,
+        target.sameArray && index <= source.index ? 1 : 0,
+      ),
+      type: 'move',
+      from: [...destinationArrayPath, nodeSegment(node, index)],
+    }
+  }
+
+  modifyChildren(editor, target.sourceOwnerNodes, (children) =>
+    removeChildren(children, source.index, 1),
+  )
+
+  modifyChildren(
+    editor,
+    walkOwnerNodes(editor, target.ownerNodes),
+    (children) => insertChildren(children, index, node),
+  )
+
+  return [
+    {
+      type: 'move',
+      from: source.path,
+      position: null,
+      path: [...destinationArrayPath, nodeSegment(node, index)],
+    },
+  ]
+}
+
+/**
+ * Where the node at `source` goes back to, addressed on the document after
+ * the move: after its previous sibling, before its next one, or before
+ * index `0` of its array when it was the only child. `shift` is 1 when
+ * the node landed earlier in its own array, which moves its old neighbours
+ * up by one.
+ */
+function getMoveBack(
+  source: WalkedNode,
+  arrayPath: Path,
+  shift: number,
+): Pick<MoveOperationData, 'position' | 'path'> {
+  const previous = source.siblings[source.index - 1]
+
+  if (previous !== undefined) {
+    return {
+      position: 'after',
+      path: [...arrayPath, nodeSegment(previous, source.index - 1 + shift)],
+    }
+  }
+
+  const next = source.siblings[source.index + 1]
+
+  if (next !== undefined) {
+    return {
+      position: 'before',
+      path: [...arrayPath, nodeSegment(next, source.index + shift)],
+    }
+  }
+
+  return {position: 'before', path: [...arrayPath, 0]}
+}
+
+/**
+ * Walk `ownerNodes` again on the current document, by the last owner's
+ * path.
+ */
+function walkOwnerNodes(
+  editor: Editor,
+  ownerNodes: ReadonlyArray<WalkedNode>,
+): Array<WalkedNode> {
+  const owner = ownerNodes.at(-1)
+
+  if (!owner) {
+    return []
+  }
+
+  const walk = walkPath(editor.snapshot, owner.path)
+
+  if (walk.status !== 'found' || walk.rest.length > 0) {
+    throw new Error(
+      `Cannot apply a "move" operation because the destination at path ${serializePath(owner.path)} was not found after the node was removed.`,
+    )
+  }
+
+  return walk.nodes
 }
 
 /**

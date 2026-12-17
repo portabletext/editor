@@ -81,6 +81,7 @@ export const withDOM = <T extends Editor>(editor: T): T & DOMEditor => {
   subscribeToOperations(e, (event) => {
     switch (event.operation.type) {
       case 'insert':
+      case 'move':
       case 'unset':
       case 'insert.text':
       case 'remove.text':

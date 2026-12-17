@@ -24,6 +24,15 @@ export const apply: WithEditorFirstArg<Editor['apply']> = (editor, op) => {
     return false
   }
 
+  if (target.kind === 'move' && op.type === 'move') {
+    // One keyed operation for every listener, step reader and patch. The
+    // resolver read both paths on the document before the move, which a
+    // numeric segment can no longer name once an earlier sibling or
+    // ancestor has moved.
+    op.from = target.from
+    op.path = target.path
+  }
+
   const operationEvent = createOperationEvent(editor, op)
   const changePosition = getChangePosition(editor)
 
@@ -38,7 +47,7 @@ export const apply: WithEditorFirstArg<Editor['apply']> = (editor, op) => {
   // followed this operation.
   deliverSteps(editor, op, steps, operationEvent.beforeValue)
 
-  updateDirtyPaths(editor, getDirtyPaths(editor.snapshot.context, op))
+  updateDirtyPaths(editor, getDirtyPaths(editor.snapshot.context, op, steps))
 
   editor.operations.push(op)
   normalize(editor, {

@@ -415,4 +415,69 @@ describe(transformOperation.name, () => {
       ])
     })
   })
+
+  describe('move', () => {
+    const move: EngineOperation = {
+      type: 'move',
+      from: [{_key: 'b1'}],
+      position: 'after',
+      path: [{_key: 'b2'}],
+      inverse: {
+        type: 'move',
+        from: [{_key: 'b1'}],
+        position: 'before',
+        path: [{_key: 'b3'}],
+      },
+    }
+
+    test('drops the move when a remote unset removes the moved node', () => {
+      const editor = createMockEditor([])
+
+      expect(
+        transformOperation(editor, {type: 'unset', path: [{_key: 'b1'}]}, move),
+      ).toEqual([])
+    })
+
+    test('drops the move when a remote unset removes the node it goes back next to', () => {
+      const editor = createMockEditor([])
+
+      expect(
+        transformOperation(editor, {type: 'unset', path: [{_key: 'b3'}]}, move),
+      ).toEqual([])
+    })
+
+    test('drops the move when a remote replace reuses the moved node key', () => {
+      const editor = createMockEditor([])
+
+      expect(
+        transformOperation(
+          editor,
+          {
+            type: 'insert',
+            path: [0],
+            items: [{_key: 'b1', _type: 'block'}],
+            position: 'replace',
+          },
+          move,
+        ),
+      ).toEqual([])
+    })
+
+    test('keeps the move through unrelated removals and text edits inside the node', () => {
+      const editor = createMockEditor([])
+
+      expect([
+        transformOperation(editor, {type: 'unset', path: [{_key: 'b2'}]}, move),
+        transformOperation(
+          editor,
+          {
+            type: 'diffMatchPatch',
+            path: [{_key: 'b1'}, 'children', {_key: 's1'}, 'text'],
+            value: '@@ -1,3 +1,4 @@\n foo\n+x\n',
+          },
+          move,
+        ),
+      ]).toEqual([[move], [move]])
+    })
+  })
 })

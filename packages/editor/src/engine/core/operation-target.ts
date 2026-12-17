@@ -4,6 +4,7 @@ import {hasNodeSegmentFrom} from '../../paths/walked-node'
 import type {Editor} from '../interfaces/editor'
 import type {EngineOperation} from '../interfaces/operation'
 import type {Path} from '../interfaces/path'
+import {resolveMoveTarget, type MoveTarget} from './move-target'
 
 /**
  * What an operation's path addresses, resolved once by `apply` before any
@@ -19,6 +20,7 @@ import type {Path} from '../interfaces/path'
  *   `nodes`, through a field other than its structural child field
  *   (`markDefs`, `marks`, a block object's own array).
  * - `selection`: a `set.selection` whose points are all addressable paths.
+ * - `move`: a `move` that changes the document (see `resolveMoveTarget`).
  *
  * `undefined` means the operation addresses nothing.
  */
@@ -28,6 +30,7 @@ export type OperationTarget =
   | {kind: 'position'; ownerNodes: Array<WalkedNode>; index: number}
   | {kind: 'data'; nodes: Array<WalkedNode>; dataPath: Path}
   | {kind: 'selection'}
+  | MoveTarget
 
 export function resolveOperationTarget(
   editor: Editor,
@@ -46,6 +49,10 @@ export function resolveOperationTarget(
     )
       ? {kind: 'selection'}
       : undefined
+  }
+
+  if (operation.type === 'move') {
+    return resolveMoveTarget(editor, operation)
   }
 
   const {path} = operation

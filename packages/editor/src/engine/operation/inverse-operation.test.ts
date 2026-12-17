@@ -55,6 +55,27 @@ describe(inverseOperation.name, () => {
     })
   })
 
+  test('move -> move back to the captured placement', () => {
+    const op: EngineOperation = {
+      type: 'move',
+      from: [0],
+      position: 'after',
+      path: [{_key: 'b2'}],
+      inverse: {
+        type: 'move',
+        from: [{_key: 'b1'}],
+        position: 'before',
+        path: [{_key: 'b2'}],
+      },
+    }
+    expect(inverseOperation(op)).toEqual({
+      type: 'move',
+      from: [{_key: 'b1'}],
+      position: 'before',
+      path: [{_key: 'b2'}],
+    })
+  })
+
   test('insert.text -> remove.text', () => {
     const op: EngineOperation = {
       type: 'insert.text',

@@ -11,6 +11,7 @@ import type {EngineOperation} from '../engine/interfaces/operation'
 import type {Path} from '../engine/interfaces/path'
 import {parentPath} from '../engine/path/parent-path'
 import {pathLevels} from '../engine/path/path-levels'
+import type {Step} from '../engine/point/step-mapper'
 import {resolveContainerAt} from '../schema/resolve-container-at'
 import {isNonArrayObject} from '../utils/is-non-array-object'
 import {getChildFieldName} from './get-child-field-name'
@@ -96,6 +97,7 @@ export function getDirtyPaths(
     value: Array<Node>
   },
   op: EngineOperation,
+  steps: ReadonlyArray<Step> = [],
 ): Array<Path> {
   switch (op.type) {
     case 'insert.text':
@@ -347,6 +349,43 @@ export function getDirtyPaths(
       // are also dirtied. Seed the walker with the inserted node's
       // parent registration resolved positionally - flat type-keyed
       // lookup misses nested-only registrations.
+      const parentRegistration = resolveContainerAt(
+        {context},
+        parentPath(nodePath),
+      )
+      collectDescendantPaths(
+        context,
+        node,
+        nodePath,
+        levels,
+        parentRegistration && 'field' in parentRegistration
+          ? parentRegistration
+          : undefined,
+      )
+
+      return levels
+    }
+
+    case 'move': {
+      // The move's own step names where the node went, resolved before
+      // the move. Read the node there, on the document after it.
+      const moveStep = steps.find((step) => step.type === 'move')
+      const levels = pathLevels(parentPath(op.from))
+
+      if (!moveStep) {
+        return levels
+      }
+
+      const nodePath = moveStep.path
+      levels.push(...pathLevels(nodePath))
+      const node = walkedNode(
+        walkPath({context, indexMap: new Map()}, nodePath),
+      )?.node
+
+      if (!node || isSpan(context, node)) {
+        return levels
+      }
+
       const parentRegistration = resolveContainerAt(
         {context},
         parentPath(nodePath),

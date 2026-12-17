@@ -17,9 +17,9 @@ describe('Operation tripwire', () => {
     expectTypeOf<Operation>().toExtend<EngineOperation>()
   })
 
-  test('the public vocabulary is exactly five operation types', () => {
+  test('the public vocabulary is exactly six operation types', () => {
     expectTypeOf<Operation['type']>().toEqualTypeOf<
-      'insert' | 'insert.text' | 'remove.text' | 'set' | 'unset'
+      'insert' | 'insert.text' | 'move' | 'remove.text' | 'set' | 'unset'
     >()
   })
 })

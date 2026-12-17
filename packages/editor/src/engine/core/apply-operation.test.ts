@@ -4,6 +4,7 @@ import {describe, expect, test} from 'vitest'
 import {createBareEditor} from '../../../test-utils/create-bare-editor.test-util'
 import {withRemoteChanges} from '../../engine-plugins/engine-plugin.remote-changes'
 import {serializePath} from '../../paths/serialize-path'
+import type {EngineOperation} from '../interfaces/operation'
 import {applyOperation} from './apply-operation'
 import {inTestChange} from './change.test-utils'
 
@@ -1049,6 +1050,294 @@ describe(applyOperation.name, () => {
         {_key: imageKey, _type: 'image'},
         textBlock({blockKey, spanKey, markDefKey, href: 'bar'}),
       ])
+    })
+  })
+
+  describe('move', () => {
+    test('numeric anchors address the document before the move', () => {
+      const keyGenerator = createTestKeyGenerator()
+      const fooKey = keyGenerator()
+      const barKey = keyGenerator()
+      const bazKey = keyGenerator()
+      const editor = createBareEditor([
+        {_key: fooKey, _type: 'image'},
+        {_key: barKey, _type: 'image'},
+        {_key: bazKey, _type: 'image'},
+      ])
+      const steps: Array<unknown> = []
+      editor.stepListeners = [(event) => steps.push(...event.steps)]
+      const operation: EngineOperation = {
+        type: 'move',
+        from: [0],
+        position: 'after',
+        path: [1],
+      }
+
+      inTestChange(editor, () => editor.apply(operation))
+
+      expect({value: editor.snapshot.context.value, steps, operation}).toEqual({
+        value: [
+          {_key: barKey, _type: 'image'},
+          {_key: fooKey, _type: 'image'},
+          {_key: bazKey, _type: 'image'},
+        ],
+        steps: [
+          {
+            type: 'move',
+            from: [{_key: fooKey}],
+            position: null,
+            path: [{_key: fooKey}],
+          },
+        ],
+        operation: {
+          type: 'move',
+          from: [{_key: fooKey}],
+          position: 'after',
+          path: [{_key: barKey}],
+          inverse: {
+            type: 'move',
+            from: [{_key: fooKey}],
+            position: 'before',
+            path: [{_key: barKey}],
+          },
+        },
+      })
+    })
+
+    test("index 0 of an empty child array is a 'before' anchor and the node keeps its content", () => {
+      const keyGenerator = createTestKeyGenerator()
+      const fooBlockKey = keyGenerator()
+      const fooSpanKey = keyGenerator()
+      const barBlockKey = keyGenerator()
+      const editor = createBareEditor([
+        {
+          _key: fooBlockKey,
+          _type: 'block',
+          style: 'normal',
+          markDefs: [],
+          children: [
+            {_key: fooSpanKey, _type: 'span', text: 'foo', marks: ['strong']},
+          ],
+        },
+        {
+          _key: barBlockKey,
+          _type: 'block',
+          style: 'normal',
+          markDefs: [],
+          children: [],
+        },
+      ])
+      const operation: EngineOperation = {
+        type: 'move',
+        from: [{_key: fooBlockKey}, 'children', {_key: fooSpanKey}],
+        position: 'before',
+        path: [{_key: barBlockKey}, 'children', 0],
+      }
+
+      inTestChange(editor, () => editor.apply(operation))
+
+      expect({value: editor.snapshot.context.value, operation}).toEqual({
+        value: [
+          {
+            _key: fooBlockKey,
+            _type: 'block',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {
+                _key: 'generated-k0',
+                _type: 'span',
+                text: '',
+                marks: [],
+              },
+            ],
+          },
+          {
+            _key: barBlockKey,
+            _type: 'block',
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_key: fooSpanKey, _type: 'span', text: 'foo', marks: ['strong']},
+            ],
+          },
+        ],
+        operation: {
+          type: 'move',
+          from: [{_key: fooBlockKey}, 'children', {_key: fooSpanKey}],
+          position: 'before',
+          path: [{_key: barBlockKey}, 'children', 0],
+          inverse: {
+            type: 'move',
+            from: [{_key: barBlockKey}, 'children', {_key: fooSpanKey}],
+            position: 'before',
+            path: [{_key: fooBlockKey}, 'children', 0],
+          },
+        },
+      })
+    })
+
+    test("'after' the last item appends to the root", () => {
+      const keyGenerator = createTestKeyGenerator()
+      const fooKey = keyGenerator()
+      const barKey = keyGenerator()
+      const editor = createBareEditor([
+        {_key: fooKey, _type: 'image'},
+        {_key: barKey, _type: 'image'},
+      ])
+
+      inTestChange(editor, () =>
+        editor.apply({
+          type: 'move',
+          from: [{_key: fooKey}],
+          position: 'after',
+          path: [{_key: barKey}],
+        }),
+      )
+
+      expect(editor.snapshot.context.value).toEqual([
+        {_key: barKey, _type: 'image'},
+        {_key: fooKey, _type: 'image'},
+      ])
+    })
+
+    test('a destination inside the moved node changes nothing', () => {
+      const keyGenerator = createTestKeyGenerator()
+      const blockKey = keyGenerator()
+      const spanKey = keyGenerator()
+      const value: Array<PortableTextBlock> = [
+        {
+          _key: blockKey,
+          _type: 'block',
+          style: 'normal',
+          markDefs: [],
+          children: [{_key: spanKey, _type: 'span', text: 'foo', marks: []}],
+        },
+      ]
+      const editor = createBareEditor(value)
+      const steps: Array<unknown> = []
+      editor.stepListeners = [(event) => steps.push(event)]
+
+      let applied = true
+      inTestChange(editor, () => {
+        applied = editor.apply({
+          type: 'move',
+          from: [{_key: blockKey}],
+          position: 'after',
+          path: [{_key: blockKey}, 'children', {_key: spanKey}],
+        })
+      })
+
+      expect({applied, value: editor.snapshot.context.value, steps}).toEqual({
+        applied: false,
+        value,
+        steps: [],
+      })
+    })
+
+    test('a sibling with the moved key at the destination changes nothing', () => {
+      const keyGenerator = createTestKeyGenerator()
+      const fooBlockKey = keyGenerator()
+      const barBlockKey = keyGenerator()
+      const sharedKey = keyGenerator()
+      const value: Array<PortableTextBlock> = [
+        {
+          _key: fooBlockKey,
+          _type: 'block',
+          style: 'normal',
+          markDefs: [],
+          children: [{_key: sharedKey, _type: 'span', text: 'foo', marks: []}],
+        },
+        {
+          _key: barBlockKey,
+          _type: 'block',
+          style: 'normal',
+          markDefs: [],
+          children: [{_key: sharedKey, _type: 'span', text: 'bar', marks: []}],
+        },
+      ]
+      const editor = createBareEditor(value)
+
+      let applied = true
+      inTestChange(editor, () => {
+        applied = editor.apply({
+          type: 'move',
+          from: [{_key: fooBlockKey}, 'children', {_key: sharedKey}],
+          position: 'after',
+          path: [{_key: barBlockKey}, 'children', {_key: sharedKey}],
+        })
+      })
+
+      expect({applied, value: editor.snapshot.context.value}).toEqual({
+        applied: false,
+        value,
+      })
+    })
+
+    test('a reorder within an array that holds another sibling with the moved key changes nothing', () => {
+      const keyGenerator = createTestKeyGenerator()
+      const sharedKey = keyGenerator()
+      const bazKey = keyGenerator()
+      const value: Array<PortableTextBlock> = [
+        {_key: sharedKey, _type: 'image', alt: 'foo'},
+        {_key: sharedKey, _type: 'image', alt: 'bar'},
+        {_key: bazKey, _type: 'image', alt: 'baz'},
+      ]
+      const editor = createBareEditor(value)
+      let applied = true
+      inTestChange(editor, () => {
+        applied = editor.apply({
+          type: 'move',
+          from: [0],
+          position: 'after',
+          path: [1],
+        })
+      })
+
+      expect({applied, value: editor.snapshot.context.value}).toEqual({
+        applied: false,
+        value,
+      })
+    })
+
+    test('a move that leaves the order unchanged changes nothing', () => {
+      const keyGenerator = createTestKeyGenerator()
+      const fooKey = keyGenerator()
+      const barKey = keyGenerator()
+      const value: Array<PortableTextBlock> = [
+        {_key: fooKey, _type: 'image'},
+        {_key: barKey, _type: 'image'},
+      ]
+      const editor = createBareEditor(value)
+
+      const applied: Array<boolean> = []
+      inTestChange(editor, () => {
+        applied.push(
+          editor.apply({
+            type: 'move',
+            from: [{_key: fooKey}],
+            position: 'before',
+            path: [{_key: barKey}],
+          }),
+          editor.apply({
+            type: 'move',
+            from: [{_key: barKey}],
+            position: 'after',
+            path: [{_key: fooKey}],
+          }),
+          editor.apply({
+            type: 'move',
+            from: [{_key: barKey}],
+            position: 'after',
+            path: [{_key: barKey}],
+          }),
+        )
+      })
+
+      expect({applied, value: editor.snapshot.context.value}).toEqual({
+        applied: [false, false, false],
+        value,
+      })
     })
   })
 })

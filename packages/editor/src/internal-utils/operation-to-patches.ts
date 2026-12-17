@@ -17,11 +17,14 @@ import type {
   EngineOperation,
   InsertOperation,
   InsertTextOperation,
+  MoveOperation,
   RemoveTextOperation,
 } from '../engine/interfaces/operation'
 import type {Path} from '../engine/interfaces/path'
 import {hasUsableKey, isAddressableByKey} from '../paths/node-segment'
 import {isRecord} from '../utils/asserters'
+import {isDeepEqual} from './equality'
+import {getValue} from './get-value'
 
 export function operationToPatches(
   operation: EngineOperation,
@@ -45,9 +48,65 @@ export function operationToPatches(
       ]
     case 'unset':
       return [unset(toKeyedPatchPath(beforeValue, operation.path))]
+    case 'move':
+      return movePatches(operation, beforeValue)
     case 'set.selection':
       return []
   }
+}
+
+/**
+ * An `unset` of the node where it was, then an `insert` of the whole node
+ * at its destination, addressed on the document after the `unset`: the
+ * datastore has no move patch.
+ */
+function movePatches(
+  operation: MoveOperation,
+  beforeValue: Array<PortableTextBlock>,
+): Array<Patch> {
+  const sourcePath = toKeyedPatchPath(beforeValue, operation.from)
+  const node = getValue(beforeValue, sourcePath)
+  const sourceSegment = sourcePath.at(-1)
+
+  if (!isRecord(node) || sourceSegment === undefined) {
+    return []
+  }
+
+  const sourceArrayPath = sourcePath.slice(0, -1)
+  const destination = toKeyedPatchPath(beforeValue, operation.path)
+  const arrayPath = destination.slice(0, -1)
+  const siblings = getValue(beforeValue, arrayPath)
+
+  if (!Array.isArray(siblings)) {
+    return []
+  }
+
+  const sourceIndex = isDeepEqual(arrayPath, sourceArrayPath)
+    ? siblings.indexOf(node)
+    : -1
+  const insertPatch = insert(
+    [node],
+    operation.position,
+    shiftPastRemoval(destination, sourceIndex),
+  )
+
+  return arrayPath.length === 0
+    ? [unset(sourcePath), insertPatch]
+    : [unset(sourcePath), setIfMissing([], arrayPath), insertPatch]
+}
+
+/**
+ * `path` with its last numeric segment moved down by one when it comes
+ * after the removed item at `sourceIndex`.
+ */
+function shiftPastRemoval(path: Path, sourceIndex: number): Path {
+  const last = path.at(-1)
+
+  if (typeof last !== 'number' || sourceIndex < 0 || last <= sourceIndex) {
+    return path
+  }
+
+  return [...path.slice(0, -1), last - 1]
 }
 
 export function textPatch(

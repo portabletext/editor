@@ -33,7 +33,7 @@ type PureTransformContext = Pick<EditorContext, 'schema' | 'containers'>
  * `transform-index-map.test.ts`. Called once per operation by the
  * index-map subscriber (`subscribeIndexMaps`), after the value tree has settled.
  *
- * Text and selection ops have no structural effect. Insert/unset/set
+ * Text and selection ops have no structural effect. Insert/unset/set/move
  * shift, remove, and add entries scoped to the affected siblings and
  * subtree only; the whole map is never walked.
  */
@@ -158,6 +158,85 @@ export function transformIndexMap(
           }
         }
       }
+      return
+    }
+    case 'move': {
+      // The node leaves one sibling array and joins another (or the same
+      // one), keeping its key, so its subtree is re-collected under its
+      // new path. A move never lands next to a sibling with its key. The
+      // engine keys `from` and `path` before delivering the operation, so
+      // an owner that shifted is already named by its key; a segment that
+      // is still numeric belongs to a node without a usable key, which the
+      // map holds no entry for.
+      const sourceIndex = childIndexFromMap(map, context, beforeValue, op.from)
+      const beforeSourceContext = resolveSiblingContext(
+        context,
+        beforeValue,
+        op.from,
+      )
+      const node = beforeSourceContext?.children[sourceIndex]
+
+      if (!beforeSourceContext || !node) {
+        return
+      }
+
+      const sourceKey = node._key
+      const sourcePath = keyedChildPath(beforeSourceContext, sourceKey)
+      const sourceShared =
+        sourcePath !== undefined && map.isRepeated(serializePath(sourcePath))
+      const sourceGroupStart = keyGroupStart(
+        map,
+        beforeSourceContext,
+        sourceKey,
+        sourceIndex,
+      )
+      pruneSubtreeAtPath(map, context, beforeValue, op.from)
+
+      const sourceContext = resolveSiblingContext(context, afterValue, op.from)
+
+      if (sourceContext) {
+        reindexSiblings(map, sourceContext, sourceIndex)
+        if (sourceShared) {
+          reindexKeyGroup(
+            map,
+            context,
+            beforeSourceContext,
+            sourceContext,
+            sourceKey,
+            sourceGroupStart,
+          )
+        }
+      }
+
+      if (sourceKey === undefined) {
+        return
+      }
+
+      const destinationPath = [...op.path.slice(0, -1), {_key: sourceKey}]
+      const destinationContext = resolveSiblingContext(
+        context,
+        afterValue,
+        destinationPath,
+      )
+
+      if (!destinationContext) {
+        return
+      }
+
+      const index = destinationContext.children.indexOf(node)
+
+      if (index < 0) {
+        return
+      }
+
+      reindexSiblings(map, destinationContext, index)
+      collectDescendantIndexes(
+        context,
+        node,
+        [...destinationContext.keyedPrefix, {_key: sourceKey}],
+        destinationContext.container,
+        map,
+      )
       return
     }
     case 'set': {
