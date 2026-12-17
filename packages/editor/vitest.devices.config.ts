@@ -24,12 +24,15 @@ export default defineConfig({
           include: ['en-US.test.ts'],
         }),
       ),
-      jarProject({
-        name: 'android-ja-JP',
-        device: 'android',
-        keyboard: 'ja-JP',
-        include: ['ja-JP.test.ts'],
-      }),
+      withDevice(
+        'android',
+        jarProject({
+          name: 'android-ja-JP',
+          device: 'android',
+          keyboard: 'ja-JP',
+          include: ['ja-JP.test.ts'],
+        }),
+      ),
       withDevice(
         'ios',
         jarProject({
@@ -38,11 +41,14 @@ export default defineConfig({
           include: ['en-US.test.ts'],
         }),
       ),
-      jarProject({
-        device: 'ios',
-        keyboard: 'ja-JP',
-        include: ['ja-JP.test.ts'],
-      }),
+      withDevice(
+        'ios',
+        jarProject({
+          device: 'ios',
+          keyboard: 'ja-JP',
+          include: ['ja-JP.test.ts'],
+        }),
+      ),
     ],
   },
 })

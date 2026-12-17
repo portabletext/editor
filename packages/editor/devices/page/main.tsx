@@ -115,6 +115,9 @@ function Field(props: {
           }
           return load(text)
         },
+        undo: () => {
+          editor.send({type: 'history.undo'})
+        },
       },
     })
     settle(focusAtEnd(editor, field))

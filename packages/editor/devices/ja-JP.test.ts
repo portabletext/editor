@@ -1,5 +1,5 @@
 import {jar} from 'thumbjar/vitest'
-import {expect, test} from 'vitest'
+import {expect, inject, test} from 'vitest'
 
 test('Scenario: Typing kyou twice into an empty block', async (context) => {
   const run = await jar(context)
@@ -67,3 +67,34 @@ test('Scenario: Typing kyou twice after existing text', async (context) => {
       ),
   }).toEqual({nested: 0, compositionstartPerWord: [1, 1]})
 })
+
+// On Android, Undo right after converting a word leaves the reading the writer typed (きょう)
+// instead of removing the word. Remove `fails` once Undo takes back the whole conversion.
+const undoConversionTest =
+  inject('editorDevice') === 'android' ? test.fails : test
+
+undoConversionTest(
+  'Scenario: Undoing a conversion in an empty block',
+  async (context) => {
+    const run = await jar(context)
+      .thumb.keys('kyou')
+      .pick('今日')
+      .page('undo')
+      .run()
+
+    const caret = {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 0}
+
+    expect(run.state).toEqual({
+      value: [
+        {
+          _type: 'block',
+          _key: 'k0',
+          style: 'normal',
+          markDefs: [],
+          children: [{_type: 'span', _key: 'k1', text: '', marks: []}],
+        },
+      ],
+      selection: {anchor: caret, focus: caret, backward: false},
+    })
+  },
+)
