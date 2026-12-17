@@ -4452,6 +4452,65 @@ describe('event.patches', () => {
       })
     })
 
+    test('Scenario: Setting a property below a null annotation field creates the field', async () => {
+      const keyGenerator = createTestKeyGenerator()
+      const blockKey = keyGenerator()
+      const spanKey = keyGenerator()
+      const linkKey = keyGenerator()
+
+      const {editor} = await createTestEditor({
+        keyGenerator,
+        initialValue: [
+          {
+            _key: blockKey,
+            _type: 'block',
+            style: 'normal',
+            markDefs: [{_key: linkKey, _type: 'link', target: null}],
+            children: [
+              {_key: spanKey, _type: 'span', text: 'foo', marks: [linkKey]},
+            ],
+          },
+        ],
+        schemaDefinition: defineSchema({
+          annotations: [
+            {name: 'link', fields: [{name: 'target', type: 'object'}]},
+          ],
+        }),
+      })
+
+      editor.send({
+        type: 'apply',
+        patches: [
+          {
+            type: 'set',
+            origin: 'remote',
+            path: [
+              {_key: blockKey},
+              'markDefs',
+              {_key: linkKey},
+              'target',
+              'status',
+            ],
+            value: 'baz',
+          },
+        ],
+      })
+
+      await vi.waitFor(() => {
+        expect(editor.getSnapshot().context.value).toEqual([
+          {
+            _key: blockKey,
+            _type: 'block',
+            style: 'normal',
+            markDefs: [{_key: linkKey, _type: 'link', target: {status: 'baz'}}],
+            children: [
+              {_key: spanKey, _type: 'span', text: 'foo', marks: [linkKey]},
+            ],
+          },
+        ])
+      })
+    })
+
     test('Scenario: Setting object property on block object', async () => {
       const keyGenerator = createTestKeyGenerator()
       const imageKey = keyGenerator()
