@@ -54,8 +54,9 @@ export function applyPatchToObject(
     return rest
   }
 
-  if (!(head in nextValue) && tail.length > 0) {
-    // Sanity creates the missing field as an object when `set` or
+  if ((!(head in nextValue) || nextValue[head] === null) && tail.length > 0) {
+    // Sanity treats a field holding `null` as missing here. It creates the
+    // missing field as an object when `set` or
     // `setIfMissing` goes through it and the rest of the path is field names.
     // A path that goes on into an array, or any other patch, leaves the object
     // unchanged.

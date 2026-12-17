@@ -450,7 +450,7 @@ describe(applyPatch.name, () => {
         ])
       })
 
-      test('`null` value', () => {
+      test('`null` value is replaced', () => {
         expect(
           applyPatch(
             [
@@ -465,7 +465,7 @@ describe(applyPatch.name, () => {
               value: 'Sanity.io is a headless CMS',
             },
           ),
-        ).toEqual([{...image1, alt: null}])
+        ).toEqual([{...image1, alt: 'Sanity.io is a headless CMS'}])
       })
     })
 
@@ -775,8 +775,8 @@ describe(applyAll.name, () => {
   })
 
   describe('applying patches to null', () => {
-    test('setIfMissing on null does NOT apply (null is a valid value)', () => {
-      expect(applyAll(null, [setIfMissing([], [])])).toEqual(null)
+    test('setIfMissing on null applies, since null counts as missing', () => {
+      expect(applyAll(null, [setIfMissing([], [])])).toEqual([])
     })
   })
 
