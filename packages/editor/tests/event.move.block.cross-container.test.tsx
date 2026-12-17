@@ -382,4 +382,97 @@ describe('event.move.block cross-container', () => {
       },
     })
   })
+
+  test('Scenario: Moving a block into a container lands before a destination whose key matches a root sibling below the block', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const movedBlockKey = keyGenerator()
+    const movedSpanKey = keyGenerator()
+    const calloutKey = keyGenerator()
+    const sharedKey = keyGenerator()
+    const innerSpanKey = keyGenerator()
+    const lowerSpanKey = keyGenerator()
+
+    const {editor} = await createTestEditor({
+      initialValue: [
+        {
+          _key: movedBlockKey,
+          _type: 'block',
+          children: [
+            {_key: movedSpanKey, _type: 'span', text: 'moved', marks: []},
+          ],
+          markDefs: [],
+          style: 'normal',
+        },
+        {
+          _type: 'callout',
+          _key: calloutKey,
+          content: [
+            {
+              _type: 'block',
+              _key: sharedKey,
+              children: [
+                {_type: 'span', _key: innerSpanKey, text: 'inner', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+        {
+          _key: sharedKey,
+          _type: 'block',
+          children: [
+            {_key: lowerSpanKey, _type: 'span', text: 'lower', marks: []},
+          ],
+          markDefs: [],
+          style: 'normal',
+        },
+      ],
+      keyGenerator,
+      schemaDefinition,
+      children: <NodePlugin nodes={calloutContainer} />,
+    })
+
+    editor.send({
+      type: 'move.block',
+      at: [{_key: movedBlockKey}],
+      to: [{_key: calloutKey}, 'content', {_key: sharedKey}],
+    })
+
+    expect(editor.getSnapshot().context.value).toEqual([
+      {
+        _type: 'callout',
+        _key: calloutKey,
+        content: [
+          {
+            _key: movedBlockKey,
+            _type: 'block',
+            children: [
+              {_key: movedSpanKey, _type: 'span', text: 'moved', marks: []},
+            ],
+            markDefs: [],
+            style: 'normal',
+          },
+          {
+            _type: 'block',
+            _key: sharedKey,
+            children: [
+              {_type: 'span', _key: innerSpanKey, text: 'inner', marks: []},
+            ],
+            markDefs: [],
+            style: 'normal',
+          },
+        ],
+      },
+      {
+        _key: sharedKey,
+        _type: 'block',
+        children: [
+          {_key: lowerSpanKey, _type: 'span', text: 'lower', marks: []},
+        ],
+        markDefs: [],
+        style: 'normal',
+      },
+    ])
+  })
 })
