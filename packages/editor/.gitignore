@@ -11,3 +11,6 @@
 # Compiled code
 /lib
 /dist
+
+# Device test output from `thumbjar run`
+/out

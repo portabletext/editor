@@ -5,6 +5,7 @@
     "module": "ESNext",
     "moduleResolution": "bundler",
     "jsx": "react-jsx",
+    "types": ["node"],
     "strict": true,
     "noEmit": true,
     "allowImportingTsExtensions": true,
@@ -12,5 +13,10 @@
     "moduleDetection": "force",
     "skipLibCheck": true
   },
-  "include": ["page"]
+  "include": [
+    "page",
+    "*.test.ts",
+    "vite.config.ts",
+    "../vitest.devices.config.ts"
+  ]
 }
