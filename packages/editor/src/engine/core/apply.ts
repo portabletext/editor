@@ -3,16 +3,14 @@ import {getSibling, getSpan, pathEquals} from '@portabletext/traversal'
 import {getDirtyPaths} from '../../paths/get-dirty-paths'
 import {normalize} from '../editor/normalize'
 import type {Editor} from '../interfaces/editor'
-import {PathRef} from '../interfaces/path-ref'
-import {PointRef} from '../interfaces/point-ref'
 import {parentPath} from '../path/parent-path'
-import {transformRangeRef} from '../range-ref/transform-range-ref'
 import {isCollapsedRange} from '../range/is-collapsed-range'
 import type {WithEditorFirstArg} from '../utils/types'
 import {applyOperation} from './apply-operation'
 import {assertChangeOpen, getChangePosition, recordApply} from './change'
 import {createOperationEvent, emitOperationEvent} from './operation-channel'
 import {resolveOperationTarget} from './operation-target'
+import {deliverSteps} from './step-channel'
 import {updateDirtyPaths} from './update-dirty-paths'
 
 export const apply: WithEditorFirstArg<Editor['apply']> = (editor, op) => {
@@ -31,22 +29,14 @@ export const apply: WithEditorFirstArg<Editor['apply']> = (editor, op) => {
 
   emitOperationEvent(editor.operationListeners.before, operationEvent)
 
-  for (const ref of editor.pathRefs) {
-    PathRef.transform(ref, op)
-  }
-
-  for (const ref of editor.pointRefs) {
-    PointRef.transform(editor.snapshot.context, ref, op)
-  }
-
-  for (const ref of editor.rangeRefs) {
-    transformRangeRef(ref, op, editor.snapshot.context)
-  }
-
   // Apply the operation to the tree first, so that getDirtyPaths
   // reads the final op.node._key (apply-operation may re-key nodes to
   // resolve duplicate keys, mutating op.node in place).
-  applyOperation(editor, op, target)
+  const steps = applyOperation(editor, op, target)
+
+  // Before normalization, so repair operations map positions that already
+  // followed this operation.
+  deliverSteps(editor, op, steps, operationEvent.beforeValue)
 
   updateDirtyPaths(editor, getDirtyPaths(editor.snapshot.context, op))
 

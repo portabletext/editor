@@ -9,7 +9,7 @@ import {rangeDecorationsMachine} from './range-decorations-machine'
 
 /**
  * A minimal stand-in for `PortableTextEditorEngine`: only the fields the
- * machine's actions and `transformRange` (for `engine operation` events)
+ * machine's actions and `mapRangeThroughSteps` (for `engine operation` events)
  * actually touch. `decorate.fn` itself is never invoked, so `schema`/`value`
  * only need to let decoration ranges be resolved, not real decoration.
  */
@@ -19,6 +19,7 @@ function createEditorEngineStub(
 ): PortableTextEditorEngine {
   return {
     operationListeners: {before: [], after: []},
+    stepListeners: [],
     decoratedRanges: [],
     snapshot: {
       context: {
@@ -240,6 +241,14 @@ describe(rangeDecorationsMachine.id, () => {
         type: 'unset',
         path: [{_key: blockKey}, 'children', {_key: spanKey}],
       },
+      steps: [
+        {
+          type: 'remove',
+          path: [{_key: blockKey}, 'children', {_key: spanKey}],
+          nearest: null,
+        },
+      ],
+      beforeSnapshot: actor.getSnapshot().context.editorEngine.snapshot,
       origin: 'local',
     })
 
@@ -317,6 +326,8 @@ describe(rangeDecorationsMachine.id, () => {
         offset: 0,
         text: 'XY',
       },
+      steps: [{type: 'insert.text', path: spanPath, offset: 0, length: 2}],
+      beforeSnapshot: actor.getSnapshot().context.editorEngine.snapshot,
       origin: 'local',
     })
 
@@ -342,6 +353,14 @@ describe(rangeDecorationsMachine.id, () => {
         type: 'unset',
         path: [{_key: blockKey}, 'children', {_key: spanKey}],
       },
+      steps: [
+        {
+          type: 'remove',
+          path: [{_key: blockKey}, 'children', {_key: spanKey}],
+          nearest: null,
+        },
+      ],
+      beforeSnapshot: actor.getSnapshot().context.editorEngine.snapshot,
       origin: 'local',
     })
 
@@ -410,6 +429,8 @@ describe(rangeDecorationsMachine.id, () => {
         offset: 0,
         text: 'XY',
       },
+      steps: [{type: 'insert.text', path: spanPath, offset: 0, length: 2}],
+      beforeSnapshot: actor.getSnapshot().context.editorEngine.snapshot,
       origin: 'local',
     })
 
@@ -424,6 +445,14 @@ describe(rangeDecorationsMachine.id, () => {
         type: 'unset',
         path: [{_key: blockKey}, 'children', {_key: spanKey}],
       },
+      steps: [
+        {
+          type: 'remove',
+          path: [{_key: blockKey}, 'children', {_key: spanKey}],
+          nearest: null,
+        },
+      ],
+      beforeSnapshot: actor.getSnapshot().context.editorEngine.snapshot,
       origin: 'local',
     })
 
@@ -486,6 +515,8 @@ describe(rangeDecorationsMachine.id, () => {
         offset: 0,
         text: 'XY',
       },
+      steps: [{type: 'insert.text', path: spanPath, offset: 0, length: 2}],
+      beforeSnapshot: actor.getSnapshot().context.editorEngine.snapshot,
       origin: 'local',
     })
 
@@ -500,6 +531,14 @@ describe(rangeDecorationsMachine.id, () => {
         type: 'unset',
         path: [{_key: blockKey}, 'children', {_key: spanKey}],
       },
+      steps: [
+        {
+          type: 'remove',
+          path: [{_key: blockKey}, 'children', {_key: spanKey}],
+          nearest: null,
+        },
+      ],
+      beforeSnapshot: actor.getSnapshot().context.editorEngine.snapshot,
       origin: 'local',
     })
 
@@ -554,6 +593,14 @@ describe(rangeDecorationsMachine.id, () => {
         type: 'unset',
         path: [{_key: blockKey}, 'children', {_key: spanKey}],
       },
+      steps: [
+        {
+          type: 'remove',
+          path: [{_key: blockKey}, 'children', {_key: spanKey}],
+          nearest: null,
+        },
+      ],
+      beforeSnapshot: actor.getSnapshot().context.editorEngine.snapshot,
       origin: 'local',
     })
 
@@ -611,6 +658,8 @@ describe(rangeDecorationsMachine.id, () => {
         offset: 0,
         text: 'XY',
       },
+      steps: [{type: 'insert.text', path: spanPath, offset: 0, length: 2}],
+      beforeSnapshot: actor.getSnapshot().context.editorEngine.snapshot,
       origin: 'local',
     })
 
@@ -673,6 +722,8 @@ describe(rangeDecorationsMachine.id, () => {
         offset: 0,
         text: 'XY',
       },
+      steps: [{type: 'insert.text', path: spanPath, offset: 0, length: 2}],
+      beforeSnapshot: actor.getSnapshot().context.editorEngine.snapshot,
       origin: 'local',
     })
 
@@ -758,6 +809,8 @@ describe(rangeDecorationsMachine.id, () => {
         offset: 0,
         text: 'XY',
       },
+      steps: [{type: 'insert.text', path: spanPath, offset: 0, length: 2}],
+      beforeSnapshot: actor.getSnapshot().context.editorEngine.snapshot,
       origin: 'local',
     })
 
@@ -819,6 +872,8 @@ describe(rangeDecorationsMachine.id, () => {
         offset: 3,
         text: 'd',
       },
+      steps: [{type: 'remove.text', path: spanPath, offset: 3, length: 1}],
+      beforeSnapshot: actor.getSnapshot().context.editorEngine.snapshot,
       origin: 'local',
     })
 
@@ -870,6 +925,8 @@ describe(rangeDecorationsMachine.id, () => {
         offset: 1,
         text: 'bcd',
       },
+      steps: [{type: 'remove.text', path: spanPath, offset: 1, length: 3}],
+      beforeSnapshot: actor.getSnapshot().context.editorEngine.snapshot,
       origin: 'local',
     })
 
@@ -921,6 +978,8 @@ describe(rangeDecorationsMachine.id, () => {
         offset: 3,
         text: 'def',
       },
+      steps: [{type: 'remove.text', path: spanPath, offset: 3, length: 3}],
+      beforeSnapshot: actor.getSnapshot().context.editorEngine.snapshot,
       origin: 'local',
     })
 
@@ -972,6 +1031,8 @@ describe(rangeDecorationsMachine.id, () => {
         offset: 3,
         text: 'XY',
       },
+      steps: [{type: 'insert.text', path: spanPath, offset: 3, length: 2}],
+      beforeSnapshot: actor.getSnapshot().context.editorEngine.snapshot,
       origin: 'local',
     })
 
@@ -1023,6 +1084,8 @@ describe(rangeDecorationsMachine.id, () => {
         offset: 6,
         text: 'XY',
       },
+      steps: [{type: 'insert.text', path: spanPath, offset: 6, length: 2}],
+      beforeSnapshot: actor.getSnapshot().context.editorEngine.snapshot,
       origin: 'local',
     })
 
@@ -1060,6 +1123,8 @@ describe(rangeDecorationsMachine.id, () => {
         offset: 1,
         text: 'ab',
       },
+      steps: [{type: 'remove.text', path: spanPath, offset: 1, length: 2}],
+      beforeSnapshot: actor.getSnapshot().context.editorEngine.snapshot,
       origin: 'local',
     })
 
@@ -1106,6 +1171,8 @@ describe(rangeDecorationsMachine.id, () => {
     actor.send({
       type: 'engine operation',
       operation: {type: 'set', path: [{_key: blockKey}, 'style'], value: 'h1'},
+      steps: [],
+      beforeSnapshot: actor.getSnapshot().context.editorEngine.snapshot,
       origin: 'local',
     })
 
@@ -1114,6 +1181,8 @@ describe(rangeDecorationsMachine.id, () => {
     actor.send({
       type: 'engine operation',
       operation: {type: 'set', path: [...spanPath, 'marks'], value: ['strong']},
+      steps: [],
+      beforeSnapshot: actor.getSnapshot().context.editorEngine.snapshot,
       origin: 'local',
     })
 
@@ -1135,6 +1204,17 @@ describe(rangeDecorationsMachine.id, () => {
         path: [{_key: blockKey}, 'children'],
         value: [{_type: 'span', _key: spanKey, text: 'abcdefghij'}],
       },
+      steps: [
+        {
+          type: 'remove',
+          path: [{_key: blockKey}, 'children', {_key: spanKey}],
+          nearest: {
+            path: [{_key: blockKey}, 'children', {_key: spanKey}],
+            offset: 0,
+          },
+        },
+      ],
+      beforeSnapshot: actor.getSnapshot().context.editorEngine.snapshot,
       origin: 'local',
     })
 
@@ -1143,7 +1223,7 @@ describe(rangeDecorationsMachine.id, () => {
       {
         id: 'a',
         previousRange: range,
-        newRange: range,
+        newRange: null,
         contentTouched: true,
         origin: 'local',
       },
@@ -1170,6 +1250,7 @@ describe(rangeDecorationsMachine.id, () => {
         schema: {} as EditorSchema,
         editorEngine: {
           operationListeners: {before: [], after: []},
+          stepListeners: [],
           decoratedRanges: [],
           snapshot: {
             context: {
@@ -1213,11 +1294,17 @@ describe(rangeDecorationsMachine.id, () => {
     crossBlockActor.send({
       type: 'engine operation',
       operation: {type: 'set', path: [{_key: blockAKey}, 'style'], value: 'h1'},
+      steps: [],
+      beforeSnapshot:
+        crossBlockActor.getSnapshot().context.editorEngine.snapshot,
       origin: 'local',
     })
     crossBlockActor.send({
       type: 'engine operation',
       operation: {type: 'set', path: [{_key: blockBKey}, 'style'], value: 'h1'},
+      steps: [],
+      beforeSnapshot:
+        crossBlockActor.getSnapshot().context.editorEngine.snapshot,
       origin: 'local',
     })
 
@@ -1226,6 +1313,9 @@ describe(rangeDecorationsMachine.id, () => {
     crossBlockActor.send({
       type: 'engine operation',
       operation: {type: 'set', path: [{_key: blockCKey}, 'style'], value: 'h1'},
+      steps: [],
+      beforeSnapshot:
+        crossBlockActor.getSnapshot().context.editorEngine.snapshot,
       origin: 'local',
     })
 
@@ -1262,6 +1352,7 @@ describe(rangeDecorationsMachine.id, () => {
         schema: {} as EditorSchema,
         editorEngine: {
           operationListeners: {before: [], after: []},
+          stepListeners: [],
           decoratedRanges: [],
           snapshot: {
             context: {
@@ -1300,6 +1391,8 @@ describe(rangeDecorationsMachine.id, () => {
     actor.send({
       type: 'engine operation',
       operation: {type: 'set', path: [{_key: blockAKey}, 'style'], value: 'h1'},
+      steps: [],
+      beforeSnapshot: actor.getSnapshot().context.editorEngine.snapshot,
       origin: 'local',
     })
 
@@ -1321,6 +1414,7 @@ describe(rangeDecorationsMachine.id, () => {
         schema: {} as EditorSchema,
         editorEngine: {
           operationListeners: {before: [], after: []},
+          stepListeners: [],
           decoratedRanges: [],
           snapshot: {
             context: {
@@ -1359,6 +1453,8 @@ describe(rangeDecorationsMachine.id, () => {
     actor.send({
       type: 'engine operation',
       operation: {type: 'set', path: [{_key: blockBKey}, 'style'], value: 'h1'},
+      steps: [],
+      beforeSnapshot: actor.getSnapshot().context.editorEngine.snapshot,
       origin: 'local',
     })
 
@@ -1578,6 +1674,8 @@ describe(rangeDecorationsMachine.id, () => {
     actor.send({
       type: 'engine operation',
       operation: {type: 'insert.text', path: spanPath, offset: 0, text: 'XY'},
+      steps: [{type: 'insert.text', path: spanPath, offset: 0, length: 2}],
+      beforeSnapshot: actor.getSnapshot().context.editorEngine.snapshot,
       origin: 'local',
     })
 
@@ -1607,6 +1705,8 @@ describe(rangeDecorationsMachine.id, () => {
         offset: 0,
         text: 'Z',
       },
+      steps: [{type: 'insert.text', path: trackedPath, offset: 0, length: 1}],
+      beforeSnapshot: actor.getSnapshot().context.editorEngine.snapshot,
       origin: 'local',
     })
 
@@ -1663,6 +1763,8 @@ describe(rangeDecorationsMachine.id, () => {
         offset: 0,
         text: 'XY',
       },
+      steps: [{type: 'insert.text', path: spanPath, offset: 0, length: 2}],
+      beforeSnapshot: actor.getSnapshot().context.editorEngine.snapshot,
       origin: 'remote',
     })
 
@@ -1718,6 +1820,8 @@ describe(rangeDecorationsMachine.id, () => {
         offset: 0,
         text: 'XY',
       },
+      steps: [{type: 'insert.text', path: spanPath, offset: 0, length: 2}],
+      beforeSnapshot: actor.getSnapshot().context.editorEngine.snapshot,
       origin: 'remote',
     })
 

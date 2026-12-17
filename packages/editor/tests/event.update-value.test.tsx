@@ -2053,7 +2053,7 @@ test('Scenario: Line key changes while editor has selection in that line (remote
 
   await vi.waitFor(() => {
     expect(toTextspec(editor.getSnapshot().context)).toEqual(
-      ['CODE-BLOCK:', '  B style="code": brand new'].join('\n'),
+      ['CODE-BLOCK:', '  B style="code": |brand new'].join('\n'),
     )
   })
 })

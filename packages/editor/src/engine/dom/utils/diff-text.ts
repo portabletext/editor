@@ -9,13 +9,17 @@ import {
 } from '@portabletext/traversal'
 import {after} from '../../editor/after'
 import type {Editor} from '../../interfaces/editor'
-import type {EngineOperation} from '../../interfaces/operation'
 import type {Path} from '../../interfaces/path'
 import type {Point} from '../../interfaces/point'
 import type {Range} from '../../interfaces/range'
 import {isDescendantPath} from '../../path/is-descendant-path'
-import {transformPath} from '../../path/transform-path'
-import {transformPoint} from '../../point/transform-point'
+import {pointEquals} from '../../point/point-equals'
+import {
+  mapPathThroughSteps,
+  mapPointThroughStep,
+  mapPointThroughSteps,
+  type Step,
+} from '../../point/step-mapper'
 import {isCollapsedRange} from '../../range/is-collapsed-range'
 
 export type StringDiff = {
@@ -238,18 +242,22 @@ export function normalizeRange(editor: Editor, range: Range): Range | null {
   return {anchor, focus}
 }
 
+/**
+ * Map a pending point through steps like a point ref: a point whose
+ * content is removed is `null`. The pending diff on the point's span has
+ * not reached the model yet, so the point is converted to model
+ * coordinates around it first.
+ */
 export function transformPendingPoint(
   editor: Editor,
   point: Point,
-  op: EngineOperation,
+  steps: ReadonlyArray<Step>,
 ): Point | null {
   const pendingDiffs = editor.pendingDiffs
   const textDiff = pendingDiffs?.find(({path}) => pathEquals(path, point.path))
 
   if (!textDiff || point.offset <= textDiff.diff.start) {
-    return transformPoint(editor.snapshot.context, point, op, {
-      affinity: 'backward',
-    })
+    return mapPointThroughSteps(steps, point, {affinity: 'backward'})
   }
 
   const {diff} = textDiff
@@ -257,7 +265,7 @@ export function transformPendingPoint(
   // the diff will be applied to and add the offset inside the diff.
   if (point.offset <= diff.start + diff.text.length) {
     const anchor = {path: point.path, offset: diff.start}
-    const transformed = transformPoint(editor.snapshot.context, anchor, op, {
+    const transformed = mapPointThroughSteps(steps, anchor, {
       affinity: 'backward',
     })
 
@@ -276,20 +284,19 @@ export function transformPendingPoint(
     path: point.path,
     offset: point.offset - diff.text.length + diff.end - diff.start,
   }
-  const transformed = transformPoint(editor.snapshot.context, anchor, op, {
+  const transformed = mapPointThroughSteps(steps, anchor, {
     affinity: 'backward',
   })
   if (!transformed) {
     return null
   }
 
-  // A change that shrinks the span can clamp `anchor` inside the span the
+  // A change that shrinks the span can move `anchor` inside the span the
   // pending edit still has to replay over, so the subtraction below would
   // otherwise put the caret before that edit's end, or below zero.
-  const diffStart = transformPoint(
-    editor.snapshot.context,
+  const diffStart = mapPointThroughSteps(
+    steps,
     {path: point.path, offset: diff.start},
-    op,
     {affinity: 'backward'},
   )
 
@@ -307,9 +314,13 @@ export function transformPendingPoint(
 export function transformPendingRange(
   editor: Editor,
   range: Range,
-  op: EngineOperation,
+  steps: ReadonlyArray<Step>,
 ): Range | null {
-  const anchor = transformPendingPoint(editor, range.anchor, op)
+  if (!isCollapsedRange(range) && pendingRangeDies(editor, range, steps)) {
+    return null
+  }
+
+  const anchor = transformPendingPoint(editor, range.anchor, steps)
   if (!anchor) {
     return null
   }
@@ -318,7 +329,7 @@ export function transformPendingRange(
     return {anchor, focus: anchor}
   }
 
-  const focus = transformPendingPoint(editor, range.focus, op)
+  const focus = transformPendingPoint(editor, range.focus, steps)
   if (!focus) {
     return null
   }
@@ -326,23 +337,98 @@ export function transformPendingRange(
   return {anchor, focus}
 }
 
+/**
+ * Whether an expanded range's content is removed in full by one of the
+ * steps, judged one step at a time on the endpoints' model positions, so
+ * a later insertion cannot separate them again. A range whose endpoints
+ * both sit inside the pending text has no model content to lose.
+ */
+function pendingRangeDies(
+  editor: Editor,
+  range: Range,
+  steps: ReadonlyArray<Step>,
+): boolean {
+  let anchor: Point | null = toModelPoint(editor, range.anchor)
+  let focus: Point | null = toModelPoint(editor, range.focus)
+
+  if (pointEquals(anchor, focus)) {
+    return false
+  }
+
+  for (const step of steps) {
+    anchor = mapPointThroughStep(step, anchor, {affinity: 'backward'})
+    focus = mapPointThroughStep(step, focus, {affinity: 'backward'})
+
+    if (!anchor || !focus || pointEquals(anchor, focus)) {
+      return true
+    }
+  }
+
+  return false
+}
+
+/**
+ * Where a pending point sits in the model, which does not yet hold the
+ * pending diff on its span.
+ */
+function toModelPoint(editor: Editor, point: Point): Point {
+  const textDiff = editor.pendingDiffs?.find(({path}) =>
+    pathEquals(path, point.path),
+  )
+
+  if (!textDiff || point.offset <= textDiff.diff.start) {
+    return point
+  }
+
+  const {diff} = textDiff
+
+  if (point.offset <= diff.start + diff.text.length) {
+    return {path: point.path, offset: diff.start}
+  }
+
+  return {
+    path: point.path,
+    offset: point.offset - diff.text.length + diff.end - diff.start,
+  }
+}
+
+/**
+ * Map a pending diff through steps. A diff on a span that a step removes
+ * is dropped: the text it would replay over is gone.
+ */
 export function transformTextDiff(
   textDiff: TextDiff,
-  op: EngineOperation,
+  steps: ReadonlyArray<Step>,
+): TextDiff | null {
+  let current: TextDiff | null = textDiff
+
+  for (const step of steps) {
+    if (current === null) {
+      return null
+    }
+    current = transformTextDiffThroughStep(current, step)
+  }
+
+  return current
+}
+
+function transformTextDiffThroughStep(
+  textDiff: TextDiff,
+  step: Step,
 ): TextDiff | null {
   const {path, diff, id} = textDiff
 
-  switch (op.type) {
+  switch (step.type) {
     case 'insert.text': {
-      if (!pathEquals(op.path, path) || op.offset >= diff.end) {
+      if (!pathEquals(step.path, path) || step.offset >= diff.end) {
         return textDiff
       }
 
-      if (op.offset <= diff.start) {
+      if (step.offset <= diff.start) {
         return {
           diff: {
-            start: op.text.length + diff.start,
-            end: op.text.length + diff.end,
+            start: step.length + diff.start,
+            end: step.length + diff.end,
             text: diff.text,
           },
           id,
@@ -353,7 +439,7 @@ export function transformTextDiff(
       return {
         diff: {
           start: diff.start,
-          end: diff.end + op.text.length,
+          end: diff.end + step.length,
           text: diff.text,
         },
         id,
@@ -361,26 +447,26 @@ export function transformTextDiff(
       }
     }
     case 'remove.text': {
-      if (!pathEquals(op.path, path) || op.offset >= diff.end) {
+      if (!pathEquals(step.path, path) || step.offset >= diff.end) {
         return textDiff
       }
 
-      if (op.offset + op.text.length <= diff.start) {
-        return {
-          diff: {
-            start: diff.start - op.text.length,
-            end: diff.end - op.text.length,
-            text: diff.text,
-          },
-          id,
-          path,
-        }
+      const removalEnd = step.offset + step.length
+
+      if (
+        diff.start < diff.end &&
+        step.offset <= diff.start &&
+        removalEnd >= diff.end
+      ) {
+        // The text the diff would replace is gone, so replaying it would
+        // write over content that was never typed over.
+        return null
       }
 
       return {
         diff: {
-          start: diff.start,
-          end: diff.end - op.text.length,
+          start: shiftOffsetPastRemoval(diff.start, step.offset, removalEnd),
+          end: shiftOffsetPastRemoval(diff.end, step.offset, removalEnd),
           text: diff.text,
         },
         id,
@@ -389,9 +475,13 @@ export function transformTextDiff(
     }
   }
 
-  const newPath = transformPath(path, op)
+  const newPath = mapPathThroughSteps([step], path)
   if (!newPath) {
     return null
+  }
+
+  if (newPath === path) {
+    return textDiff
   }
 
   return {
@@ -399,4 +489,20 @@ export function transformTextDiff(
     path: newPath,
     id,
   }
+}
+
+function shiftOffsetPastRemoval(
+  offset: number,
+  removalStart: number,
+  removalEnd: number,
+): number {
+  if (offset <= removalStart) {
+    return offset
+  }
+
+  if (offset >= removalEnd) {
+    return offset - (removalEnd - removalStart)
+  }
+
+  return removalStart
 }

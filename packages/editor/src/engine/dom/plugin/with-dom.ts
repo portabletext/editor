@@ -1,4 +1,5 @@
 import {subscribeToOperations} from '../../core/operation-channel'
+import {subscribeToSteps} from '../../core/step-channel'
 import type {Editor} from '../../interfaces/editor'
 import {isPoint} from '../../point/is-point'
 import {
@@ -33,39 +34,40 @@ export const withDOM = <T extends Editor>(editor: T): T & DOMEditor => {
   e.pendingSelection = null
   e.forceRender = null
 
+  // Pending state maps like a ref: what sat in removed content is dropped.
+  // The pending selection and action are in pre-step DOM coordinates, so
+  // they map against the pending diffs as they were before these steps.
+  subscribeToSteps(e, ({steps}) => {
+    const pendingDiffs = e.pendingDiffs
+    const transformedDiffs = pendingDiffs?.length
+      ? (pendingDiffs
+          .map((textDiff) => transformTextDiff(textDiff, steps))
+          .filter(Boolean) as TextDiff[])
+      : undefined
+
+    const pendingSelection = e.pendingSelection
+    if (pendingSelection) {
+      e.pendingSelection = transformPendingRange(e, pendingSelection, steps)
+    }
+
+    const pendingAction = e.pendingAction
+    if (pendingAction?.at) {
+      const at = isPoint(pendingAction?.at)
+        ? transformPendingPoint(e, pendingAction.at, steps)
+        : transformPendingRange(e, pendingAction.at, steps)
+
+      e.pendingAction = at ? {...pendingAction, at} : null
+    }
+
+    if (transformedDiffs) {
+      e.pendingDiffs = transformedDiffs
+    }
+  })
+
   subscribeToOperations(
     e,
     (event) => {
-      const operation = event.operation
-
-      const pendingDiffs = e.pendingDiffs
-      if (pendingDiffs?.length) {
-        const transformed = pendingDiffs
-          .map((textDiff) => transformTextDiff(textDiff, operation))
-          .filter(Boolean) as TextDiff[]
-
-        e.pendingDiffs = transformed
-      }
-
-      const pendingSelection = e.pendingSelection
-      if (pendingSelection) {
-        e.pendingSelection = transformPendingRange(
-          e,
-          pendingSelection,
-          operation,
-        )
-      }
-
-      const pendingAction = e.pendingAction
-      if (pendingAction?.at) {
-        const at = isPoint(pendingAction?.at)
-          ? transformPendingPoint(e, pendingAction.at, operation)
-          : transformPendingRange(e, pendingAction.at, operation)
-
-        e.pendingAction = at ? {...pendingAction, at} : null
-      }
-
-      if (operation.type === 'set.selection') {
+      if (event.operation.type === 'set.selection') {
         // Selection was manually set, don't restore the user selection after the change.
         e.userSelection?.unref()
         e.userSelection = null

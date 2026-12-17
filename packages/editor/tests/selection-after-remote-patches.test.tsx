@@ -763,7 +763,7 @@ describe.each([
   {depth: 'inside a callout inside a callout', wrap: inNestedCallout},
   {depth: 'inside a field with its own sub-schema', wrap: inNote},
 ])('Selection adjustment after remote patches $depth', ({wrap}) => {
-  test("Scenario: Remote children replacement shrinking the caret's span clamps the caret to the new text length", async () => {
+  test("Scenario: Remote children replacement puts the caret at the start of the first new span, even when the caret's span key comes back", async () => {
     const keyGenerator = createTestKeyGenerator()
     const {wrapValue, prefix} = wrap(keyGenerator)
     const blockKey = keyGenerator()
@@ -811,8 +811,8 @@ describe.each([
     })
 
     expect(editor.getSnapshot().context.selection).toEqual({
-      anchor: {path: spanPath, offset: 3},
-      focus: {path: spanPath, offset: 3},
+      anchor: {path: spanPath, offset: 0},
+      focus: {path: spanPath, offset: 0},
       backward: false,
     })
   })
@@ -985,7 +985,7 @@ test.fails('Scenario: Remote mark toggle with re-keyed spans preserves the caret
   })
 })
 
-test('Scenario: Remote children replacement with different text keeps the current fallback', async () => {
+test('Scenario: Remote children replacement with different text puts the caret at the start of the first new span', async () => {
   const keyGenerator = createTestKeyGenerator()
   const b1 = keyGenerator()
   const s1 = keyGenerator()

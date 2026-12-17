@@ -5,22 +5,22 @@ import {
   type JSONValue,
   type Patch,
 } from '@portabletext/patches'
-import type {PortableTextBlock} from '@portabletext/schema'
+import {isSpan, type PortableTextBlock} from '@portabletext/schema'
+import {getNodes, pathContains, type WalkedNode} from '@portabletext/traversal'
 import {getValue} from '../../internal-utils/get-value'
-import {toKeyedPatchPath} from '../../internal-utils/operation-to-patches'
 import {safeStringify} from '../../internal-utils/safe-json'
+import {nodeSegments} from '../../paths/node-segment'
 import {serializePath} from '../../paths/serialize-path'
-import type {EditorSelection} from '../../types/editor'
 import {isNonArrayObject} from '../../utils/is-non-array-object'
 import type {Editor} from '../interfaces/editor'
 import type {Node} from '../interfaces/node'
 import type {EngineOperation} from '../interfaces/operation'
 import type {Path} from '../interfaces/path'
+import type {Point} from '../interfaces/point'
 import type {Range} from '../interfaces/range'
-import {transformPoint} from '../point/transform-point'
+import type {Step} from '../point/step-mapper'
 import {isBackwardRange} from '../range/is-backward-range'
 import {isRange} from '../range/is-range'
-import {rangePoints} from '../range/range-points'
 import {
   insertChildren,
   modifyChildren,
@@ -33,13 +33,17 @@ import {getRemovalNearest} from './get-removal-nearest'
 import {getSetInverse} from './get-set-inverse'
 import type {OperationTarget} from './operation-target'
 
+/**
+ * Apply `op` to the document and return the steps it produced: where the
+ * positions in the document went. Anything the steps need from the
+ * document before the write (the text a `set` replaces, the caret
+ * destination of a removal) is read before writing.
+ */
 export function applyOperation(
   editor: Editor,
   op: EngineOperation,
   target: OperationTarget,
-): void {
-  let transformSelection = false
-
+): Array<Step> {
   switch (op.type) {
     case 'insert': {
       const {path} = op
@@ -61,8 +65,7 @@ export function applyOperation(
           items: [node as unknown as JSONValue],
         })
 
-        transformSelection = true
-        break
+        return []
       }
 
       if (target.kind === 'node' && target.propertyPath.length > 0) {
@@ -85,7 +88,7 @@ export function applyOperation(
             : undefined
 
       if (ownerNodes === undefined || siblingIndex === undefined) {
-        break
+        return []
       }
 
       modifyChildren(editor, ownerNodes, (children) => {
@@ -131,18 +134,17 @@ export function applyOperation(
         return insertChildren(children, index, node)
       })
 
-      transformSelection = true
-      break
+      return []
     }
 
     case 'insert.text': {
       const {offset, text} = op
       if (text.length === 0) {
-        break
+        return []
       }
 
       if (target.kind !== 'node') {
-        break
+        return []
       }
 
       modifyLeaf(editor, target.nodes, (node) => {
@@ -155,18 +157,24 @@ export function applyOperation(
         }
       })
 
-      transformSelection = true
-      break
+      return [
+        {
+          type: 'insert.text',
+          path: target.nodes.at(-1)!.path,
+          offset,
+          length: text.length,
+        },
+      ]
     }
 
     case 'remove.text': {
       const {offset, text} = op
       if (text.length === 0) {
-        break
+        return []
       }
 
       if (target.kind !== 'node') {
-        break
+        return []
       }
 
       modifyLeaf(editor, target.nodes, (node) => {
@@ -179,8 +187,14 @@ export function applyOperation(
         }
       })
 
-      transformSelection = true
-      break
+      return [
+        {
+          type: 'remove.text',
+          path: target.nodes.at(-1)!.path,
+          offset,
+          length: text.length,
+        },
+      ]
     }
 
     case 'set': {
@@ -191,43 +205,59 @@ export function applyOperation(
       }
 
       if (target.kind === 'root') {
-        if (Array.isArray(value)) {
-          editor.snapshot.context.value =
-            value as unknown as PortableTextBlock[]
+        if (!Array.isArray(value)) {
+          return []
         }
-        transformSelection = true
-        break
+
+        const oldValue = editor.snapshot.context.value
+        editor.snapshot.context.value = value as unknown as PortableTextBlock[]
+
+        return removeArrayItems(
+          editor,
+          [],
+          oldValue,
+          editor.snapshot.context.value,
+        )
       }
 
       if (target.kind === 'data') {
         // The path addresses data inside a sidecar array (e.g.
         // `span.marks[0]` or a `markDefs` entry). Apply the set as a plain
-        // data patch on the owning node.
+        // data patch on the owning node. No position sits in that data.
         applyOnNode(editor, target, setPatchHelper(value, target.dataPath))
 
-        transformSelection = true
-        break
+        return []
       }
 
       if (target.kind !== 'node') {
-        break
+        return []
       }
 
       const {nodes, propertyPath} = target
+      const node = nodes.at(-1)!
 
       if (propertyPath.length === 0) {
         // Full node replacement: replace the node at the path with value
-        if (isNonArrayObject(value) || hasRemoteFrame(editor.applyContext)) {
-          if (!isNonArrayObject(value)) {
-            moveSelectionOutOfNode(editor, path)
-          }
-          modifyDescendant(editor, nodes, () => {
-            return value as Node
-          })
+        if (!isNonArrayObject(value) && !hasRemoteFrame(editor.applyContext)) {
+          return []
         }
-        transformSelection = true
-        break
+
+        const steps: Array<Step> = [
+          {
+            type: 'remove',
+            path: node.path,
+            nearest: getSelectionNearest(editor, node.path),
+          },
+        ]
+
+        modifyDescendant(editor, nodes, () => {
+          return value as Node
+        })
+
+        return steps
       }
+
+      const steps = getPropertySetSteps(editor, node, propertyPath, value)
 
       if (propertyPath.length === 1) {
         const propertyName = propertyPath[0]!
@@ -241,8 +271,7 @@ export function applyOperation(
         })
       }
 
-      transformSelection = true
-      break
+      return steps
     }
 
     case 'unset': {
@@ -258,20 +287,19 @@ export function applyOperation(
           }
         }
         editor.snapshot.context.value = []
-        transformSelection = true
-        break
+        return [{type: 'remove', path: [], nearest: null}]
       }
 
       if (target.kind === 'data') {
         // The path addresses an element of a sidecar array (e.g.
         // `span.marks[0]` or `block.markDefs[_key==...]`) rather than a
-        // structural child. Removing it never affects the selection, so
-        // apply it as a plain data patch on the node the walk reached.
+        // structural child. No position sits in it, so apply it as a plain
+        // data patch on the node the walk reached.
         if (!op.inverse && !hasRemoteFrame(editor.applyContext)) {
           if (typeof path[path.length - 1] === 'string') {
             const previousValue = getValue(editor.snapshot.context.value, path)
             if (previousValue === undefined) {
-              break
+              return []
             }
             op.inverse = {type: 'set', path, value: previousValue}
           } else {
@@ -291,21 +319,24 @@ export function applyOperation(
 
         applyOnNode(editor, target, unsetPatchHelper(target.dataPath))
 
-        transformSelection = true
-        break
+        return []
       }
 
       if (target.kind !== 'node') {
-        break
+        return []
       }
 
       if (target.propertyPath.length === 0) {
         const removedNode = target.nodes.at(-1)!
-        // Transform the selection BEFORE removing the node from the tree.
-        // `getNearestSpan` anchors on the removed node's position, so the
-        // node must still be in the tree (and in `indexMap`) to resolve
-        // document order for keyed segments.
-        moveSelectionOutOfNode(editor, path)
+        // The walk names the node by key where its key addresses it, so a
+        // removal by index maps keyed positions inside the node too.
+        const steps: Array<Step> = [
+          {
+            type: 'remove',
+            path: removedNode.path,
+            nearest: getSelectionNearest(editor, removedNode.path),
+          },
+        ]
 
         modifyChildren(editor, target.nodes.slice(0, -1), (children) => {
           const index = removedNode.index
@@ -338,7 +369,7 @@ export function applyOperation(
           return removeChildren(children, index, 1)
         })
 
-        break
+        return steps
       }
 
       // Property removal
@@ -347,10 +378,16 @@ export function applyOperation(
       if (!op.inverse && !hasRemoteFrame(editor.applyContext)) {
         const previousValue = getValue(editor.snapshot.context.value, path)
         if (previousValue === undefined) {
-          break
+          return []
         }
         op.inverse = {type: 'set', path, value: previousValue}
       }
+
+      const steps = getPropertyUnsetSteps(
+        editor,
+        nodes.at(-1)!,
+        unsetPropertyPath,
+      )
 
       if (unsetPropertyPath.length === 1) {
         const propertyName = unsetPropertyPath[0]!
@@ -366,8 +403,7 @@ export function applyOperation(
         })
       }
 
-      transformSelection = true
-      break
+      return steps
     }
 
     case 'set.selection': {
@@ -375,7 +411,7 @@ export function applyOperation(
 
       if (newProperties == null) {
         editor.snapshot.context.selection = null
-        break
+        return []
       }
 
       if (editor.snapshot.context.selection == null) {
@@ -391,7 +427,7 @@ export function applyOperation(
           ...newProperties,
           backward: isBackwardRange(newProperties, editor.snapshot.context),
         }
-        break
+        return []
       }
 
       const selection = {...editor.snapshot.context.selection}
@@ -415,43 +451,178 @@ export function applyOperation(
         backward: isBackwardRange(selection, editor.snapshot.context),
       }
 
-      break
+      return []
+    }
+  }
+}
+
+/**
+ * The steps of a `set` at `propertyPath` on `node`, read before the write.
+ *
+ * - `_key`: the node keeps its content under the new key, a move.
+ * - a span's `text`: the old text is removed and the new text inserted.
+ * - the node's structural child array: every old child is removed, each
+ *   carrying the start of the first new span as its caret destination.
+ * - any other property holds no position.
+ */
+function getPropertySetSteps(
+  editor: Editor,
+  node: WalkedNode,
+  propertyPath: ReadonlyArray<string>,
+  value: unknown,
+): Array<Step> {
+  if (propertyPath.length !== 1) {
+    return []
+  }
+
+  const propertyName = propertyPath[0]!
+
+  if (propertyName === '_key') {
+    if (typeof value !== 'string' || value === node.node._key) {
+      return []
+    }
+
+    const path = [...node.path.slice(0, -1), {_key: value}]
+
+    return [{type: 'move', from: node.path, position: null, path}]
+  }
+
+  if (
+    propertyName === 'text' &&
+    isSpan({schema: editor.snapshot.context.schema}, node.node)
+  ) {
+    const newText = typeof value === 'string' ? value : ''
+
+    return replaceTextSteps(node.path, node.node.text, newText)
+  }
+
+  if (node.children && propertyName === node.children.fieldName) {
+    return removeArrayItems(
+      editor,
+      [...node.path, propertyName],
+      node.children.children,
+      Array.isArray(value) ? value : [],
+    )
+  }
+
+  return []
+}
+
+/**
+ * The steps of an `unset` at `propertyPath` on `node`, read before the
+ * write: a span's `text` is removed, every child of the node's structural
+ * child array is removed, and any other property holds no position.
+ */
+function getPropertyUnsetSteps(
+  editor: Editor,
+  node: WalkedNode,
+  propertyPath: ReadonlyArray<string>,
+): Array<Step> {
+  if (propertyPath.length !== 1) {
+    return []
+  }
+
+  const propertyName = propertyPath[0]!
+
+  if (
+    propertyName === 'text' &&
+    isSpan({schema: editor.snapshot.context.schema}, node.node)
+  ) {
+    return replaceTextSteps(node.path, node.node.text, '')
+  }
+
+  if (node.children && propertyName === node.children.fieldName) {
+    return removeArrayItems(
+      editor,
+      [...node.path, propertyName],
+      node.children.children,
+      [],
+    )
+  }
+
+  return []
+}
+
+function replaceTextSteps(
+  path: Path,
+  oldText: string,
+  newText: string,
+): Array<Step> {
+  const steps: Array<Step> = []
+
+  if (oldText.length > 0) {
+    steps.push({type: 'remove.text', path, offset: 0, length: oldText.length})
+  }
+
+  if (newText.length > 0) {
+    steps.push({type: 'insert.text', path, offset: 0, length: newText.length})
+  }
+
+  return steps
+}
+
+/**
+ * Remove every item of the array at `arrayPath`, even an item whose key
+ * comes back in `newItems`: a key is only unique among siblings, so a key
+ * that comes back does not name the same content. Every removal carries
+ * the start of the first span among `newItems` as its caret destination,
+ * or `null` when they hold no span.
+ */
+function removeArrayItems(
+  editor: Editor,
+  arrayPath: Path,
+  oldItems: ReadonlyArray<unknown>,
+  newItems: ReadonlyArray<unknown>,
+): Array<Step> {
+  if (oldItems.length === 0) {
+    return []
+  }
+
+  const nearest = firstSpanPoint(editor, arrayPath, newItems)
+
+  return nodeSegments(oldItems).map((segment) => ({
+    type: 'remove',
+    path: [...arrayPath, segment],
+    nearest,
+  }))
+}
+
+/**
+ * The start of the first span among `items` in document order, addressed
+ * as it will be once `items` sit at `arrayPath`.
+ */
+function firstSpanPoint(
+  editor: Editor,
+  arrayPath: Path,
+  items: ReadonlyArray<unknown>,
+): Point | null {
+  const schema = editor.snapshot.context.schema
+
+  const segments = nodeSegments(items)
+
+  for (const [index, segment] of segments.entries()) {
+    const item = items[index]
+    const itemPath = [...arrayPath, segment]
+
+    if (isSpan({schema}, item)) {
+      return {path: itemPath, offset: 0}
+    }
+
+    if (!isNonArrayObject(item)) {
+      continue
+    }
+
+    const [span] = getNodes(
+      {context: {...editor.snapshot.context, value: [item as Node]}},
+      {match: (node) => isSpan({schema}, node)},
+    )
+
+    if (span) {
+      return {path: [...itemPath, ...span.path.slice(1)], offset: 0}
     }
   }
 
-  if (transformSelection && editor.snapshot.context.selection) {
-    const anchor = transformPoint(
-      editor.snapshot.context,
-      editor.snapshot.context.selection.anchor,
-      op,
-    )
-    const focus = transformPoint(
-      editor.snapshot.context,
-      editor.snapshot.context.selection.focus,
-      op,
-    )
-
-    if (!anchor || !focus) {
-      // The operation removed the host node of one of the selection's
-      // endpoints. The selection is no longer valid.
-      editor.snapshot.context.selection = null
-    } else if (
-      anchor !== editor.snapshot.context.selection.anchor ||
-      focus !== editor.snapshot.context.selection.focus
-    ) {
-      // `transformPoint` returns the same reference when the operation doesn't
-      // move the point. If neither endpoint moved, the selection is identity-
-      // stable and we leave `editor.snapshot.context.selection` alone. This lets internal sync
-      // paths (e.g. remote patches) run set/unset/
-      // insert.text operations without forcing downstream consumers to re-derive
-      // selection-keyed state for no semantic reason.
-      editor.snapshot.context.selection = {
-        anchor,
-        focus,
-        backward: isBackwardRange({anchor, focus}, editor.snapshot.context),
-      }
-    }
-  }
+  return null
 }
 
 /**
@@ -602,42 +773,22 @@ function deepUnsetObject(
   }
 }
 
-function moveSelectionOutOfNode(editor: Editor, path: Path): void {
-  if (editor.snapshot.context.selection) {
-    let selection: EditorSelection = {
-      ...editor.snapshot.context.selection,
-    }
+/**
+ * The caret destination for a removal of the node at `path`, computed
+ * only when the selection has an endpoint inside it: the selection is the
+ * one consumer that falls back to `nearest`, and computing it for every
+ * removal scans for neighbouring spans each time.
+ */
+function getSelectionNearest(editor: Editor, path: Path): Point | null {
+  const selection = editor.snapshot.context.selection
 
-    // Selection paths are keyed, so key the removed path too. A
-    // numeric segment would neither match the selection in
-    // `transformPoint` nor count as a sibling in `isSiblingPath`.
-    const removedPath = toKeyedPatchPath(editor.snapshot.context.value, path)
-
-    for (const [point, key] of rangePoints(selection)) {
-      const result = transformPoint(editor.snapshot.context, point, {
-        type: 'unset',
-        path: removedPath,
-      })
-
-      if (result != null) {
-        selection[key] = result
-      } else {
-        const nearest = getRemovalNearest(editor, removedPath)
-
-        if (!nearest) {
-          selection = null
-          break
-        }
-
-        selection[key] = nearest
-      }
-    }
-
-    editor.snapshot.context.selection = selection
-      ? {
-          ...selection,
-          backward: isBackwardRange(selection, editor.snapshot.context),
-        }
-      : null
+  if (
+    !selection ||
+    (!pathContains(path, selection.anchor.path) &&
+      !pathContains(path, selection.focus.path))
+  ) {
+    return null
   }
+
+  return getRemovalNearest(editor, path)
 }

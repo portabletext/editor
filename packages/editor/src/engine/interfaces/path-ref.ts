@@ -1,5 +1,4 @@
-import {transformPath} from '../path/transform-path'
-import type {EngineOperation} from './operation'
+import {mapPathThroughSteps, type Step} from '../point/step-mapper'
 import type {Path} from './path'
 
 /**
@@ -16,19 +15,19 @@ export interface PathRef {
 }
 
 interface PathRefInterface {
-  transform: (ref: PathRef, op: EngineOperation) => void
+  transform: (ref: PathRef, steps: ReadonlyArray<Step>) => void
 }
 
 // eslint-disable-next-line no-redeclare
 export const PathRef: PathRefInterface = {
-  transform(ref: PathRef, op: EngineOperation): void {
-    const {current} = ref
+  transform(ref: PathRef, steps: ReadonlyArray<Step>): void {
+    const {current, affinity} = ref
 
     if (current == null) {
       return
     }
 
-    const path = transformPath(current, op)
+    const path = mapPathThroughSteps(steps, current, {affinity})
     ref.current = path
 
     if (path == null) {

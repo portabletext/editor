@@ -111,7 +111,7 @@ describe(applySplitNode.name, () => {
     ])
   })
 
-  test('splitting a span at the end of its text moves a point ref at the split point into the new span', () => {
+  test('splitting a span at the end of its text leaves a point ref at the split point on the span that survives normalization', () => {
     const keyGenerator = createTestKeyGenerator()
     const blockKey = keyGenerator()
     const fooSpanKey = keyGenerator()
@@ -133,10 +133,19 @@ describe(applySplitNode.name, () => {
 
     inTestChange(editor, () => applySplitNode(editor, fooSpanPath, 3))
 
-    expect(ref.current).toEqual({
-      path: [{_key: blockKey}, 'children', {_key: 'k3'}],
-      offset: 0,
-    })
+    expect(editor.snapshot.context.value).toEqual([
+      {
+        _type: 'block',
+        _key: blockKey,
+        style: 'normal',
+        markDefs: [],
+        children: [
+          {_type: 'span', _key: fooSpanKey, text: 'foo', marks: []},
+          {_type: 'span', _key: barSpanKey, text: 'bar', marks: ['strong']},
+        ],
+      },
+    ])
+    expect(ref.current).toEqual({path: fooSpanPath, offset: 3})
   })
 
   test('splitting a span at the end of its text keeps a range ref across the split point', () => {

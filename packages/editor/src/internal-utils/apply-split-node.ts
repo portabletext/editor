@@ -1,5 +1,6 @@
 import {isSpan, isTextBlock} from '@portabletext/schema'
 import {getNode, isKeyedSegment, pathEquals} from '@portabletext/traversal'
+import {withoutStepDelivery} from '../engine/core/step-channel'
 import {withoutNormalizing} from '../engine/editor/normalize'
 import type {Node} from '../engine/interfaces/node'
 import type {Path} from '../engine/interfaces/path'
@@ -16,8 +17,8 @@ import {applySelect} from './apply-selection'
  *
  * Because the decomposed operations would produce different ref-transform
  * semantics than a single split, we pre-transform all active refs with
- * the split semantics directly and suppress ref transforms for the
- * individual low-level operations.
+ * the split semantics directly and apply the low-level operations without
+ * mapping refs through their steps.
  */
 export function applySplitNode(
   editor: PortableTextEditorEngine,
@@ -130,17 +131,8 @@ export function applySplitNode(
     }
   }
 
-  // Temporarily remove all refs so the decomposed operations don't
-  // double-transform them
-  const pathRefs = new Set(editor.pathRefs)
-  const pointRefs = new Set(editor.pointRefs)
-  const rangeRefs = new Set(editor.rangeRefs)
-  editor.pathRefs.clear()
-  editor.pointRefs.clear()
-  editor.rangeRefs.clear()
-
-  try {
-    withoutNormalizing(editor, () => {
+  withoutNormalizing(editor, () => {
+    withoutStepDelivery(editor, () => {
       if (isSpan({schema: editor.snapshot.context.schema}, node)) {
         const {text: _text, ...properties} = node
         const afterText = node.text.slice(position)
@@ -183,18 +175,7 @@ export function applySplitNode(
         })
       }
     })
-  } finally {
-    // Restore all refs
-    for (const ref of pathRefs) {
-      editor.pathRefs.add(ref)
-    }
-    for (const ref of pointRefs) {
-      editor.pointRefs.add(ref)
-    }
-    for (const ref of rangeRefs) {
-      editor.rangeRefs.add(ref)
-    }
-  }
+  })
 
   if (splitSelection) {
     const decoratorState = editor.snapshot.decoratorState

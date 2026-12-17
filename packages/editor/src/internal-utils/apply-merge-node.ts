@@ -5,7 +5,9 @@ import {
   isKeyedSegment,
   pathEquals,
 } from '@portabletext/traversal'
+import {withoutStepDelivery} from '../engine/core/step-channel'
 import {withoutNormalizing} from '../engine/editor/normalize'
+import type {Node} from '../engine/interfaces/node'
 import type {InsertOperation} from '../engine/interfaces/operation'
 import type {Path} from '../engine/interfaces/path'
 import type {Point} from '../engine/interfaces/point'
@@ -21,8 +23,8 @@ import type {PortableTextEditorEngine} from '../types/editor-engine'
  *
  * Because the decomposed operations would produce different ref-transform
  * semantics than a single merge, we pre-transform all active refs with
- * the merge semantics directly and suppress ref transforms for the
- * individual low-level operations.
+ * the merge semantics directly and apply the low-level operations without
+ * mapping refs through their steps.
  *
  * For text nodes: appends the text to the previous sibling, then removes the node.
  * For element nodes: moves children into the previous sibling, then removes the node.
@@ -108,15 +110,6 @@ export function applyMergeNode(
     }
   }
 
-  // Temporarily remove all refs so the decomposed operations don't
-  // double-transform them
-  const pathRefs = new Set(editor.pathRefs)
-  const pointRefs = new Set(editor.pointRefs)
-  const rangeRefs = new Set(editor.rangeRefs)
-  editor.pathRefs.clear()
-  editor.pointRefs.clear()
-  editor.rangeRefs.clear()
-
   // Save the pre-transformed selection
   const savedSelection = editor.snapshot.context.selection
 
@@ -195,84 +188,85 @@ export function applyMergeNode(
 
   try {
     withoutNormalizing(editor, () => {
-      if (isSpan({schema: editor.snapshot.context.schema}, node)) {
-        // Merge text: insert the text into the previous sibling at the position
-        if (node.text.length > 0) {
-          editor.apply({
-            type: 'insert.text',
-            path: prevPath,
-            offset: position,
-            text: node.text,
-          })
-        }
-        // Remove the now-redundant text node
-        editor.apply({
-          type: 'unset',
-          path,
-        })
-      } else if (isTextBlock({schema: editor.snapshot.context.schema}, node)) {
-        // Merge element: move all children into the previous sibling
-        const prevEntry = getNode(editor.snapshot, prevPath)
-        if (
-          !prevEntry ||
-          !isTextBlock({schema: editor.snapshot.context.schema}, prevEntry.node)
-        ) {
-          return
-        }
-        const prevChildren = prevEntry.node.children
-        let lastInsertedKey: string | undefined =
-          prevChildren.length > 0
-            ? prevChildren[prevChildren.length - 1]!._key
-            : undefined
-
-        for (let i = 0; i < node.children.length; i++) {
-          const child = node.children[i]!
-          const operation: InsertOperation =
-            lastInsertedKey !== undefined
-              ? {
-                  type: 'insert',
-                  path: [...prevPath, 'children', {_key: lastInsertedKey}],
-                  node: child,
-                  position: 'after',
-                }
-              : {
-                  type: 'insert',
-                  path: [...prevPath, 'children', 0],
-                  node: child,
-                  position: 'before',
-                }
-          editor.apply(operation)
-          // The engine's collision backstop re-mints `operation.node._key`
-          // in place when it collides with an existing sibling, so the next
-          // anchor has to read the post-apply key, not `child._key`.
-          lastInsertedKey = operation.node._key
-        }
-        // Remove the now-empty element
-        editor.apply({
-          type: 'unset',
-          path,
-        })
-      }
+      withoutStepDelivery(editor, () =>
+        applyMergePieces(editor, node, path, prevPath, position),
+      )
     })
   } finally {
     // Restore pre-transformed selection
     editor.snapshot.context.selection = savedSelection
 
-    // Restore all refs
-    for (const ref of pathRefs) {
-      editor.pathRefs.add(ref)
-    }
-    for (const ref of pointRefs) {
-      editor.pointRefs.add(ref)
-    }
-    for (const ref of rangeRefs) {
-      editor.rangeRefs.add(ref)
-    }
-
     // Restore pre-transformed pending state
     editorAny['pendingDiffs'] = preTransformedPendingDiffs
     editorAny['pendingSelection'] = preTransformedPendingSelection
     editorAny['pendingAction'] = preTransformedPendingAction
+  }
+}
+
+function applyMergePieces(
+  editor: PortableTextEditorEngine,
+  node: Node,
+  path: Path,
+  prevPath: Path,
+  position: number,
+): void {
+  if (isSpan({schema: editor.snapshot.context.schema}, node)) {
+    // Merge text: insert the text into the previous sibling at the position
+    if (node.text.length > 0) {
+      editor.apply({
+        type: 'insert.text',
+        path: prevPath,
+        offset: position,
+        text: node.text,
+      })
+    }
+    // Remove the now-redundant text node
+    editor.apply({
+      type: 'unset',
+      path,
+    })
+  } else if (isTextBlock({schema: editor.snapshot.context.schema}, node)) {
+    // Merge element: move all children into the previous sibling
+    const prevEntry = getNode(editor.snapshot, prevPath)
+    if (
+      !prevEntry ||
+      !isTextBlock({schema: editor.snapshot.context.schema}, prevEntry.node)
+    ) {
+      return
+    }
+    const prevChildren = prevEntry.node.children
+    let lastInsertedKey: string | undefined =
+      prevChildren.length > 0
+        ? prevChildren[prevChildren.length - 1]!._key
+        : undefined
+
+    for (let i = 0; i < node.children.length; i++) {
+      const child = node.children[i]!
+      const operation: InsertOperation =
+        lastInsertedKey !== undefined
+          ? {
+              type: 'insert',
+              path: [...prevPath, 'children', {_key: lastInsertedKey}],
+              node: child,
+              position: 'after',
+            }
+          : {
+              type: 'insert',
+              path: [...prevPath, 'children', 0],
+              node: child,
+              position: 'before',
+            }
+      editor.apply(operation)
+      // The engine's collision backstop re-mints `operation.node._key`
+      // in place when it collides with an existing sibling, so the next
+      // anchor has to read the post-apply key, not `child._key`.
+      lastInsertedKey = operation.node._key
+    }
+    // Remove the now-empty element
+    editor.apply({
+      type: 'unset',
+      path,
+    })
   }
 }
 

@@ -330,7 +330,7 @@ describe.each([
   {depth: 'inside a callout inside a callout', wrap: inNestedCallout},
   {depth: 'inside a field with its own sub-schema', wrap: inNote},
 ])('event.set $depth', ({wrap}) => {
-  test("Scenario: set on a block's children shrinking the caret's span clamps the caret to the new text length", async () => {
+  test("Scenario: set on a block's children replacing the caret's span moves the caret to the start of the first new span", async () => {
     const keyGenerator = createTestKeyGenerator()
     const {wrapValue, prefix} = wrap(keyGenerator)
     const blockKey = keyGenerator()
@@ -370,8 +370,8 @@ describe.each([
     )
 
     expect(editor.getSnapshot().context.selection).toEqual({
-      anchor: {path: spanPath, offset: 3},
-      focus: {path: spanPath, offset: 3},
+      anchor: {path: spanPath, offset: 0},
+      focus: {path: spanPath, offset: 0},
       backward: false,
     })
   })

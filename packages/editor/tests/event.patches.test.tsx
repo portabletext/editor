@@ -3370,9 +3370,19 @@ describe('event.patches', () => {
       expect(editor.getSnapshot().context.value).toEqual([newBlock])
     })
 
-    // And the selection is restored
+    // And the selection falls back to the start of the nearest span
     await vi.waitFor(() => {
-      expect(editor.getSnapshot().context.selection).toEqual(midBarSelection)
+      expect(editor.getSnapshot().context.selection).toEqual({
+        anchor: {
+          path: [{_key: blockKey}, 'children', {_key: fooKey}],
+          offset: 0,
+        },
+        focus: {
+          path: [{_key: blockKey}, 'children', {_key: fooKey}],
+          offset: 0,
+        },
+        backward: false,
+      })
     })
   })
 

@@ -396,6 +396,7 @@ describe('chunked drawing against real engine editing', () => {
     })
     const {editor, locator} = await createTestEditor({
       initialValue: blocks,
+      keyGenerator,
       schemaDefinition,
       children: <NodePlugin nodes={containers} />,
     })
@@ -488,6 +489,7 @@ describe('chunked drawing against real engine editing', () => {
     })
     const {editor, locator} = await createTestEditor({
       initialValue: value,
+      keyGenerator,
       schemaDefinition,
       children: <NodePlugin nodes={containers} />,
     })
@@ -592,6 +594,7 @@ describe('chunked drawing against real engine editing', () => {
     })
     const {editor, locator} = await createTestEditor({
       initialValue: value,
+      keyGenerator,
       schemaDefinition,
       children: <NodePlugin nodes={containers} />,
     })
@@ -705,6 +708,7 @@ describe('chunked drawing against real engine editing', () => {
     })
     const {editor, locator} = await createTestEditor({
       initialValue: value,
+      keyGenerator,
       schemaDefinition,
       children: <NodePlugin nodes={containers} />,
     })
@@ -801,6 +805,7 @@ describe('chunked drawing against real engine editing', () => {
     })
     const {editor, locator, rerender} = await createTestEditor({
       initialValue: blocks,
+      keyGenerator,
       schemaDefinition,
       children: <NodePlugin nodes={containers} />,
       editableProps: {rangeDecorations: [decoration(0)]},
@@ -835,6 +840,7 @@ describe('chunked drawing against real engine editing', () => {
 
     await rerender({
       initialValue: blocks,
+      keyGenerator,
       schemaDefinition,
       children: <NodePlugin nodes={containers} />,
       editableProps: {rangeDecorations: [decoration(1)]},
@@ -848,6 +854,7 @@ describe('chunked drawing against real engine editing', () => {
 
     await rerender({
       initialValue: blocks,
+      keyGenerator,
       schemaDefinition,
       children: <NodePlugin nodes={containers} />,
       editableProps: {rangeDecorations: []},
@@ -886,6 +893,7 @@ describe('chunked drawing against real engine editing', () => {
     })
     const {editor, locator, rerender} = await createTestEditor({
       initialValue: value,
+      keyGenerator,
       schemaDefinition,
       children: <NodePlugin nodes={containers} />,
       editableProps: {rangeDecorations: [decoration(0)]},
@@ -920,6 +928,7 @@ describe('chunked drawing against real engine editing', () => {
 
     await rerender({
       initialValue: value,
+      keyGenerator,
       schemaDefinition,
       children: <NodePlugin nodes={containers} />,
       editableProps: {rangeDecorations: [decoration(1)]},
@@ -933,6 +942,7 @@ describe('chunked drawing against real engine editing', () => {
 
     await rerender({
       initialValue: value,
+      keyGenerator,
       schemaDefinition,
       children: <NodePlugin nodes={containers} />,
       editableProps: {rangeDecorations: []},
@@ -983,6 +993,7 @@ describe('chunked drawing against real engine editing', () => {
     })
     const {editor, locator, rerender} = await createTestEditor({
       initialValue: value,
+      keyGenerator,
       schemaDefinition,
       children: <NodePlugin nodes={containers} />,
       editableProps: {rangeDecorations: [decoration(0)]},
@@ -1017,6 +1028,7 @@ describe('chunked drawing against real engine editing', () => {
 
     await rerender({
       initialValue: value,
+      keyGenerator,
       schemaDefinition,
       children: <NodePlugin nodes={containers} />,
       editableProps: {rangeDecorations: [decoration(1)]},
@@ -1030,6 +1042,7 @@ describe('chunked drawing against real engine editing', () => {
 
     await rerender({
       initialValue: value,
+      keyGenerator,
       schemaDefinition,
       children: <NodePlugin nodes={containers} />,
       editableProps: {rangeDecorations: []},
@@ -1089,6 +1102,7 @@ describe('chunked drawing against real engine editing', () => {
     })
     const {editor, locator, rerender} = await createTestEditor({
       initialValue: value,
+      keyGenerator,
       schemaDefinition,
       children: <NodePlugin nodes={containers} />,
       editableProps: {rangeDecorations: [decoration(0)]},
@@ -1123,6 +1137,7 @@ describe('chunked drawing against real engine editing', () => {
 
     await rerender({
       initialValue: value,
+      keyGenerator,
       schemaDefinition,
       children: <NodePlugin nodes={containers} />,
       editableProps: {rangeDecorations: [decoration(1)]},
@@ -1136,6 +1151,7 @@ describe('chunked drawing against real engine editing', () => {
 
     await rerender({
       initialValue: value,
+      keyGenerator,
       schemaDefinition,
       children: <NodePlugin nodes={containers} />,
       editableProps: {rangeDecorations: []},
