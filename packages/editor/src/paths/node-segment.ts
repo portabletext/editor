@@ -29,6 +29,29 @@ export function nodeSegment(
 }
 
 /**
+ * The path segment of every sibling, in one pass: a later sibling with a
+ * key an earlier one already carries, like a keyless one, is named by its
+ * index. Keep in sync with `nodeSegments` in
+ * `packages/traversal/src/paths/node-segment.ts`.
+ */
+export function nodeSegments(
+  siblings: ReadonlyArray<unknown>,
+): Array<KeyedSegment | number> {
+  const seenKeys = new Set<string>()
+
+  return siblings.map((sibling, index) => {
+    const segment = nodeSegment(sibling, index)
+
+    if (typeof segment === 'number' || seenKeys.has(segment._key)) {
+      return index
+    }
+
+    seenKeys.add(segment._key)
+    return segment
+  })
+}
+
+/**
  * A key only addresses an element when exactly one sibling carries it; a
  * duplicate key doesn't uniquely address an item. Returns `false` if any
  * sibling isn't a record, even when the key occurs once.

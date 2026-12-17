@@ -1,96 +1,107 @@
-import {isKeyedSegment, pathContains, pathEquals} from '@portabletext/traversal'
-import {
-  childAtTextOffset,
-  textOffsetOfChild,
-} from '../../utils/util.child-text-offset'
+import {pathContains, pathEquals} from '@portabletext/traversal'
 import type {Path} from '../interfaces/path'
-import type {Point, PointTransformOptions} from '../interfaces/point'
+import type {Point} from '../interfaces/point'
+import type {TextDirection} from '../types/types'
 
+/**
+ * `length` characters were inserted into the span at `path`, at `offset`.
+ */
 export type InsertTextStep = {
   type: 'insert.text'
   path: Path
   offset: number
-  text: string
+  length: number
 }
 
+/**
+ * `length` characters were removed from the span at `path`, from `offset`.
+ */
 export type RemoveTextStep = {
   type: 'remove.text'
   path: Path
   offset: number
-  text: string
-}
-
-export type SetTextStep = {
-  type: 'set.text'
-  path: Path
-  text: string
-}
-
-export type RemoveNodeStep = {
-  type: 'remove.node'
-  path: Path
-}
-
-export type UnsetTextStep = {
-  type: 'unset.text'
-  path: Path
+  length: number
 }
 
 /**
- * `path` is the array holding the renamed node (its parent path, one
- * segment shallower than the node itself): the node's own segment,
- * `oldKey`, is only rewritten at that exact depth under that exact
- * parent, never wherever the key value happens to recur. A rename only
- * ever touches one node; matching by key value alone would also rewrite
- * an unrelated point that just walks through a same-keyed node
- * elsewhere in the tree (a duplicate-key merge's destination block, most
- * notably, since it starts out sharing every key the donor block does).
+ * Everything at or inside `path` is gone. `nearest` is where a caret inside
+ * it goes, picked by the producer from the document just before the
+ * removal, or `null` when there is nowhere to go. The engine only picks it
+ * when the selection sits inside `path`, the one position that falls back
+ * to it.
  */
-export type RekeyStep = {
-  type: 'rekey'
+export type RemoveStep = {
+  type: 'remove'
   path: Path
-  oldKey: string
-  newKey: string
+  nearest: Point | null
 }
 
 /**
- * `oldChildren` is empty when the producer cannot see the replaced array
- * (a remote `set` carries no inverse). `newSpanTexts` maps the key of
- * each new child the schema calls a span to its text: the mapper is
- * schema-free, so the producer decides which children are spans.
+ * The span at `at.path` was split at `at.offset`. Its text from there on
+ * now lives in the span at `to`.
  */
-export type ReplaceChildrenStep = {
-  type: 'replace.children'
+export type SplitStep = {
+  type: 'split'
+  at: Point
+  to: Path
+}
+
+/**
+ * The node at `from` was merged into the node at `at.path`, its text
+ * appended at `at.offset`.
+ */
+export type MergeStep = {
+  type: 'merge'
+  from: Path
+  at: Point
+}
+
+/**
+ * The node at `from` now lives at `path` with its content unchanged.
+ * `position` is where it was put, next to the node at `position.path`, or
+ * `null` when it kept its place among its siblings (a `_key` rename).
+ * Mapping reads only `from` and `path`.
+ */
+export type MoveStep = {
+  type: 'move'
+  from: Path
+  position: {path: Path; side: 'before' | 'after'} | null
   path: Path
-  oldChildren: Array<unknown>
-  newChildren: Array<unknown>
-  newSpanTexts: ReadonlyMap<string, string>
 }
 
 export type Step =
   | InsertTextStep
   | RemoveTextStep
-  | SetTextStep
-  | RemoveNodeStep
-  | UnsetTextStep
-  | RekeyStep
-  | ReplaceChildrenStep
+  | RemoveStep
+  | SplitStep
+  | MergeStep
+  | MoveStep
+
+/**
+ * `fallback` decides what a point inside removed content becomes: `null`
+ * with `'none'` (the default), the removal's `nearest` point with
+ * `'nearest'`.
+ */
+export type StepMappingOptions = {
+  affinity?: TextDirection | null
+  fallback?: 'none' | 'nearest'
+}
 
 /**
  * Map a point through one step. Returns the same `point` reference when the
- * step doesn't actually move the point, so callers can use referential
- * equality to detect "nothing changed."
+ * step doesn't move it, so callers can use referential equality to detect
+ * "nothing changed."
  */
 export function mapPointThroughStep(
   step: Step,
   point: Point | null,
-  options: PointTransformOptions = {},
+  options: StepMappingOptions = {},
 ): Point | null {
   if (point === null) {
     return null
   }
 
-  const {affinity = 'forward'} = options
+  const {affinity = 'forward', fallback = 'none'} = options
 
   switch (step.type) {
     case 'insert.text': {
@@ -99,7 +110,7 @@ export function mapPointThroughStep(
         (step.offset < point.offset ||
           (step.offset === point.offset && affinity === 'forward'))
       ) {
-        return {path: point.path, offset: point.offset + step.text.length}
+        return {path: point.path, offset: point.offset + step.length}
       }
 
       return point
@@ -110,90 +121,59 @@ export function mapPointThroughStep(
         return {
           path: point.path,
           offset:
-            point.offset -
-            Math.min(point.offset - step.offset, step.text.length),
+            point.offset - Math.min(point.offset - step.offset, step.length),
         }
       }
 
       return point
     }
 
-    case 'set.text': {
-      if (!pathEquals(step.path, point.path)) {
-        return point
-      }
-
-      const offset =
-        point.offset > step.text.length ? step.text.length : point.offset
-
-      if (offset === point.offset) {
-        return point
-      }
-
-      return {path: point.path, offset}
-    }
-
-    case 'rekey': {
-      if (
-        point.path.length <= step.path.length ||
-        !pathEquals(point.path.slice(0, step.path.length), step.path)
-      ) {
-        return point
-      }
-
-      const segment = point.path[step.path.length]
-      if (!isKeyedSegment(segment) || segment._key !== step.oldKey) {
-        return point
-      }
-
-      return {
-        path: [
-          ...step.path,
-          {_key: step.newKey},
-          ...point.path.slice(step.path.length + 1),
-        ],
-        offset: point.offset,
-      }
-    }
-
-    case 'replace.children': {
-      const remapped = remapPointThroughChildrenReplacement(
-        point,
-        step.path,
-        step.newChildren,
-        step.oldChildren,
-        step.newSpanTexts,
-      )
-
-      return remapped ?? point
-    }
-
-    case 'remove.node': {
+    case 'remove': {
       if (pathContains(step.path, point.path)) {
-        return null
+        return fallback === 'nearest' ? step.nearest : null
       }
 
       return point
     }
 
-    case 'unset.text': {
-      if (pathEquals(step.path, point.path) && point.offset !== 0) {
-        return {path: point.path, offset: 0}
+    case 'split': {
+      if (
+        pathEquals(step.at.path, point.path) &&
+        (step.at.offset < point.offset ||
+          (step.at.offset === point.offset && affinity === 'forward'))
+      ) {
+        return {path: step.to, offset: point.offset - step.at.offset}
       }
 
       return point
+    }
+
+    case 'merge': {
+      if (pathEquals(step.from, point.path)) {
+        return {path: step.at.path, offset: point.offset + step.at.offset}
+      }
+
+      const path = replacePrefix(point.path, step.from, step.at.path)
+
+      return path === point.path ? point : {path, offset: point.offset}
+    }
+
+    case 'move': {
+      const path = replacePrefix(point.path, step.from, step.path)
+
+      return path === point.path ? point : {path, offset: point.offset}
     }
   }
 }
 
 /**
- * Map a point through a batch of steps, in order. A step that invalidates
- * the point (a node removal) short-circuits the remaining steps.
+ * Map a point through steps, in order. A removed point stays `null`, and a
+ * removal's `nearest` point maps through the steps after that removal.
  */
 export function mapPointThroughSteps(
   steps: ReadonlyArray<Step>,
   point: Point | null,
-  options: PointTransformOptions = {},
+  options: StepMappingOptions = {},
 ): Point | null {
   let current = point
 
@@ -208,100 +188,58 @@ export function mapPointThroughSteps(
 }
 
 /**
- * Map a point through a wholesale children replacement. A point on a
- * surviving span (its key is still among the new children) keeps its
- * identity and only has its offset clamped to the span's new text
- * length. Beyond that, returns `undefined` (leave the point
- * untransformed) unless every precondition for the vanished-key remap
- * holds: the point addresses a direct child of the node whose children
- * were replaced, that child's key is gone from the new children, and the
- * old and new children carry identical concatenated text, the condition
- * that makes offset mapping lossless.
- *
- * The vanished-key remap counts any child with a string `text` as
- * occupying offsets. The offset arithmetic is shared with the
- * snapshot-aware block-offset utils through
- * `utils/util.child-text-offset.ts`, so the boundary convention (an
- * offset landing exactly on a span boundary stays at the end of the
- * earlier span) is the same by construction.
+ * Map a node path through steps, in order. A removal returns `null` for the
+ * removed node and everything inside it. A split moves the split node's own
+ * path to the new node under forward affinity. Returns the same `path`
+ * reference when no step moves it.
  */
-function remapPointThroughChildrenReplacement(
-  point: Point,
-  childrenPath: Path,
-  newChildren: Array<unknown>,
-  oldChildren: Array<unknown>,
-  newSpanTexts: ReadonlyMap<string, string>,
-): Point | undefined {
-  if (
-    point.path.length !== childrenPath.length + 1 ||
-    !pathEquals(point.path.slice(0, childrenPath.length), childrenPath)
-  ) {
-    return undefined
-  }
+export function mapPathThroughSteps(
+  steps: ReadonlyArray<Step>,
+  path: Path | null,
+  options: {affinity?: TextDirection | null} = {},
+): Path | null {
+  let current = path
 
-  const pointSegment = point.path[point.path.length - 1]
-  if (!isKeyedSegment(pointSegment)) {
-    return undefined
-  }
-
-  if (newChildren.some((child) => childKey(child) === pointSegment._key)) {
-    const spanText = newSpanTexts.get(pointSegment._key)
-
-    if (spanText !== undefined && point.offset > spanText.length) {
-      return {path: point.path, offset: spanText.length}
+  for (const step of steps) {
+    if (current === null) {
+      return null
     }
-
-    return undefined
+    current = mapPathThroughStep(step, current, options.affinity ?? null)
   }
 
-  const nodeTextOffset = textOffsetOfChild(
-    oldChildren,
-    childText,
-    pointSegment._key,
-    point.offset,
-  )
-  if (nodeTextOffset === undefined) {
-    return undefined
-  }
+  return current
+}
 
-  if (concatenatedText(oldChildren) !== concatenatedText(newChildren)) {
-    return undefined
-  }
+function mapPathThroughStep(
+  step: Step,
+  path: Path,
+  affinity: TextDirection | null,
+): Path | null {
+  switch (step.type) {
+    case 'insert.text':
+    case 'remove.text':
+      return path
 
-  const placed = childAtTextOffset(newChildren, childText, nodeTextOffset)
-  if (placed === undefined) {
-    return undefined
-  }
+    case 'remove':
+      return pathContains(step.path, path) ? null : path
 
-  return {
-    path: [...childrenPath, {_key: placed.key}],
-    offset: placed.offset,
+    case 'split':
+      return affinity === 'forward' && pathEquals(step.at.path, path)
+        ? step.to
+        : path
+
+    case 'merge':
+      return replacePrefix(path, step.from, step.at.path)
+
+    case 'move':
+      return replacePrefix(path, step.from, step.path)
   }
 }
 
-function childText(child: unknown): string | undefined {
-  if (child !== null && typeof child === 'object' && 'text' in child) {
-    const text = (child as {text: unknown}).text
-    return typeof text === 'string' ? text : undefined
+function replacePrefix(path: Path, from: Path, to: Path): Path {
+  if (from.length === 0 || !pathContains(from, path) || pathEquals(from, to)) {
+    return path
   }
-  return undefined
-}
 
-function childKey(child: unknown): string | undefined {
-  if (child !== null && typeof child === 'object' && '_key' in child) {
-    const key = (child as {_key: unknown})._key
-    return typeof key === 'string' ? key : undefined
-  }
-  return undefined
-}
-
-function concatenatedText(children: Array<unknown>): string {
-  let text = ''
-  for (const child of children) {
-    const childTextValue = childText(child)
-    if (childTextValue !== undefined) {
-      text += childTextValue
-    }
-  }
-  return text
+  return [...to, ...path.slice(from.length)]
 }

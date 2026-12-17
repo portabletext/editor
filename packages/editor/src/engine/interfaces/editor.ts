@@ -1,6 +1,7 @@
 import type {PortableTextEditorEngine} from '../../types/editor-engine'
 import type {Change, ChangeListener} from '../core/change'
 import type {OperationListener} from '../core/operation-channel'
+import type {StepListener} from '../core/step-channel'
 import type {DOMEditor} from '../dom/plugin/dom-editor'
 import type {Location} from './location'
 import type {Node} from './node'
@@ -36,6 +37,11 @@ export interface BaseEditor {
   pathRefs: Set<PathRef>
   pointRefs: Set<PointRef>
   rangeRefs: Set<RangeRef>
+  stepListeners: Array<StepListener>
+  /**
+   * How many step suppression frames are open. See `withoutStepDelivery`.
+   */
+  stepSuppressionDepth: number
 
   // Overrideable core methods.
 

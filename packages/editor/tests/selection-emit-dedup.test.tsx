@@ -18,7 +18,7 @@ describe('selection emission dedup', () => {
       },
     ]
     const selectionInsideText = {
-      anchor: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 4},
+      anchor: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 7},
       focus: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 7},
       backward: false,
     }
@@ -52,9 +52,9 @@ describe('selection emission dedup', () => {
       expect(onSelection).toHaveBeenLastCalledWith(selectionInsideText)
     })
 
-    // A remote patch that mutates the span's text triggers the engine's
-    // apply-operation selection re-spread, which produces an EditorSelection
-    // with a fresh reference but the same semantic value.
+    // A remote patch that replaces the span's text moves the caret to the end
+    // of the new text, which is where it already is: a fresh reference with
+    // the same semantic value.
     editor.send({
       type: 'apply',
       patches: [

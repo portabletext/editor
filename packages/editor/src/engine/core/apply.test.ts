@@ -19,6 +19,7 @@ import {rangeRef} from '../editor/range-ref'
 import {apply} from './apply'
 import {inTestChange} from './change.test-utils'
 import {subscribeToOperations} from './operation-channel'
+import {subscribeToSteps} from './step-channel'
 
 describe(`${apply.name} with a compact path to a text block at the root`, () => {
   test('an `unset` at a compact span path (indexed) is dropped', () => {
@@ -1931,6 +1932,85 @@ describe(`${apply.name} mapping a range ref whose text is all removed`, () => {
 
     expect(removedRangeRef.current).toEqual(null)
     expect(editor.rangeRefs.has(removedRangeRef)).toEqual(false)
+  })
+})
+
+describe(`${apply.name} replacing an array with duplicate and keyless items`, () => {
+  test('a `children` `set` removes each old item by the segment that names it', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const fooKey = keyGenerator()
+    const newKey = keyGenerator()
+    const editor = createBareEditor([
+      {
+        _type: 'block',
+        _key: blockKey,
+        children: [
+          {_type: 'span', _key: fooKey, text: 'foo', marks: []},
+          {_type: 'span', _key: fooKey, text: 'bar', marks: []},
+          {_type: 'span', text: 'baz', marks: []},
+        ],
+        markDefs: [],
+        style: 'normal',
+      } as unknown as PortableTextBlock,
+    ])
+    const events: Array<Array<unknown>> = []
+    subscribeToSteps(editor, ({steps}) => events.push([...steps]))
+
+    inTestChange(editor, () =>
+      apply(editor, {
+        type: 'set',
+        path: [{_key: blockKey}, 'children'],
+        value: [{_type: 'span', _key: newKey, text: 'qux', marks: []}],
+      }),
+    )
+
+    const childrenPath = [{_key: blockKey}, 'children']
+    const nearest = {path: [...childrenPath, {_key: newKey}], offset: 0}
+
+    expect(events[0]).toEqual([
+      {type: 'remove', path: [...childrenPath, {_key: fooKey}], nearest},
+      {type: 'remove', path: [...childrenPath, 1], nearest},
+      {type: 'remove', path: [...childrenPath, 2], nearest},
+    ])
+  })
+
+  test('the caret lands on the first new span when the new array has a duplicate key', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const oldKey = keyGenerator()
+    const newKey = keyGenerator()
+    const editor = createBareEditor([
+      {
+        _type: 'block',
+        _key: blockKey,
+        children: [{_type: 'span', _key: oldKey, text: 'foo', marks: []}],
+        markDefs: [],
+        style: 'normal',
+      },
+    ])
+    const events: Array<Array<unknown>> = []
+    subscribeToSteps(editor, ({steps}) => events.push([...steps]))
+
+    inTestChange(editor, () =>
+      apply(editor, {
+        type: 'set',
+        path: [{_key: blockKey}, 'children'],
+        value: [
+          {_type: 'span', text: 'bar', marks: []},
+          {_type: 'span', _key: newKey, text: 'baz', marks: []},
+          {_type: 'span', _key: newKey, text: 'qux', marks: []},
+        ],
+      }),
+    )
+
+    expect(events[0]).toEqual([
+      {
+        type: 'remove',
+        path: [{_key: blockKey}, 'children', {_key: oldKey}],
+        nearest: {path: [{_key: blockKey}, 'children', 0], offset: 0},
+      },
+    ])
   })
 })
 

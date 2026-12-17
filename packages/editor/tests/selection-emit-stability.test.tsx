@@ -131,22 +131,23 @@ describe('selection emit stability', () => {
       ),
     })
 
-    const caretAt3 = {
-      anchor: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 3},
-      focus: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 3},
+    const caretAtEnd = {
+      anchor: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 7},
+      focus: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 7},
     }
 
-    editor.send({type: 'select', at: caretAt3})
+    editor.send({type: 'select', at: caretAtEnd})
 
     expect(editor.getSnapshot().context.selection).toEqual({
-      ...caretAt3,
+      ...caretAtEnd,
       backward: false,
     })
 
     onSelection.mockClear()
 
-    // A remote patch that writes the same text must not produce a selection
-    // emit, since the caret hasn't moved.
+    // A remote patch that writes the same text puts the caret at the end of
+    // the new text, where it already is, so it must not produce a selection
+    // emit.
     editor.send({
       type: 'apply',
       patches: [

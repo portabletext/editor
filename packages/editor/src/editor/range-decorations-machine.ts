@@ -17,17 +17,18 @@ import {
   type CallbackLogicFunction,
 } from 'xstate'
 import {hasRemoteFrame} from '../engine/core/apply-context'
-import {subscribeToOperations} from '../engine/core/operation-channel'
+import {subscribeToSteps} from '../engine/core/step-channel'
 import type {Node, NodeEntry} from '../engine/interfaces/node'
 import type {EngineOperation} from '../engine/interfaces/operation'
 import type {Range} from '../engine/interfaces/range'
 import {isAfterPoint} from '../engine/point/is-after-point'
 import {isBeforePoint} from '../engine/point/is-before-point'
+import type {Step} from '../engine/point/step-mapper'
 import {cloneRange} from '../engine/range/clone-range'
 import {isCollapsedRange} from '../engine/range/is-collapsed-range'
+import {mapRangeThroughSteps} from '../engine/range/map-range'
 import {rangeEdges} from '../engine/range/range-edges'
 import {rangeIntersection} from '../engine/range/range-intersection'
-import {transformRange} from '../engine/range/transform-range'
 import {isDeepEqual} from '../internal-utils/equality'
 import type {
   Decoration,
@@ -45,27 +46,35 @@ const engineOperationCallback: CallbackLogicFunction<
   {
     type: 'engine operation'
     operation: EngineOperation
+    steps: ReadonlyArray<Step>
+    beforeSnapshot: TraversalSnapshot
     origin: 'local' | 'remote'
   },
   {editorEngine: PortableTextEditorEngine}
 > = ({input, sendBack}) => {
-  return subscribeToOperations(
-    input.editorEngine,
-    (event) => {
-      if (event.operation.type !== 'set.selection') {
-        // `transform range decorations` reads the editor snapshot
-        // synchronously and needs the pre-apply tree (removed nodes must
-        // still be present to resolve document order) — hence the
-        // `before` phase.
-        sendBack({
-          type: 'engine operation',
-          operation: event.operation,
-          origin: hasRemoteFrame(event.context) ? 'remote' : 'local',
-        })
-      }
-    },
-    {phase: 'before'},
-  )
+  const editorEngine = input.editorEngine
+
+  return subscribeToSteps(editorEngine, (event) => {
+    if (event.operation.type === 'set.selection') {
+      return
+    }
+
+    sendBack({
+      type: 'engine operation',
+      operation: event.operation,
+      steps: event.steps,
+      // Whether the operation touched a decoration's content is read from
+      // the document it was applied to.
+      beforeSnapshot: {
+        context: {
+          ...editorEngine.snapshot.context,
+          value: event.beforeValue,
+        },
+        indexMap: editorEngine.snapshot.indexMap,
+      },
+      origin: hasRemoteFrame(editorEngine.applyContext) ? 'remote' : 'local',
+    })
+  })
 }
 
 export type DecoratedRange = Range & {
@@ -390,7 +399,7 @@ function reconcileRegisteredSource(
 
 /**
  * A range can carry extra own keys (`backward`, from a captured editor
- * selection) that a live, edit-adjusted range never does: `transformRange`
+ * selection) that a live, edit-adjusted range never does: `mapRangeThroughSteps`
  * always returns a plain `{anchor, focus}`. Comparing whole objects would
  * treat that extra key as a deliberate re-anchor, snapping a moved
  * decoration back to its config position or reviving a tombstoned one onto
@@ -405,9 +414,9 @@ function hasSameAnchorAndFocus(
 
 function movePropDecoratedRanges(
   decoratedRanges: Array<DecoratedRange>,
-  operation: EngineOperation,
+  steps: ReadonlyArray<Step>,
   origin: 'local' | 'remote',
-  snapshotContext: PortableTextEditorEngine['snapshot']['context'],
+  beforeSnapshot: TraversalSnapshot,
 ): Array<DecoratedRange> {
   const next: Array<DecoratedRange> = []
 
@@ -424,10 +433,10 @@ function movePropDecoratedRanges(
       continue
     }
 
-    const newRange = transformRange(
+    const newRange = mapRangeThroughSteps(
       currentSelection,
-      operation,
-      snapshotContext,
+      steps,
+      beforeSnapshot.context,
     )
 
     if (
@@ -458,14 +467,14 @@ function movePropDecoratedRanges(
  * A `set`/`unset`/`insert` touches `range` when it targets a node inside
  * it. `insert.text`/`remove.text` touch when the affected span overlaps
  * `range`'s content: an insertion exactly at `range`'s own start/end
- * offset doesn't touch it (matching `transformRange`'s affinity), but a
+ * offset doesn't touch it (matching `mapRangeThroughSteps`'s affinity), but a
  * removal reaching into `range` from either side does. A collapsed
  * `range` never touches, regardless of operation type.
  */
 function operationTouchesRange(
   operation: EngineOperation,
   range: NonNullable<EditorSelection>,
-  editorEngine: PortableTextEditorEngine,
+  snapshot: TraversalSnapshot,
 ): boolean {
   if (isCollapsedRange(range)) {
     return false
@@ -474,7 +483,7 @@ function operationTouchesRange(
   switch (operation.type) {
     case 'insert.text':
     case 'remove.text': {
-      const root = {value: editorEngine.snapshot.context.value}
+      const root = snapshot.context
       const [start, end] = rangeEdges(range, root)
       const target = {path: operation.path, offset: operation.offset}
       const touchedEnd =
@@ -492,7 +501,6 @@ function operationTouchesRange(
     case 'set':
     case 'unset':
     case 'insert': {
-      const snapshot = editorEngine.snapshot
       const walk = walkPath(snapshot, operation.path)
 
       if (walk.status !== 'found' || walk.rest.length === 0) {
@@ -544,8 +552,9 @@ function holdsEdge(
 function moveRegisteredDecoratedRanges(
   decoratedRanges: Array<DecoratedRange>,
   operation: EngineOperation,
+  steps: ReadonlyArray<Step>,
   origin: 'local' | 'remote',
-  editorEngine: PortableTextEditorEngine,
+  beforeSnapshot: TraversalSnapshot,
   deadSelections: Map<string, EditorSelection>,
 ): {
   decoratedRanges: Array<DecoratedRange>
@@ -558,25 +567,20 @@ function moveRegisteredDecoratedRanges(
     const liveRangeDecoration = decoratedRange.rangeDecoration as Decoration
     const currentRange = liveRangeDecoration.range
 
-    const newRange = transformRange(
+    const newRange = mapRangeThroughSteps(
       currentRange,
-      operation,
-      editorEngine.snapshot.context,
+      steps,
+      beforeSnapshot.context,
     )
-
-    const killedByCollapse =
-      newRange !== null &&
-      isCollapsedRange(newRange) &&
-      !isCollapsedRange(currentRange)
 
     const contentTouched = operationTouchesRange(
       operation,
       currentRange,
-      editorEngine,
+      beforeSnapshot,
     )
     const clonedCurrentRange = cloneRange(currentRange)
 
-    if (newRange === null || killedByCollapse) {
+    if (newRange === null) {
       mappings.push({
         id: liveRangeDecoration.id,
         previousRange: clonedCurrentRange,
@@ -669,6 +673,8 @@ export const rangeDecorationsMachine = setup({
       | {
           type: 'engine operation'
           operation: EngineOperation
+          steps: ReadonlyArray<Step>
+          beforeSnapshot: TraversalSnapshot
           origin: 'local' | 'remote'
         },
   },
@@ -854,8 +860,9 @@ export const rangeDecorationsMachine = setup({
           const result = moveRegisteredDecoratedRanges(
             source.decoratedRanges,
             event.operation,
+            event.steps,
             event.origin,
-            context.editorEngine,
+            event.beforeSnapshot,
             source.deadSelections,
           )
           source.decoratedRanges = result.decoratedRanges
@@ -868,9 +875,9 @@ export const rangeDecorationsMachine = setup({
         } else {
           source.decoratedRanges = movePropDecoratedRanges(
             source.decoratedRanges,
-            event.operation,
+            event.steps,
             event.origin,
-            context.editorEngine.snapshot.context,
+            event.beforeSnapshot,
           )
         }
       }

@@ -1,4 +1,3 @@
-import type {TextDirection} from '../types/types'
 import type {Path} from './path'
 
 /**
@@ -12,14 +11,3 @@ export interface Point {
   path: Path
   offset: number
 }
-
-export interface PointTransformOptions {
-  affinity?: TextDirection | null
-}
-
-/**
- * `PointEntry` objects are returned when iterating over `Point` objects that
- * belong to a range.
- */
-
-export type PointEntry = [Point, 'anchor' | 'focus']

@@ -1498,7 +1498,94 @@ describe('registerDecorations: onMapped and getDecorations', () => {
     expect(mappings[0].newRange).not.toBe(mappings[0].previousRange)
   })
 
-  test('Scenario: newRange keeps the previousRange reference when a same-length edit touches content without moving either endpoint', async () => {
+  test('Scenario: a repair triggered by a remote patch reports a remote origin', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const bazSpanKey = keyGenerator()
+    const fooSpanPath = [{_key: blockKey}, 'children', {_key: fooSpanKey}]
+    const bazSpanPath = [{_key: blockKey}, 'children', {_key: bazSpanKey}]
+
+    const onMapped = vi.fn()
+    const render = (props: DecorationRenderProps) => (
+      <span>{props.children}</span>
+    )
+    const range = {
+      anchor: {path: fooSpanPath, offset: 1},
+      focus: {path: bazSpanPath, offset: 2},
+    }
+
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      initialValue: [
+        {
+          _type: 'block',
+          _key: blockKey,
+          children: [
+            {_type: 'span', _key: fooSpanKey, text: 'foo', marks: []},
+            {_type: 'span', _key: bazSpanKey, text: 'baz', marks: ['em']},
+          ],
+          markDefs: [],
+        },
+      ],
+      schemaDefinition: defineSchema({
+        decorators: [{name: 'strong'}, {name: 'em'}],
+      }),
+    })
+
+    editor.registerDecorations({
+      decorations: [{id: 'a', type: 'range', render, range}],
+      onMapped,
+    })
+
+    editor.send({
+      type: 'apply',
+      patches: [
+        {
+          type: 'insert',
+          path: fooSpanPath,
+          position: 'after',
+          items: [
+            {_type: 'span', _key: fooSpanKey, text: 'bar', marks: ['strong']},
+          ],
+          origin: 'remote',
+        },
+      ],
+    })
+
+    await vi.waitFor(() => {
+      expect(toTextspec(editor.getSnapshot().context)).toEqual(
+        'B: foo[strong:bar][em:baz]',
+      )
+    })
+
+    expect(onMapped.mock.calls).toEqual([
+      [
+        [
+          {
+            id: 'a',
+            previousRange: range,
+            newRange: range,
+            contentTouched: true,
+            origin: 'remote',
+          },
+        ],
+      ],
+      [
+        [
+          {
+            id: 'a',
+            previousRange: range,
+            newRange: range,
+            contentTouched: true,
+            origin: 'remote',
+          },
+        ],
+      ],
+    ])
+  })
+
+  test('Scenario: newRange keeps the previousRange reference when an edit touches content without moving either endpoint', async () => {
     const keyGenerator = createTestKeyGenerator()
     const blockKey = keyGenerator()
     const spanKey = keyGenerator()
@@ -1535,8 +1622,8 @@ describe('registerDecorations: onMapped and getDecorations', () => {
       patches: [
         {
           type: 'set',
-          path: [{_key: blockKey}, 'children', {_key: spanKey}, 'text'],
-          value: 'ABCDEF',
+          path: [{_key: blockKey}, 'children', {_key: spanKey}, 'marks'],
+          value: ['strong'],
         },
       ],
     })

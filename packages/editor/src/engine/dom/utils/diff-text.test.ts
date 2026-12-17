@@ -18,7 +18,11 @@ import {inTestChange} from '../../core/change.test-utils'
 import {createEditor} from '../../create-editor'
 import type {Path} from '../../interfaces/path'
 import {withDOM} from '../plugin/with-dom'
-import {transformPendingPoint} from './diff-text'
+import {
+  transformPendingPoint,
+  transformPendingRange,
+  transformTextDiff,
+} from './diff-text'
 
 const schema = compileSchema(
   defineSchema({
@@ -73,48 +77,45 @@ describe.each([
     ]
 
     expect(
-      transformPendingPoint(
-        editor,
-        {path: spanPath, offset: 3},
-        {type: 'set', path: [...spanPath, 'text'], value: 'foo'},
-      ),
+      transformPendingPoint(editor, {path: spanPath, offset: 3}, [
+        {type: 'remove.text', path: spanPath, offset: 0, length: 9},
+        {type: 'insert.text', path: spanPath, offset: 0, length: 3},
+      ]),
     ).toEqual({path: spanPath, offset: 0})
   })
 
-  test('a caret after a pending deletion stays at the deletion when a children replacement shrinks the span', () => {
+  test('a caret after a pending deletion is dropped when a children replacement removes its span, even when the key comes back', () => {
     const {editor, blockPath, spanPath, spanKey} = setUp(wrap)
     editor.pendingDiffs = [
       {id: 0, path: spanPath, diff: {start: 0, end: 6, text: ''}},
     ]
 
     expect(
-      transformPendingPoint(
-        editor,
-        {path: spanPath, offset: 3},
+      transformPendingPoint(editor, {path: spanPath, offset: 3}, [
         {
-          type: 'set',
-          path: [...blockPath, 'children'],
-          value: [
-            {_type: schema.span.name, _key: spanKey, text: 'foo', marks: []},
-          ],
+          type: 'remove',
+          path: spanPath,
+          nearest: {
+            path: [...blockPath, 'children', {_key: spanKey}],
+            offset: 0,
+          },
         },
-      ),
-    ).toEqual({path: spanPath, offset: 0})
+      ]),
+    ).toEqual(null)
   })
 
-  test('a caret after a pending insertion stays after the insertion when a text set shrinks the span', () => {
+  test('a caret after a pending insertion stays after the insertion when a text set replaces the span text', () => {
     const {editor, spanPath} = setUp(wrap)
     editor.pendingDiffs = [
       {id: 0, path: spanPath, diff: {start: 9, end: 9, text: 'bar'}},
     ]
 
     expect(
-      transformPendingPoint(
-        editor,
-        {path: spanPath, offset: 12},
-        {type: 'set', path: [...spanPath, 'text'], value: 'foo'},
-      ),
-    ).toEqual({path: spanPath, offset: 6})
+      transformPendingPoint(editor, {path: spanPath, offset: 12}, [
+        {type: 'remove.text', path: spanPath, offset: 0, length: 9},
+        {type: 'insert.text', path: spanPath, offset: 0, length: 3},
+      ]),
+    ).toEqual({path: spanPath, offset: 3})
   })
 })
 
@@ -202,6 +203,133 @@ describe.each([
     )
 
     expect(editor.pendingAction).toEqual(null)
+  })
+
+  test('a pending selection and action inside a pending insertion survive an earlier removal', () => {
+    const {editor, spanPath} = setUpEngine(wrap)
+    editor.pendingDiffs = [
+      {id: 0, path: spanPath, diff: {start: 3, end: 3, text: 'qux'}},
+    ]
+    editor.pendingSelection = {
+      anchor: {path: spanPath, offset: 4},
+      focus: {path: spanPath, offset: 5},
+    }
+    const run = () => {}
+    editor.pendingAction = {
+      at: {
+        anchor: {path: spanPath, offset: 4},
+        focus: {path: spanPath, offset: 5},
+      },
+      run,
+    }
+
+    inTestChange(editor, () =>
+      editor.apply({
+        type: 'remove.text',
+        path: spanPath,
+        offset: 0,
+        text: 'fo',
+      }),
+    )
+
+    expect(editor.pendingDiffs).toEqual([
+      {id: 0, path: spanPath, diff: {start: 1, end: 1, text: 'qux'}},
+    ])
+    expect(editor.pendingSelection).toEqual({
+      anchor: {path: spanPath, offset: 2},
+      focus: {path: spanPath, offset: 3},
+    })
+    expect(editor.pendingAction).toEqual({
+      at: {
+        anchor: {path: spanPath, offset: 2},
+        focus: {path: spanPath, offset: 3},
+      },
+      run,
+    })
+  })
+})
+
+describe.each([
+  {depth: 'at the root', wrap: atRoot},
+  {depth: 'inside a callout', wrap: inCallout},
+])(`${transformPendingRange.name} $depth`, ({wrap}) => {
+  test('a range whose text is all removed is gone', () => {
+    const {editor, spanPath} = setUp(wrap)
+
+    expect(
+      transformPendingRange(
+        editor,
+        {
+          anchor: {path: spanPath, offset: 1},
+          focus: {path: spanPath, offset: 2},
+        },
+        [{type: 'remove.text', path: spanPath, offset: 0, length: 9}],
+      ),
+    ).toEqual(null)
+  })
+
+  test('a range stays gone when the same batch inserts text again', () => {
+    const {editor, spanPath} = setUp(wrap)
+
+    expect(
+      transformPendingRange(
+        editor,
+        {
+          anchor: {path: spanPath, offset: 1},
+          focus: {path: spanPath, offset: 2},
+        },
+        [
+          {type: 'remove.text', path: spanPath, offset: 0, length: 9},
+          {type: 'insert.text', path: spanPath, offset: 0, length: 3},
+        ],
+      ),
+    ).toEqual(null)
+  })
+
+  test('a range that only loses part of its text survives', () => {
+    const {editor, spanPath} = setUp(wrap)
+
+    expect(
+      transformPendingRange(
+        editor,
+        {
+          anchor: {path: spanPath, offset: 3},
+          focus: {path: spanPath, offset: 6},
+        },
+        [{type: 'remove.text', path: spanPath, offset: 0, length: 4}],
+      ),
+    ).toEqual({
+      anchor: {path: spanPath, offset: 0},
+      focus: {path: spanPath, offset: 2},
+    })
+  })
+})
+
+describe(`${transformTextDiff.name}`, () => {
+  const path: Path = [{_key: createTestKeyGenerator()()}]
+
+  test('a removal covering the whole target range drops the diff', () => {
+    expect(
+      transformTextDiff({id: 0, path, diff: {start: 1, end: 2, text: 'bar'}}, [
+        {type: 'remove.text', path, offset: 0, length: 9},
+      ]),
+    ).toEqual(null)
+  })
+
+  test('a removal covering the start of the target range clamps it', () => {
+    expect(
+      transformTextDiff({id: 0, path, diff: {start: 3, end: 6, text: 'bar'}}, [
+        {type: 'remove.text', path, offset: 0, length: 4},
+      ]),
+    ).toEqual({id: 0, path, diff: {start: 0, end: 2, text: 'bar'}})
+  })
+
+  test('a removal covering the end of the target range clamps it', () => {
+    expect(
+      transformTextDiff({id: 0, path, diff: {start: 3, end: 6, text: 'bar'}}, [
+        {type: 'remove.text', path, offset: 4, length: 5},
+      ]),
+    ).toEqual({id: 0, path, diff: {start: 3, end: 4, text: 'bar'}})
   })
 })
 
