@@ -7,7 +7,6 @@ import {
   textBlockDepthsContainers,
   textBlockDepthsSchemaDefinition,
 } from '../../../test-utils/text-block-depths'
-import {subscribeIndexMaps} from '../../editor/subscriber.index-maps'
 import {withRemoteChanges} from '../../engine-plugins/engine-plugin.remote-changes'
 import {buildIndexMaps} from '../../internal-utils/build-index-maps'
 import {IndexMap} from '../../internal-utils/index-map'
@@ -2025,7 +2024,6 @@ describe(`${apply.name} repairing a duplicate key in a sibling group verified as
       {_type: 'image', _key: fooKey},
       {_type: 'image', _key: barKey},
     ])
-    subscribeIndexMaps(editor.snapshot.context, editor)
     inTestChange(editor, () => normalize(editor, {force: true}))
     expect([...editor.verifiedUniqueChildGroups]).toEqual([''])
 

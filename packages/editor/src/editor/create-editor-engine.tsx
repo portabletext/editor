@@ -10,7 +10,7 @@ import type {PortableTextEditorEngine} from '../types/editor-engine'
 import type {EditorActor} from './editor-machine'
 import {setupRemotePatches} from './remote-patches'
 import {subscribeHistory} from './subscriber.history'
-import {subscribeIndexMaps} from './subscriber.index-maps'
+import {subscribeNormalizationLog} from './subscriber.normalization-log'
 import {subscribePatchGeneration} from './subscriber.patch-generation'
 
 type EditorEngineConfig = {
@@ -87,7 +87,7 @@ export function createEditorEngine(
     editorActor: config.editorActor,
   })
 
-  subscribeIndexMaps(context, editorEngine)
+  subscribeNormalizationLog(editorEngine)
   subscribePatchGeneration({
     editorActor: config.editorActor,
     editor: editorEngine,

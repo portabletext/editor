@@ -8,6 +8,7 @@ import {isCollapsedRange} from '../range/is-collapsed-range'
 import type {WithEditorFirstArg} from '../utils/types'
 import {applyOperation} from './apply-operation'
 import {assertChangeOpen, getChangePosition, recordApply} from './change'
+import {maintainIndexMaps} from './maintain-index-maps'
 import {createOperationEvent, emitOperationEvent} from './operation-channel'
 import {resolveOperationTarget} from './operation-target'
 import {deliverSteps} from './step-channel'
@@ -33,6 +34,11 @@ export const apply: WithEditorFirstArg<Editor['apply']> = (editor, op) => {
   // reads the final op.node._key (apply-operation may re-key nodes to
   // resolve duplicate keys, mutating op.node in place).
   const steps = applyOperation(editor, op, target)
+
+  // Before step listeners and normalization read them, so a lookup or a
+  // duplicate-key check made from either sees the document this operation
+  // wrote.
+  maintainIndexMaps(editor, op, operationEvent.beforeValue)
 
   // Before normalization, so repair operations map positions that already
   // followed this operation.
