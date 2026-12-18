@@ -94,6 +94,16 @@ export interface PortableTextEditorEngine extends DOMEditor {
    * as unpersisted rather than as proof the field survived.
    */
   valueUnsetEmitted: boolean
+  /**
+   * The `key` of the latest keydown the editor received. Read on iOS to tell
+   * a held Shift from the Shift iOS reports on Return after auto-capitalising.
+   */
+  previousKeyDownKey: string | undefined
+  /**
+   * Whether the first Return of the current iOS key run counted as Shift.
+   * Auto-repeated Return keydowns reuse it.
+   */
+  heldReturnShifted: boolean | undefined
   isPatching: boolean
   isPerformingBehaviorOperation: boolean
   withHistory: boolean

@@ -14,6 +14,7 @@ import {
   type TextareaHTMLAttributes,
 } from 'react'
 import {DOMEditor} from '../engine/dom/plugin/dom-editor'
+import {IS_IOS} from '../engine/dom/utils/environment'
 import {start} from '../engine/editor/start'
 import {
   Editable as EngineEditable,
@@ -299,6 +300,14 @@ export const PortableTextEditable = forwardRef<
     rangeDecorationsActor,
     (s) => s.context.decorate?.fn,
   )
+
+  useEffect(() => {
+    if (readOnly) {
+      // Keydowns while read-only never reach the editor, so the remembered
+      // key would be stale when editing resumes.
+      forgetPreviousKeyDown(editorEngine)
+    }
+  }, [readOnly, editorEngine])
 
   useEffect(() => {
     rangeDecorationsActor.send({
@@ -639,6 +648,8 @@ export const PortableTextEditable = forwardRef<
 
   const handleOnBlur: FocusEventHandler<HTMLDivElement> = useCallback(
     (event) => {
+      forgetPreviousKeyDown(editorEngine)
+
       if (onBlur) {
         onBlur(event)
       }
@@ -646,7 +657,7 @@ export const PortableTextEditable = forwardRef<
         relay.send({type: 'blurred', event})
       }
     },
-    [relay, onBlur],
+    [relay, onBlur, editorEngine],
   )
 
   const handleOnBeforeInput = useCallback(
@@ -660,6 +671,8 @@ export const PortableTextEditable = forwardRef<
 
   const handleKeyDown = useCallback(
     (event: KeyboardEvent<HTMLDivElement>) => {
+      const shiftKey = recordKeyDown(editorEngine, event)
+
       if (props.onKeyDown) {
         props.onKeyDown(event)
       }
@@ -671,6 +684,7 @@ export const PortableTextEditable = forwardRef<
           portableTextEditor,
           hotkeys: hotkeys ?? {},
           event,
+          shiftKey,
         })
       }
 
@@ -685,7 +699,7 @@ export const PortableTextEditable = forwardRef<
               altKey: event.altKey,
               ctrlKey: event.ctrlKey,
               metaKey: event.metaKey,
-              shiftKey: event.shiftKey,
+              shiftKey,
             },
           },
           editor: editorEngine,
@@ -1072,6 +1086,43 @@ export const PortableTextEditable = forwardRef<
 })
 
 PortableTextEditable.displayName = 'ForwardRef(PortableTextEditable)'
+
+function recordKeyDown(
+  editorEngine: {
+    previousKeyDownKey: string | undefined
+    heldReturnShifted: boolean | undefined
+  },
+  event: KeyboardEvent<HTMLDivElement>,
+) {
+  const previousKey = editorEngine.previousKeyDownKey
+  editorEngine.previousKeyDownKey = event.key
+
+  if (IS_IOS && event.key === 'Enter') {
+    // iOS reports Shift held on Return when it auto-capitalises, without a
+    // Shift keydown. Only a Shift keydown right before Return is the user.
+    // A held Return repeats with `previousKey` set to Return, so repeats
+    // keep the decision made for the first Return of the run.
+    if (event.repeat && editorEngine.heldReturnShifted !== undefined) {
+      return editorEngine.heldReturnShifted
+    }
+
+    const shifted = event.shiftKey && previousKey === 'Shift'
+    editorEngine.heldReturnShifted = shifted
+    return shifted
+  }
+
+  editorEngine.heldReturnShifted = undefined
+
+  return event.shiftKey
+}
+
+function forgetPreviousKeyDown(editorEngine: {
+  previousKeyDownKey: string | undefined
+  heldReturnShifted: boolean | undefined
+}) {
+  editorEngine.previousKeyDownKey = undefined
+  editorEngine.heldReturnShifted = undefined
+}
 
 function noop() {
   return undefined

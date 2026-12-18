@@ -79,6 +79,8 @@ export function createEditorEngine(
   editor.placeholderKey = placeholderBlock._key
   editor.lastSyncedValue = undefined
   editor.valueUnsetEmitted = false
+  editor.previousKeyDownKey = undefined
+  editor.heldReturnShifted = undefined
   editor.isPatching = true
   editor.isPerformingBehaviorOperation = false
   editor.withHistory = true

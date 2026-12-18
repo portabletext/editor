@@ -18,15 +18,29 @@ export function performHotkey({
   portableTextEditor,
   hotkeys,
   event,
+  shiftKey,
 }: {
   editor: Editor
   editorActor: EditorActor
   event: KeyboardEvent<HTMLDivElement>
   portableTextEditor: PortableTextEditor
   hotkeys: HotkeyOptions
+  /**
+   * Matched instead of `event.shiftKey`. Commands still receive `event`.
+   */
+  shiftKey: boolean
 }) {
   if (editorActor.getSnapshot().matches({'edit mode': 'read only'})) {
     return
+  }
+
+  const hotkeyEvent = {
+    key: event.nativeEvent.key,
+    keyCode: event.nativeEvent.keyCode,
+    altKey: event.nativeEvent.altKey,
+    ctrlKey: event.nativeEvent.ctrlKey,
+    metaKey: event.nativeEvent.metaKey,
+    shiftKey,
   }
 
   Object.keys(hotkeys).forEach((cat) => {
@@ -36,7 +50,7 @@ export function performHotkey({
           throw new Error(`The hotkey ${hotkey} is reserved!`)
         }
 
-        if (isHotkey(hotkey, event.nativeEvent)) {
+        if (isHotkey(hotkey, hotkeyEvent)) {
           event.preventDefault()
           const possibleMark = hotkeys[cat]
 
@@ -64,7 +78,7 @@ export function performHotkey({
           throw new Error(`The hotkey ${hotkey} is reserved!`)
         }
 
-        if (isHotkey(hotkey, event.nativeEvent)) {
+        if (isHotkey(hotkey, hotkeyEvent)) {
           const possibleCommand = hotkeys[cat]
 
           if (possibleCommand) {

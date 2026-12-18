@@ -31,7 +31,7 @@ afterAll(async () => {
 })
 
 describe.skipIf(!isChromium)('Enter keydown on iOS', () => {
-  test.fails('Scenario: Enter reported with Shift but no Shift keydown before it splits the block', async () => {
+  test('Scenario: Enter reported with Shift but no Shift keydown before it splits the block', async () => {
     const {editor, locator, consumerKeydowns, behaviorEvents} =
       await createEditorWithCaretAtEnd()
 
@@ -63,7 +63,7 @@ describe.skipIf(!isChromium)('Enter keydown on iOS', () => {
     ])
   })
 
-  test.fails('Scenario: Enter reported with Shift after a Shift keydown, a blur and a refocus splits the block', async () => {
+  test('Scenario: Enter reported with Shift after a Shift keydown, a blur and a refocus splits the block', async () => {
     const {editor, locator, consumerKeydowns, blurs} =
       await createEditorWithCaretAtEnd()
 
@@ -91,7 +91,7 @@ describe.skipIf(!isChromium)('Enter keydown on iOS', () => {
     ])
   })
 
-  test.fails('Scenario: Enter after Shift and another key splits the block', async () => {
+  test('Scenario: Enter after Shift and another key splits the block', async () => {
     const {editor, locator, consumerKeydowns} =
       await createEditorWithCaretAtEnd()
 
@@ -109,7 +109,7 @@ describe.skipIf(!isChromium)('Enter keydown on iOS', () => {
     ])
   })
 
-  test.fails('Scenario: a legacy shift+enter hotkey does not fire on Enter reported with Shift but no Shift keydown', async () => {
+  test('Scenario: a legacy shift+enter hotkey does not fire on Enter reported with Shift but no Shift keydown', async () => {
     const {editor, locator, hotkeyCalls} = await createEditorWithCaretAtEnd()
 
     dispatchKeydown(locator.element(), {key: 'Enter', shiftKey: true})
