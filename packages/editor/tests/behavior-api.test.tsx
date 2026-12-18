@@ -1,4 +1,5 @@
 import {createTestKeyGenerator, toTextspec} from '@portabletext/test'
+import {getNode} from '@portabletext/traversal'
 import {describe, expect, onTestFinished, test, vi} from 'vitest'
 import {userEvent} from 'vitest/browser'
 import {defineSchema, type EditorEmittedEvent} from '../src'
@@ -8163,4 +8164,76 @@ describe('Snapshot leak surface', () => {
       'value',
     ])
   })
+})
+
+test('Scenario: a Behavior group sees an inserted keyless node keyed before its next action', async () => {
+  const keyGenerator = createTestKeyGenerator()
+  const blockKey = keyGenerator()
+  const spanKey = keyGenerator()
+  const seen: Array<ReturnType<typeof getNode>> = []
+  const {editor} = await createTestEditor({
+    keyGenerator,
+    schemaDefinition: defineSchema({blockObjects: [{name: 'image'}]}),
+    initialValue: [
+      {
+        _key: blockKey,
+        _type: 'block',
+        children: [{_key: spanKey, _type: 'span', text: 'foo', marks: []}],
+        markDefs: [],
+        style: 'normal',
+      },
+    ],
+    children: (
+      <BehaviorPlugin
+        behaviors={[
+          defineBehavior({
+            on: 'custom.validity',
+            actions: [
+              () => [
+                raise({
+                  type: 'insert',
+                  at: [0],
+                  position: 'after',
+                  value: {_type: 'image'} as never,
+                }),
+                raise({type: 'custom.validity.follow'}),
+              ],
+            ],
+          }),
+          defineBehavior({
+            on: 'custom.validity.follow',
+            actions: [
+              ({snapshot}) => {
+                const entry = getNode(snapshot, [1])
+                seen.push(entry)
+                return entry
+                  ? [
+                      execute({
+                        type: 'set',
+                        at: [...entry.path, 'title'],
+                        value: 'bar',
+                      }),
+                    ]
+                  : []
+              },
+            ],
+          }),
+        ]}
+      />
+    ),
+  })
+  editor.send({type: 'custom.validity'})
+  expect(editor.getSnapshot().context.value).toEqual([
+    {
+      _key: blockKey,
+      _type: 'block',
+      children: [{_key: spanKey, _type: 'span', text: 'foo', marks: []}],
+      markDefs: [],
+      style: 'normal',
+    },
+    {_key: 'k4', _type: 'image', title: 'bar'},
+  ])
+  expect(seen).toEqual([
+    {node: {_key: 'k4', _type: 'image'}, path: [{_key: 'k4'}]},
+  ])
 })

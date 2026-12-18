@@ -439,3 +439,75 @@ test('keyless inserts in one batch are keyed in document order', () => {
     },
   ])
 })
+
+test('a deferred group gives a node a new key when a local write sets its `_key` to an empty string', () => {
+  const keyGenerator = createTestKeyGenerator()
+  const blockKey = keyGenerator()
+  const editor = createBareEditor(
+    [{_key: blockKey, _type: 'image'}],
+    keyGenerator,
+  )
+  inTestChange(editor, () =>
+    withoutNormalizing(editor, () => {
+      editor.apply({
+        type: 'set',
+        path: [{_key: blockKey}, '_key'],
+        value: '',
+      })
+      expect(editor.snapshot.context.value).toEqual([
+        {_key: 'k1', _type: 'image'},
+      ])
+    }),
+  )
+})
+
+test('a deferred group fills the text of an inserted span before a later text edit', () => {
+  const keyGenerator = createTestKeyGenerator()
+  const blockKey = keyGenerator()
+  const spanKey = keyGenerator()
+  const insertedSpanKey = keyGenerator()
+  const editor = createBareEditor(
+    [
+      {
+        _key: blockKey,
+        _type: 'block',
+        children: [{_key: spanKey, _type: 'span', text: 'foo', marks: []}],
+        markDefs: [],
+        style: 'normal',
+      },
+    ],
+    keyGenerator,
+  )
+  inTestChange(editor, () =>
+    withoutNormalizing(editor, () => {
+      editor.apply({
+        type: 'insert',
+        path: [{_key: blockKey}, 'children', {_key: spanKey}],
+        position: 'after',
+        node: {
+          _key: insertedSpanKey,
+          _type: 'span',
+          marks: ['strong'],
+        } as never,
+      })
+      editor.apply({
+        type: 'insert.text',
+        path: [{_key: blockKey}, 'children', {_key: insertedSpanKey}],
+        offset: 0,
+        text: 'bar',
+      })
+    }),
+  )
+  expect(editor.snapshot.context.value).toEqual([
+    {
+      _key: blockKey,
+      _type: 'block',
+      children: [
+        {_key: spanKey, _type: 'span', text: 'foo', marks: []},
+        {_key: insertedSpanKey, _type: 'span', text: 'bar', marks: ['strong']},
+      ],
+      markDefs: [],
+      style: 'normal',
+    },
+  ])
+})
