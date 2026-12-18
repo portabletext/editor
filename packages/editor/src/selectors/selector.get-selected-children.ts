@@ -1,14 +1,10 @@
 import {isSpan, type PortableTextChild} from '@portabletext/schema'
-import {
-  getNode,
-  getNodes,
-  isInline,
-  isKeyedSegment,
-} from '@portabletext/traversal'
+import {getNode, getNodes, isInline} from '@portabletext/traversal'
 import type {EditorSelector} from '../editor/editor-selector'
 import type {Path} from '../engine/interfaces/path'
 import {getSelectionEndPoint} from '../utils/util.get-selection-end-point'
 import {getSelectionStartPoint} from '../utils/util.get-selection-start-point'
+import {isEqualPaths} from '../utils/util.is-equal-paths'
 
 type SelectedChild<TChild extends PortableTextChild = PortableTextChild> = {
   node: TChild
@@ -42,8 +38,10 @@ export function getSelectedChildren<
       return []
     }
 
-    const startChildKey = startPoint.path.findLast(isKeyedSegment)?._key
-    const endChildKey = endPoint.path.findLast(isKeyedSegment)?._key
+    // Selection paths may address blocks by index, while traversal yields
+    // keyed paths, so compare against the resolved paths of the endpoints.
+    const startPath = getNode(snapshot, startPoint.path)?.path
+    const endPath = getNode(snapshot, endPoint.path)?.path
 
     const result: Array<SelectedChild<TChild>> = []
 
@@ -51,15 +49,16 @@ export function getSelectedChildren<
     // the common case for collapsed selections and intra-span selections
     // - resolve that child directly instead of walking the range.
     if (
-      startChildKey &&
-      startChildKey === endChildKey &&
-      isInline(snapshot, startPoint.path)
+      startPath &&
+      endPath &&
+      isEqualPaths(startPath, endPath) &&
+      isInline(snapshot, startPath)
     ) {
-      const node = getNode(snapshot, startPoint.path)
+      const node = getNode(snapshot, startPath)
       if (node) {
         const child = node.node as PortableTextChild
         let skip = false
-        if (child._key === startChildKey && isSpan(snapshot.context, child)) {
+        if (isSpan(snapshot.context, child)) {
           if (startPoint.offset >= child.text.length) {
             skip = true
           }
@@ -83,13 +82,21 @@ export function getSelectedChildren<
 
       // Skip the start child when the selection begins exactly at its end
       // and skip the end child when the selection ends exactly at its start.
-      if (child._key === startChildKey && isSpan(snapshot.context, child)) {
+      if (
+        startPath &&
+        isEqualPaths(entry.path, startPath) &&
+        isSpan(snapshot.context, child)
+      ) {
         if (startPoint.offset >= child.text.length) {
           continue
         }
       }
 
-      if (child._key === endChildKey && isSpan(snapshot.context, child)) {
+      if (
+        endPath &&
+        isEqualPaths(entry.path, endPath) &&
+        isSpan(snapshot.context, child)
+      ) {
         if (endPoint.offset <= 0) {
           continue
         }
