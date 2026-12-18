@@ -11,6 +11,7 @@ import {assertChangeOpen, getChangePosition, recordApply} from './change'
 import {maintainIndexMaps} from './maintain-index-maps'
 import {createOperationEvent, emitOperationEvent} from './operation-channel'
 import {resolveOperationTarget} from './operation-target'
+import {repairValidity} from './repair-validity'
 import {deliverSteps} from './step-channel'
 import {updateDirtyPaths} from './update-dirty-paths'
 
@@ -44,9 +45,11 @@ export const apply: WithEditorFirstArg<Editor['apply']> = (editor, op) => {
   // followed this operation.
   deliverSteps(editor, op, steps, operationEvent.beforeValue)
 
-  updateDirtyPaths(editor, getDirtyPaths(editor.snapshot.context, op))
+  const dirtyPaths = getDirtyPaths(editor.snapshot.context, op)
+  updateDirtyPaths(editor, dirtyPaths)
 
   editor.operations.push(op)
+
   normalize(editor, {
     operation: op,
   })
@@ -149,6 +152,12 @@ export const apply: WithEditorFirstArg<Editor['apply']> = (editor, op) => {
   // Emitted last so that, when normalization fixes re-enter `apply`, a fix
   // operation's `after` listeners run before the triggering operation's.
   emitOperationEvent(editor.operationListeners.after, operationEvent)
+
+  // After this operation's listeners, so that history and patch generation
+  // record it ahead of its repairs, in the order a deferred normalization
+  // produces them. Before the next operation of a Behavior group, which runs
+  // with normalization off.
+  repairValidity(editor, {operation: op, target, dirtyPaths})
 
   return true
 }

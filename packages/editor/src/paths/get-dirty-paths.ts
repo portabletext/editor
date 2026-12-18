@@ -28,7 +28,7 @@ import {walkedNode} from './walked-node'
  * the same `_type` is registered with different `arrayField`
  * values under different parents.
  */
-function collectDescendantPaths(
+export function collectDescendantPaths(
   context: {
     schema: EditorSchema
     containers: Containers

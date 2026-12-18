@@ -4,14 +4,34 @@ import {
   type PortableTextBlock,
 } from '@portabletext/schema'
 import {createTestKeyGenerator} from '@portabletext/test'
-import {expect, test} from 'vitest'
+import {getNode} from '@portabletext/traversal'
+import {expect, test, vi} from 'vitest'
 import {createBareEditor} from '../../../test-utils/create-bare-editor.test-util'
+import {buildIndexMaps} from '../../internal-utils/build-index-maps'
+import {IndexMap} from '../../internal-utils/index-map'
 import {defineContainer} from '../../renderers/renderer.types'
 import {resolveContainers} from '../../schema/resolve-containers'
 import {normalize, withoutNormalizing} from '../editor/normalize'
 import type {EngineOperation} from '../interfaces/operation'
 import {inTestChange} from './change.test-utils'
-import {normalizeNode} from './normalize-node'
+import {getSiblings, normalizeNode} from './normalize-node'
+
+vi.mock('@portabletext/traversal', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('@portabletext/traversal')>()
+  return {
+    ...actual,
+    getNode: vi.fn(actual.getNode),
+  }
+})
+
+vi.mock('./normalize-node', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./normalize-node')>()
+  return {
+    ...actual,
+    getSiblings: vi.fn(actual.getSiblings),
+  }
+})
 
 test('a non-object root entry emits only an unset', () => {
   const keyGenerator = createTestKeyGenerator()
@@ -160,6 +180,24 @@ test('a typeless child gets no bracketing span at root', () => {
     },
     {
       type: 'set',
+      path: [{_key: 'k0'}, 'children', {_key: 'k1'}, '_type'],
+      value: 'span',
+      inverse: {
+        type: 'unset',
+        path: [{_key: 'k0'}, 'children', {_key: 'k1'}, '_type'],
+      },
+    },
+    {
+      type: 'set',
+      path: [{_key: 'k0'}, 'children', {_key: 'k1'}, 'marks'],
+      value: [],
+      inverse: {
+        type: 'unset',
+        path: [{_key: 'k0'}, 'children', {_key: 'k1'}, 'marks'],
+      },
+    },
+    {
+      type: 'set',
       path: [{_key: 'k0'}, 'markDefs'],
       value: [],
       inverse: {type: 'unset', path: [{_key: 'k0'}, 'markDefs']},
@@ -220,6 +258,52 @@ test('a typeless child gets no bracketing span in a callout', () => {
     },
     {
       type: 'set',
+      path: [
+        {_key: 'k2'},
+        'content',
+        {_key: 'k0'},
+        'children',
+        {_key: 'k1'},
+        '_type',
+      ],
+      value: 'span',
+      inverse: {
+        type: 'unset',
+        path: [
+          {_key: 'k2'},
+          'content',
+          {_key: 'k0'},
+          'children',
+          {_key: 'k1'},
+          '_type',
+        ],
+      },
+    },
+    {
+      type: 'set',
+      path: [
+        {_key: 'k2'},
+        'content',
+        {_key: 'k0'},
+        'children',
+        {_key: 'k1'},
+        'marks',
+      ],
+      value: [],
+      inverse: {
+        type: 'unset',
+        path: [
+          {_key: 'k2'},
+          'content',
+          {_key: 'k0'},
+          'children',
+          {_key: 'k1'},
+          'marks',
+        ],
+      },
+    },
+    {
+      type: 'set',
       path: [{_key: 'k2'}, 'content', {_key: 'k0'}, 'markDefs'],
       value: [],
       inverse: {
@@ -239,7 +323,7 @@ test('a typeless child gets no bracketing span in a callout', () => {
   ])
 })
 
-test('a keyless insert dirties only its parent', () => {
+test('a keyless insert is keyed and queues the repair writes under its parent', () => {
   const keyGenerator = createTestKeyGenerator()
   const blockKey = keyGenerator()
   const spanKey = keyGenerator()
@@ -278,7 +362,12 @@ test('a keyless insert dirties only its parent', () => {
         position: 'after',
       })
 
-      expect(editor.dirtyPaths).toEqual([[]])
+      expect(editor.dirtyPaths).toEqual([
+        [],
+        [{_key: 'k2'}, 'children', 0],
+        [{_key: 'k2'}],
+        [{_key: 'k2'}, 'children', {_key: 'k3'}],
+      ])
     }),
   )
 })
@@ -316,12 +405,14 @@ test('a first key dirties the keyed path and its subtree', () => {
         [{_key: 'k2'}, 'children', 0],
         [{_key: 'k2'}, 'children', 1],
         [{_key: 'k2'}],
+        [{_key: 'k2'}, 'children', {_key: 'k2'}],
+        [{_key: 'k2'}, 'children', {_key: 'k3'}],
       ])
     }),
   )
 })
 
-test('keyless inserts in one batch are keyed in document order', () => {
+test('keyless inserts in one batch are keyed in the order they were applied', () => {
   const keyGenerator = createTestKeyGenerator()
   const blockKey = keyGenerator()
   const spanKey = keyGenerator()
@@ -392,12 +483,6 @@ test('keyless inserts in one batch are keyed in document order', () => {
   expect(operations).toEqual([
     {
       type: 'set',
-      path: [2, '_key'],
-      value: 'k3',
-      inverse: {type: 'unset', path: [2, '_key']},
-    },
-    {
-      type: 'set',
       path: [1, '_key'],
       value: 'k2',
       inverse: {type: 'unset', path: [1, '_key']},
@@ -405,14 +490,20 @@ test('keyless inserts in one batch are keyed in document order', () => {
     {
       type: 'set',
       path: [{_key: 'k2'}, 'children', 0, '_key'],
-      value: 'k4',
+      value: 'k3',
       inverse: {type: 'unset', path: [{_key: 'k2'}, 'children', 0, '_key']},
     },
     {
       type: 'set',
-      path: [{_key: 'k3'}, 'children', 0, '_key'],
+      path: [1, '_key'],
+      value: 'k4',
+      inverse: {type: 'unset', path: [1, '_key']},
+    },
+    {
+      type: 'set',
+      path: [{_key: 'k4'}, 'children', 0, '_key'],
       value: 'k5',
-      inverse: {type: 'unset', path: [{_key: 'k3'}, 'children', 0, '_key']},
+      inverse: {type: 'unset', path: [{_key: 'k4'}, 'children', 0, '_key']},
     },
   ])
   expect(editor.snapshot.context.value).toEqual([
@@ -425,40 +516,19 @@ test('keyless inserts in one batch are keyed in document order', () => {
     },
     {
       _type: 'block',
-      _key: 'k2',
-      children: [{_type: 'span', _key: 'k4', text: 'bar', marks: []}],
+      _key: 'k4',
+      children: [{_type: 'span', _key: 'k5', text: 'bar', marks: []}],
       markDefs: [],
       style: 'normal',
     },
     {
       _type: 'block',
-      _key: 'k3',
-      children: [{_type: 'span', _key: 'k5', text: 'baz', marks: []}],
+      _key: 'k2',
+      children: [{_type: 'span', _key: 'k3', text: 'baz', marks: []}],
       markDefs: [],
       style: 'normal',
     },
   ])
-})
-
-test('a deferred group gives a node a new key when a local write sets its `_key` to an empty string', () => {
-  const keyGenerator = createTestKeyGenerator()
-  const blockKey = keyGenerator()
-  const editor = createBareEditor(
-    [{_key: blockKey, _type: 'image'}],
-    keyGenerator,
-  )
-  inTestChange(editor, () =>
-    withoutNormalizing(editor, () => {
-      editor.apply({
-        type: 'set',
-        path: [{_key: blockKey}, '_key'],
-        value: '',
-      })
-      expect(editor.snapshot.context.value).toEqual([
-        {_key: 'k1', _type: 'image'},
-      ])
-    }),
-  )
 })
 
 test('a deferred group fills the text of an inserted span before a later text edit', () => {
@@ -511,3 +581,306 @@ test('a deferred group fills the text of an inserted span before a later text ed
     },
   ])
 })
+
+test('a deferred group gives a node a new key when a local write sets its `_key` to an empty string', () => {
+  const keyGenerator = createTestKeyGenerator()
+  const blockKey = keyGenerator()
+  const editor = createBareEditor(
+    [{_key: blockKey, _type: 'image'}],
+    keyGenerator,
+  )
+  inTestChange(editor, () =>
+    withoutNormalizing(editor, () => {
+      editor.apply({
+        type: 'set',
+        path: [{_key: blockKey}, '_key'],
+        value: '',
+      })
+      expect(editor.snapshot.context.value).toEqual([
+        {_key: 'k1', _type: 'image'},
+      ])
+    }),
+  )
+})
+
+test('a typeless keyed block gets its type, and its keyed children get type and text, in one deferred group', () => {
+  const keyGenerator = createTestKeyGenerator()
+  const blockKey = keyGenerator()
+  const spanKey = keyGenerator()
+  const editor = createBareEditor(
+    [
+      {
+        _key: blockKey,
+        _type: 'block',
+        children: [{_key: spanKey, _type: 'span', text: 'foo', marks: []}],
+        markDefs: [],
+        style: 'normal',
+      },
+    ],
+    keyGenerator,
+  )
+  const insertedBlockKey = keyGenerator()
+  const insertedSpanKey = keyGenerator()
+  const insertedSecondSpanKey = keyGenerator()
+  let valueAfterInsert: unknown
+
+  inTestChange(editor, () =>
+    withoutNormalizing(editor, () => {
+      editor.apply({
+        type: 'insert',
+        path: [{_key: blockKey}],
+        position: 'after',
+        node: {
+          _key: insertedBlockKey,
+          children: [
+            {_key: insertedSpanKey},
+            {_key: insertedSecondSpanKey, text: 'bar'},
+          ],
+        } as never,
+      })
+      valueAfterInsert = editor.snapshot.context.value
+    }),
+  )
+
+  expect(valueAfterInsert).toEqual([
+    {
+      _key: blockKey,
+      _type: 'block',
+      children: [{_key: spanKey, _type: 'span', text: 'foo', marks: []}],
+      markDefs: [],
+      style: 'normal',
+    },
+    {
+      _key: insertedBlockKey,
+      _type: 'block',
+      children: [
+        {_key: insertedSpanKey, _type: 'span', text: ''},
+        {_key: insertedSecondSpanKey, _type: 'span', text: 'bar'},
+      ],
+    },
+  ])
+})
+
+test('an undo replay inside a deferred group leaves a keyless insert unrepaired until normalization resumes', () => {
+  const keyGenerator = createTestKeyGenerator()
+  const blockKey = keyGenerator()
+  const spanKey = keyGenerator()
+  const editor = createBareEditor(
+    [
+      {
+        _key: blockKey,
+        _type: 'block',
+        children: [{_key: spanKey, _type: 'span', text: 'foo', marks: []}],
+        markDefs: [],
+        style: 'normal',
+      },
+    ],
+    keyGenerator,
+  )
+  let valueAfterReplay: unknown
+
+  inTestChange(editor, () =>
+    withoutNormalizing(editor, () => {
+      editor.applyContext.push(Object.freeze({kind: 'undo'}))
+      try {
+        editor.apply({
+          type: 'insert',
+          path: [{_key: blockKey}],
+          position: 'after',
+          node: {_type: 'image', title: 'bar'} as never,
+        })
+        valueAfterReplay = editor.snapshot.context.value
+      } finally {
+        editor.applyContext.pop()
+      }
+    }),
+  )
+
+  expect(valueAfterReplay).toEqual([
+    {
+      _key: blockKey,
+      _type: 'block',
+      children: [{_key: spanKey, _type: 'span', text: 'foo', marks: []}],
+      markDefs: [],
+      style: 'normal',
+    },
+    {_type: 'image', title: 'bar'},
+  ])
+  expect(editor.snapshot.context.value).toEqual([
+    {
+      _key: blockKey,
+      _type: 'block',
+      children: [{_key: spanKey, _type: 'span', text: 'foo', marks: []}],
+      markDefs: [],
+      style: 'normal',
+    },
+    {_key: 'k2', _type: 'image', title: 'bar'},
+  ])
+})
+
+test('a primed index map and unique-group verdict stay correct across a colliding `_key` write in a deferred group', () => {
+  const keyGenerator = createTestKeyGenerator()
+  const firstKey = keyGenerator()
+  const secondKey = keyGenerator()
+  const editor = createBareEditor(
+    [
+      {_key: firstKey, _type: 'image', title: 'foo'},
+      {_key: secondKey, _type: 'image', title: 'bar'},
+    ],
+    keyGenerator,
+  )
+  inTestChange(editor, () => normalize(editor, {force: true}))
+  expect([...editor.verifiedUniqueChildGroups]).toEqual([''])
+  let valueAfterWrite: unknown
+  let verifiedAfterWrite: Array<string> = []
+  let indexMapAfterWrite: Array<[string, number]> = []
+  let freshIndexMap: Array<[string, number]> = []
+  let secondImageEntry: unknown
+
+  inTestChange(editor, () =>
+    withoutNormalizing(editor, () => {
+      editor.apply({
+        type: 'set',
+        path: [{_key: secondKey}, '_key'],
+        value: firstKey,
+      })
+      valueAfterWrite = editor.snapshot.context.value
+      verifiedAfterWrite = [...editor.verifiedUniqueChildGroups]
+      indexMapAfterWrite = [...editor.indexMap].sort()
+      const fresh = new IndexMap()
+      buildIndexMaps(editor.snapshot.context, {indexMap: fresh})
+      freshIndexMap = [...fresh].sort()
+      secondImageEntry = getNode(editor.snapshot, [{_key: 'k2'}])
+    }),
+  )
+
+  expect(valueAfterWrite).toEqual([
+    {_key: firstKey, _type: 'image', title: 'foo'},
+    {_key: 'k2', _type: 'image', title: 'bar'},
+  ])
+  expect(verifiedAfterWrite).toEqual([])
+  expect(indexMapAfterWrite).toEqual([
+    ['[_key=="k0"]', 0],
+    ['[_key=="k2"]', 1],
+  ])
+  expect(indexMapAfterWrite).toEqual(freshIndexMap)
+  expect(secondImageEntry).toEqual({
+    node: {_key: 'k2', _type: 'image', title: 'bar'},
+    path: [{_key: 'k2'}],
+  })
+})
+
+test('the validity pass makes the same node lookups and sibling-array reads for a keystroke in a 10-block and in a 2,000-block document', () => {
+  const reads: Array<{nodes: number; siblings: number}> = []
+
+  for (const blockCount of [10, 2000]) {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKeys = Array.from({length: blockCount}, () => keyGenerator())
+    const spanKeys = Array.from({length: blockCount}, () => keyGenerator())
+    const editor = createBareEditor(
+      blockKeys.map((blockKey, index) => ({
+        _key: blockKey,
+        _type: 'block',
+        children: [
+          {_key: spanKeys[index]!, _type: 'span', text: 'foo', marks: []},
+        ],
+        markDefs: [],
+        style: 'normal',
+      })),
+      keyGenerator,
+    )
+    inTestChange(editor, () =>
+      withoutNormalizing(editor, () => {
+        vi.mocked(getNode).mockClear()
+        vi.mocked(getSiblings).mockClear()
+        editor.apply({
+          type: 'insert.text',
+          path: [
+            {_key: blockKeys[blockCount - 1]!},
+            'children',
+            {_key: spanKeys[blockCount - 1]!},
+          ],
+          offset: 3,
+          text: 'bar',
+        })
+        reads.push({
+          nodes: vi.mocked(getNode).mock.calls.length,
+          siblings: countSiblingsRead(),
+        })
+      }),
+    )
+  }
+
+  expect(reads).toEqual([
+    {nodes: 1, siblings: 0},
+    {nodes: 1, siblings: 0},
+  ])
+})
+
+test('the validity pass makes the same node lookups and sibling-array reads for a three-action group in a 10-block and in a 2,000-block document', () => {
+  const reads: Array<{nodes: number; siblings: number}> = []
+
+  for (const blockCount of [10, 2000]) {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKeys = Array.from({length: blockCount}, () => keyGenerator())
+    const spanKeys = Array.from({length: blockCount}, () => keyGenerator())
+    const editor = createBareEditor(
+      blockKeys.map((blockKey, index) => ({
+        _key: blockKey,
+        _type: 'block',
+        children: [
+          {_key: spanKeys[index]!, _type: 'span', text: 'foo', marks: []},
+        ],
+        markDefs: [],
+        style: 'normal',
+      })),
+      keyGenerator,
+    )
+    const lastBlockKey = blockKeys[blockCount - 1]!
+    const lastSpanKey = spanKeys[blockCount - 1]!
+    const insertedSpanKey = keyGenerator()
+
+    inTestChange(editor, () => {
+      withoutNormalizing(editor, () => {
+        vi.mocked(getNode).mockClear()
+        vi.mocked(getSiblings).mockClear()
+        editor.apply({
+          type: 'insert',
+          path: [{_key: lastBlockKey}, 'children', {_key: lastSpanKey}],
+          position: 'after',
+          node: {_key: insertedSpanKey, _type: 'span', marks: []} as never,
+        })
+        editor.apply({
+          type: 'insert.text',
+          path: [{_key: lastBlockKey}, 'children', {_key: insertedSpanKey}],
+          offset: 0,
+          text: 'bar',
+        })
+        editor.apply({
+          type: 'set',
+          path: [{_key: lastBlockKey}, 'style'],
+          value: 'h1',
+        })
+        reads.push({
+          nodes: vi.mocked(getNode).mock.calls.length,
+          siblings: countSiblingsRead(),
+        })
+      })
+    })
+  }
+
+  expect(reads).toEqual([
+    {nodes: 4, siblings: 0},
+    {nodes: 4, siblings: 0},
+  ])
+})
+
+function countSiblingsRead(): number {
+  return vi
+    .mocked(getSiblings)
+    .mock.results.reduce(
+      (total, result) =>
+        total + (result.type === 'return' ? (result.value?.length ?? 0) : 0),
+      0,
+    )
+}
