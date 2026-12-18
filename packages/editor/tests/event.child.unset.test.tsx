@@ -371,17 +371,17 @@ describe('event.child.unset', () => {
           type: 'unset',
           path: [{_key: blockKey}, 'children', {_key: 'k4'}, 'text'],
         },
-        {
-          origin: 'local',
-          type: 'unset',
-          path: [{_key: blockKey}, 'children', {_key: 'k4'}, 'marks'],
-        },
-        // Normalization restores text to ''
+        // The repair restores text to '' before the next unset runs
         {
           origin: 'local',
           type: 'set',
           path: [{_key: blockKey}, 'children', {_key: 'k4'}, 'text'],
           value: '',
+        },
+        {
+          origin: 'local',
+          type: 'unset',
+          path: [{_key: blockKey}, 'children', {_key: 'k4'}, 'marks'],
         },
         // Unsetting the entire editor since it was made empty
         {
