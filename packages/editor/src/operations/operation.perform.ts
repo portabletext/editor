@@ -1,3 +1,4 @@
+import {pluginWithoutHistory} from '../engine-plugins/engine-plugin.without-history'
 import {isNormalizing} from '../engine/editor/is-normalizing'
 import {withoutNormalizing} from '../engine/editor/normalize'
 import {addAnnotationOperationImplementation} from './operation.annotation.add'
@@ -51,22 +52,34 @@ const operationImplementations: OperationImplementations = {
   'unset': unsetOperationImplementation,
 }
 
+export type PreparedOperation = InternalOperation & {withoutHistory?: boolean}
+
 export function performOperation({
+  fields,
   snapshot,
   operation,
 }: {
+  fields: {prepare(operation: InternalOperation): PreparedOperation | undefined}
   snapshot: OperationSnapshot
   operation: InternalOperation
 }) {
   const perform = () => {
     try {
-      const implementation = operationImplementations[
-        operation.type
-      ] as (args: {
+      const prepared = fields.prepare(operation)
+      if (!prepared) {
+        return
+      }
+      const implementation = operationImplementations[prepared.type] as (args: {
         snapshot: OperationSnapshot
         operation: InternalOperation
       }) => void
-      implementation({snapshot, operation})
+      if (prepared.type === 'select' && prepared.withoutHistory) {
+        pluginWithoutHistory(operation.editor, () =>
+          implementation({snapshot, operation: prepared}),
+        )
+      } else {
+        implementation({snapshot, operation: prepared})
+      }
     } catch (error) {
       console.error(
         new Error(

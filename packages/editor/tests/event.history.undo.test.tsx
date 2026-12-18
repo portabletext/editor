@@ -11,6 +11,8 @@ import {
   raise,
 } from '../src/behaviors/behavior.types.action'
 import {defineBehavior} from '../src/behaviors/behavior.types.behavior'
+import {UNDO_STEP_LIMIT} from '../src/history'
+import {buildIndexMaps} from '../src/internal-utils/build-index-maps'
 import {IS_MAC} from '../src/internal-utils/is-hotkey'
 import {BehaviorPlugin} from '../src/plugins/plugin.behavior'
 import {EventListenerPlugin} from '../src/plugins/plugin.event-listener'
@@ -19,6 +21,152 @@ import {getFirstBlock, getFocusBlock} from '../src/selectors'
 import {createTestEditor} from '../src/test/vitest'
 import type {EditorSelection} from '../src/types/editor'
 import type {PortableTextEditorEngine} from '../src/types/editor-engine'
+
+describe('history at an empty field point', () => {
+  test('Scenario: Cancellation preserves redo history and the next edit has one step', async () => {
+    const engine = React.createRef<PortableTextEditorEngine>()
+    const {editor} = await createTestEditor({
+      keyGenerator: createTestKeyGenerator(),
+      children: (
+        <>
+          <InternalEditorEngineRefPlugin ref={engine} />
+          <BehaviorPlugin
+            behaviors={[
+              defineBehavior({
+                on: 'insert.text',
+                guard: ({event}) => event.text === 'foo',
+                actions: [],
+              }),
+            ]}
+          />
+        </>
+      ),
+    })
+    const current = engine.current!
+    current.snapshot.context.value = []
+    current.snapshot.context.selection = {
+      anchor: {path: [], offset: 0},
+      focus: {path: [], offset: 0},
+      backward: false,
+    }
+    buildIndexMaps(current.snapshot.context, {indexMap: current.indexMap})
+    const redos = [{operations: [], timestamp: new Date(0)}]
+    current.history = structuredClone({undos: [], redos})
+    editor.send({type: 'insert.text', text: 'foo'})
+    expect(current.history).toEqual({undos: [], redos})
+    expect(editor.getSnapshot().context.value).toEqual([])
+    editor.send({type: 'insert.text', text: 'bar'})
+    expect(current.history.redos).toEqual([])
+    expect(current.history.undos.slice(0, -1)).toEqual([])
+    expect(editor.getSnapshot().context.value).toEqual([
+      {
+        _type: 'block',
+        _key: 'k4',
+        style: 'normal',
+        markDefs: [],
+        children: [{_type: 'span', _key: 'k5', text: 'bar', marks: []}],
+      },
+    ])
+  })
+
+  test('Scenario: Cancellation preserves full undo history and the next edit has one step', async () => {
+    const engine = React.createRef<PortableTextEditorEngine>()
+    const {editor} = await createTestEditor({
+      keyGenerator: createTestKeyGenerator(),
+      children: (
+        <>
+          <InternalEditorEngineRefPlugin ref={engine} />
+          <BehaviorPlugin
+            behaviors={[
+              defineBehavior({
+                on: 'insert.text',
+                guard: ({event}) => event.text === 'foo',
+                actions: [],
+              }),
+            ]}
+          />
+        </>
+      ),
+    })
+    const current = engine.current!
+    current.snapshot.context.value = []
+    current.snapshot.context.selection = {
+      anchor: {path: [], offset: 0},
+      focus: {path: [], offset: 0},
+      backward: false,
+    }
+    buildIndexMaps(current.snapshot.context, {indexMap: current.indexMap})
+    const undos = Array.from({length: UNDO_STEP_LIMIT}, (_, index) => ({
+      operations: [],
+      timestamp: new Date(index),
+    }))
+    current.history = structuredClone({undos, redos: []})
+    editor.send({type: 'insert.text', text: 'foo'})
+    expect(current.history).toEqual({undos, redos: []})
+    expect(editor.getSnapshot().context.value).toEqual([])
+    editor.send({type: 'insert.text', text: 'bar'})
+    expect(current.history.redos).toEqual([])
+    expect(current.history.undos.slice(0, -1)).toEqual(undos.slice(1))
+    expect(editor.getSnapshot().context.value).toEqual([
+      {
+        _type: 'block',
+        _key: 'k4',
+        style: 'normal',
+        markDefs: [],
+        children: [{_type: 'span', _key: 'k5', text: 'bar', marks: []}],
+      },
+    ])
+  })
+
+  test('Scenario: Undo removes the first executed edit and its paragraph before correction refills the field', async () => {
+    const engine = React.createRef<PortableTextEditorEngine>()
+    const {editor} = await createTestEditor({
+      keyGenerator: createTestKeyGenerator(),
+      children: (
+        <>
+          <InternalEditorEngineRefPlugin ref={engine} />
+          <BehaviorPlugin
+            behaviors={[
+              defineBehavior({
+                on: 'insert.text',
+                actions: [({event}) => [execute(event)]],
+              }),
+            ]}
+          />
+        </>
+      ),
+    })
+    const current = engine.current!
+    current.snapshot.context.value = []
+    current.snapshot.context.selection = {
+      anchor: {path: [], offset: 0},
+      focus: {path: [], offset: 0},
+      backward: false,
+    }
+    buildIndexMaps(current.snapshot.context, {indexMap: current.indexMap})
+    editor.send({type: 'insert.text', text: 'foo'})
+    expect(current.history.undos.length).toEqual(1)
+    expect(editor.getSnapshot().context.value).toEqual([
+      {
+        _type: 'block',
+        _key: 'k2',
+        style: 'normal',
+        markDefs: [],
+        children: [{_type: 'span', _key: 'k3', text: 'foo', marks: []}],
+      },
+    ])
+    editor.send({type: 'history.undo'})
+    expect(editor.getSnapshot().context.value).toEqual([
+      {
+        _type: 'block',
+        _key: 'k4',
+        style: 'normal',
+        markDefs: [],
+        children: [{_type: 'span', _key: 'k5', text: '', marks: []}],
+      },
+    ])
+  })
+})
 
 const childrenFieldSchemaDefinition = defineSchema({
   blockObjects: [

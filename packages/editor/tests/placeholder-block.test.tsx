@@ -10,7 +10,7 @@ import {
 import {type PortableTextBlock} from '@portabletext/schema'
 import {createTestKeyGenerator} from '@portabletext/test'
 import {createRef} from 'react'
-import {describe, expect, test, vi} from 'vitest'
+import {describe, expect, onTestFinished, test, vi} from 'vitest'
 import {render} from 'vitest-browser-react'
 import {userEvent} from 'vitest/browser'
 import {
@@ -22,11 +22,14 @@ import {
 } from '../src'
 import {raise} from '../src/behaviors/behavior.types.action'
 import {defineBehavior} from '../src/behaviors/behavior.types.behavior'
+import {buildIndexMaps} from '../src/internal-utils/build-index-maps'
 import {createPlaceholderBlock} from '../src/internal-utils/create-placeholder-block'
 import {EventListenerPlugin, EditorRefPlugin, NodePlugin} from '../src/plugins'
 import {BehaviorPlugin} from '../src/plugins/plugin.behavior'
+import {InternalEditorEngineRefPlugin} from '../src/plugins/plugin.internal.editor-engine-ref'
 import {defineContainer} from '../src/renderers/renderer.types'
 import {createTestEditor} from '../src/test/vitest'
+import type {PortableTextEditorEngine} from '../src/types/editor-engine'
 
 describe(createPlaceholderBlock.name, () => {
   test('Scenario: Initial value resembling placeholder block', async () => {
@@ -4027,6 +4030,966 @@ const fieldPointCalloutContainer = defineContainer({
   ),
 })
 
+describe('edits with no stored root paragraph', () => {
+  test('Scenario: Enter at an empty root creates two paragraphs', async () => {
+    const engine = createRef<PortableTextEditorEngine>()
+    const {editor} = await createTestEditor({
+      keyGenerator: createTestKeyGenerator(),
+      schemaDefinition: fieldPointSchemaDefinition,
+      children: <InternalEditorEngineRefPlugin ref={engine} />,
+    })
+    const current = engine.current!
+    current.snapshot.context.value = []
+    current.snapshot.context.selection = {
+      anchor: {path: [], offset: 0},
+      focus: {path: [], offset: 0},
+      backward: false,
+    }
+    buildIndexMaps(current.snapshot.context, {indexMap: current.indexMap})
+
+    editor.send({type: 'insert.break'})
+
+    expect(editor.getSnapshot().context.value).toEqual([
+      {
+        _type: 'block',
+        _key: 'k2',
+        style: 'normal',
+        markDefs: [],
+        children: [{_type: 'span', _key: 'k3', text: '', marks: []}],
+      },
+      {
+        _type: 'block',
+        _key: 'k4',
+        style: 'normal',
+        markDefs: [],
+        children: [{_type: 'span', _key: 'k5', text: '', marks: []}],
+      },
+    ])
+    expect(editor.getSnapshot().context.selection).toEqual({
+      anchor: {path: [{_key: 'k4'}, 'children', {_key: 'k5'}], offset: 0},
+      focus: {path: [{_key: 'k4'}, 'children', {_key: 'k5'}], offset: 0},
+      backward: false,
+    })
+  })
+
+  test('Scenario: Inserting before an empty root leaves a paragraph after the block', async () => {
+    const engine = createRef<PortableTextEditorEngine>()
+    const keyGenerator = createTestKeyGenerator()
+    const block = {_type: 'callout', _key: keyGenerator(), content: []}
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: fieldPointSchemaDefinition,
+      children: <InternalEditorEngineRefPlugin ref={engine} />,
+    })
+    const current = engine.current!
+    current.snapshot.context.value = []
+    current.snapshot.context.selection = {
+      anchor: {path: [], offset: 0},
+      focus: {path: [], offset: 0},
+      backward: false,
+    }
+    buildIndexMaps(current.snapshot.context, {indexMap: current.indexMap})
+
+    editor.send({type: 'insert.block', block, placement: 'before'})
+
+    expect(editor.getSnapshot().context.value).toEqual([
+      {_type: 'callout', _key: 'k0', content: []},
+      {
+        _type: 'block',
+        _key: 'k3',
+        style: 'normal',
+        markDefs: [],
+        children: [{_type: 'span', _key: 'k4', text: '', marks: []}],
+      },
+    ])
+  })
+
+  test('Scenario: The first text keeps active decorators', async () => {
+    const engine = createRef<PortableTextEditorEngine>()
+    const {editor} = await createTestEditor({
+      keyGenerator: createTestKeyGenerator(),
+      schemaDefinition: fieldPointSchemaDefinition,
+      children: <InternalEditorEngineRefPlugin ref={engine} />,
+    })
+    const current = engine.current!
+    current.snapshot.context.value = []
+    current.snapshot.context.selection = {
+      anchor: {path: [], offset: 0},
+      focus: {path: [], offset: 0},
+      backward: false,
+    }
+    current.snapshot.decoratorState = {strong: true, em: false}
+    buildIndexMaps(current.snapshot.context, {indexMap: current.indexMap})
+    editor.send({type: 'insert.text', text: 'foo'})
+    expect(editor.getSnapshot().context.value).toEqual([
+      {
+        _type: 'block',
+        _key: 'k2',
+        style: 'normal',
+        markDefs: [],
+        children: [{_type: 'span', _key: 'k3', text: 'foo', marks: ['strong']}],
+      },
+    ])
+  })
+
+  test('Scenario: Typing at a field point', async () => {
+    const engine = createRef<PortableTextEditorEngine>()
+
+    const {editor} = await createTestEditor({
+      schemaDefinition: fieldPointSchemaDefinition,
+      keyGenerator: createTestKeyGenerator(),
+      children: <InternalEditorEngineRefPlugin ref={engine} />,
+    })
+    const current = engine.current!
+    const selection = {
+      anchor: {path: [], offset: 0},
+      focus: {path: [], offset: 0},
+      backward: false,
+    }
+    current.snapshot.context.value = []
+    current.snapshot.context.selection = selection
+    buildIndexMaps(current.snapshot.context, {indexMap: current.indexMap})
+
+    editor.send({type: 'insert.text', text: 'foo'})
+    expect(editor.getSnapshot().context.value).toEqual([
+      {
+        _type: 'block',
+        _key: 'k2',
+        style: 'normal',
+        markDefs: [],
+        children: [
+          {
+            _type: 'span',
+            _key: 'k3',
+            text: 'foo',
+            marks: [],
+          },
+        ],
+      },
+    ])
+    expect(editor.getSnapshot().context.selection).toEqual({
+      anchor: {
+        path: [{_key: 'k2'}, 'children', {_key: 'k3'}],
+        offset: 3,
+      },
+      focus: {
+        path: [{_key: 'k2'}, 'children', {_key: 'k3'}],
+        offset: 3,
+      },
+      backward: false,
+    })
+  })
+
+  test('Scenario: Pasting text at a field point', async () => {
+    const engine = createRef<PortableTextEditorEngine>()
+    const addresses: unknown[] = []
+    const {editor} = await createTestEditor({
+      schemaDefinition: fieldPointSchemaDefinition,
+      keyGenerator: createTestKeyGenerator(),
+      children: (
+        <>
+          <InternalEditorEngineRefPlugin ref={engine} />
+          <BehaviorPlugin
+            behaviors={[
+              defineBehavior({
+                on: 'clipboard.paste',
+                guard: ({event}) => {
+                  addresses.push(event.position.selection)
+                  return false
+                },
+                actions: [],
+              }),
+            ]}
+          />
+        </>
+      ),
+    })
+    const current = engine.current!
+    const selection = {
+      anchor: {path: [], offset: 0},
+      focus: {path: [], offset: 0},
+      backward: false,
+    }
+    current.snapshot.context.value = []
+    current.snapshot.context.selection = selection
+    buildIndexMaps(current.snapshot.context, {indexMap: current.indexMap})
+    const dataTransfer = new DataTransfer()
+    dataTransfer.setData('text/plain', 'foo')
+    const paste = {
+      type: 'clipboard.paste',
+      originEvent: {dataTransfer},
+      position: {selection},
+    } as const
+    editor.send(paste)
+    expect(addresses[0]).toEqual({
+      anchor: {path: [{_key: 'k2'}, 'children', {_key: 'k3'}], offset: 0},
+      focus: {path: [{_key: 'k2'}, 'children', {_key: 'k3'}], offset: 0},
+      backward: false,
+    })
+    expect(editor.getSnapshot().context.value).toEqual([
+      {
+        _type: 'block',
+        _key: 'k2',
+        style: 'normal',
+        markDefs: [],
+        children: [
+          {
+            _type: 'span',
+            _key: 'k3',
+            text: 'foo',
+            marks: [],
+          },
+        ],
+      },
+    ])
+    expect(editor.getSnapshot().context.selection).toEqual({
+      anchor: {
+        path: [{_key: 'k2'}, 'children', {_key: 'k3'}],
+        offset: 3,
+      },
+      focus: {
+        path: [{_key: 'k2'}, 'children', {_key: 'k3'}],
+        offset: 3,
+      },
+      backward: false,
+    })
+  })
+
+  test('Scenario: Deserializing pasted text at a field point', async () => {
+    const engine = createRef<PortableTextEditorEngine>()
+    const addresses: unknown[] = []
+    const {editor} = await createTestEditor({
+      schemaDefinition: fieldPointSchemaDefinition,
+      keyGenerator: createTestKeyGenerator(),
+      children: (
+        <>
+          <InternalEditorEngineRefPlugin ref={engine} />
+          <BehaviorPlugin
+            behaviors={[
+              defineBehavior({
+                on: 'deserialize.data',
+                guard: ({event}) => {
+                  if ('position' in event.originEvent) {
+                    addresses.push(event.originEvent.position.selection)
+                  }
+                  return false
+                },
+                actions: [],
+              }),
+            ]}
+          />
+        </>
+      ),
+    })
+    const current = engine.current!
+    const selection = {
+      anchor: {path: [], offset: 0},
+      focus: {path: [], offset: 0},
+      backward: false,
+    }
+    current.snapshot.context.value = []
+    current.snapshot.context.selection = selection
+    buildIndexMaps(current.snapshot.context, {indexMap: current.indexMap})
+    const dataTransfer = new DataTransfer()
+    dataTransfer.setData('text/plain', 'foo')
+    const paste = {
+      type: 'clipboard.paste',
+      originEvent: {dataTransfer},
+      position: {selection},
+    } as const
+    editor.send({
+      type: 'deserialize.data',
+      mimeType: 'text/plain',
+      data: 'foo',
+      originEvent: paste,
+    })
+    expect(addresses[0]).toEqual({
+      anchor: {path: [{_key: 'k2'}, 'children', {_key: 'k3'}], offset: 0},
+      focus: {path: [{_key: 'k2'}, 'children', {_key: 'k3'}], offset: 0},
+      backward: false,
+    })
+    expect(editor.getSnapshot().context.value).toEqual([
+      {
+        _type: 'block',
+        _key: 'k2',
+        style: 'normal',
+        markDefs: [],
+        children: [
+          {
+            _type: 'span',
+            _key: 'k3',
+            text: 'foo',
+            marks: [],
+          },
+        ],
+      },
+    ])
+    expect(editor.getSnapshot().context.selection).toEqual({
+      anchor: {
+        path: [{_key: 'k2'}, 'children', {_key: 'k3'}],
+        offset: 3,
+      },
+      focus: {
+        path: [{_key: 'k2'}, 'children', {_key: 'k3'}],
+        offset: 3,
+      },
+      backward: false,
+    })
+  })
+
+  test('Scenario: Toggling a decorator at a field point', async () => {
+    const engine = createRef<PortableTextEditorEngine>()
+    const addresses: unknown[] = []
+    const {editor} = await createTestEditor({
+      schemaDefinition: fieldPointSchemaDefinition,
+      keyGenerator: createTestKeyGenerator(),
+      children: (
+        <>
+          <InternalEditorEngineRefPlugin ref={engine} />
+          <BehaviorPlugin
+            behaviors={[
+              defineBehavior({
+                on: 'decorator.toggle',
+                guard: ({event}) => {
+                  addresses.push(event.at)
+                  return false
+                },
+                actions: [],
+              }),
+            ]}
+          />
+        </>
+      ),
+    })
+    const current = engine.current!
+    const selection = {
+      anchor: {path: [], offset: 0},
+      focus: {path: [], offset: 0},
+      backward: false,
+    }
+    current.snapshot.context.value = []
+    current.snapshot.context.selection = selection
+    buildIndexMaps(current.snapshot.context, {indexMap: current.indexMap})
+
+    editor.send({
+      type: 'decorator.toggle',
+      decorator: 'strong',
+      at: selection,
+    })
+    expect(addresses[0]).toEqual({
+      anchor: {path: [{_key: 'k2'}, 'children', {_key: 'k3'}], offset: 0},
+      focus: {path: [{_key: 'k2'}, 'children', {_key: 'k3'}], offset: 0},
+      backward: false,
+    })
+    expect(editor.getSnapshot().context.value).toEqual([
+      {
+        _type: 'block',
+        _key: 'k2',
+        style: 'normal',
+        markDefs: [],
+        children: [
+          {
+            _type: 'span',
+            _key: 'k3',
+            text: '',
+            marks: ['strong'],
+          },
+        ],
+      },
+    ])
+    expect(editor.getSnapshot().context.selection).toEqual({
+      anchor: {
+        path: [{_key: 'k2'}, 'children', {_key: 'k3'}],
+        offset: 0,
+      },
+      focus: {
+        path: [{_key: 'k2'}, 'children', {_key: 'k3'}],
+        offset: 0,
+      },
+      backward: false,
+    })
+  })
+
+  test('Scenario: block.set addressed to the empty paragraph creates it even without a property change', async () => {
+    const engine = createRef<PortableTextEditorEngine>()
+    const {editor} = await createTestEditor({
+      keyGenerator: createTestKeyGenerator(),
+      children: (
+        <>
+          <InternalEditorEngineRefPlugin ref={engine} />
+          <BehaviorPlugin
+            behaviors={[
+              defineBehavior({
+                on: 'custom.foo',
+                actions: [
+                  ({snapshot}) => {
+                    const block = snapshot.context.value[0]
+                    if (!block || !snapshot.context.selection) {
+                      return []
+                    }
+                    return [
+                      raise({
+                        type: 'block.set',
+                        at: [{_key: block._key}],
+                        props: {style: 'normal'},
+                      }),
+                    ]
+                  },
+                ],
+              }),
+            ]}
+          />
+        </>
+      ),
+    })
+    const current = engine.current!
+    current.snapshot.context.value = []
+    current.snapshot.context.selection = {
+      anchor: {path: [], offset: 0},
+      focus: {path: [], offset: 0},
+      backward: false,
+    }
+    buildIndexMaps(current.snapshot.context, {indexMap: current.indexMap})
+    editor.send({type: 'custom.foo'})
+    expect(editor.getSnapshot().context.value).toEqual([
+      {
+        _type: 'block',
+        _key: 'k2',
+        style: 'normal',
+        markDefs: [],
+        children: [{_type: 'span', _key: 'k3', text: '', marks: []}],
+      },
+    ])
+  })
+
+  test('Scenario: unset addressed to the empty paragraph creates it even without a property change', async () => {
+    const engine = createRef<PortableTextEditorEngine>()
+    const {editor} = await createTestEditor({
+      keyGenerator: createTestKeyGenerator(),
+      children: (
+        <>
+          <InternalEditorEngineRefPlugin ref={engine} />
+          <BehaviorPlugin
+            behaviors={[
+              defineBehavior({
+                on: 'custom.foo',
+                actions: [
+                  ({snapshot}) => {
+                    const block = snapshot.context.value[0]
+                    if (!block || !snapshot.context.selection) {
+                      return []
+                    }
+                    return [
+                      raise({
+                        type: 'unset',
+                        at: [{_key: block._key}, 'listItem'],
+                      }),
+                    ]
+                  },
+                ],
+              }),
+            ]}
+          />
+        </>
+      ),
+    })
+    const current = engine.current!
+    current.snapshot.context.value = []
+    current.snapshot.context.selection = {
+      anchor: {path: [], offset: 0},
+      focus: {path: [], offset: 0},
+      backward: false,
+    }
+    buildIndexMaps(current.snapshot.context, {indexMap: current.indexMap})
+    editor.send({type: 'custom.foo'})
+    expect(editor.getSnapshot().context.value).toEqual([
+      {
+        _type: 'block',
+        _key: 'k2',
+        style: 'normal',
+        markDefs: [],
+        children: [{_type: 'span', _key: 'k3', text: '', marks: []}],
+      },
+    ])
+  })
+
+  test('Scenario: remove.text addressed to the empty paragraph creates it even without a property change', async () => {
+    const engine = createRef<PortableTextEditorEngine>()
+    const {editor} = await createTestEditor({
+      keyGenerator: createTestKeyGenerator(),
+      children: (
+        <>
+          <InternalEditorEngineRefPlugin ref={engine} />
+          <BehaviorPlugin
+            behaviors={[
+              defineBehavior({
+                on: 'custom.foo',
+                actions: [
+                  ({snapshot}) => {
+                    const block = snapshot.context.value[0]
+                    if (!block || !snapshot.context.selection) {
+                      return []
+                    }
+                    return [
+                      raise({
+                        type: 'remove.text',
+                        at: snapshot.context.selection.focus.path,
+                        offset: 0,
+                        text: 'foo',
+                      }),
+                    ]
+                  },
+                ],
+              }),
+            ]}
+          />
+        </>
+      ),
+    })
+    const current = engine.current!
+    current.snapshot.context.value = []
+    current.snapshot.context.selection = {
+      anchor: {path: [], offset: 0},
+      focus: {path: [], offset: 0},
+      backward: false,
+    }
+    buildIndexMaps(current.snapshot.context, {indexMap: current.indexMap})
+    editor.send({type: 'custom.foo'})
+    expect(editor.getSnapshot().context.value).toEqual([
+      {
+        _type: 'block',
+        _key: 'k2',
+        style: 'normal',
+        markDefs: [],
+        children: [{_type: 'span', _key: 'k3', text: '', marks: []}],
+      },
+    ])
+  })
+
+  test('Scenario: Inserting empty text leaves the field empty', async () => {
+    const engine = createRef<PortableTextEditorEngine>()
+    const events: unknown[] = []
+    const {editor} = await createTestEditor({
+      schemaDefinition: fieldPointSchemaDefinition,
+      keyGenerator: createTestKeyGenerator(),
+      children: (
+        <>
+          <InternalEditorEngineRefPlugin ref={engine} />
+          <EventListenerPlugin
+            on={(event) => {
+              if (event.type === 'operation' || event.type === 'change') {
+                events.push(event)
+              }
+            }}
+          />
+        </>
+      ),
+    })
+    const current = engine.current!
+    current.snapshot.context.value = []
+    current.snapshot.context.selection = {
+      anchor: {path: [], offset: 0},
+      focus: {path: [], offset: 0},
+      backward: false,
+    }
+    buildIndexMaps(current.snapshot.context, {indexMap: current.indexMap})
+    editor.send({type: 'insert.text', text: ''})
+    expect(editor.getSnapshot().context.value).toEqual([])
+    expect(editor.getSnapshot().context.selection).toEqual({
+      anchor: {path: [], offset: 0},
+      focus: {path: [], offset: 0},
+      backward: false,
+    })
+    expect(events).toEqual([])
+    expect(current.history).toEqual({undos: [], redos: []})
+  })
+
+  test('Scenario: Toggling an unknown decorator leaves the field empty', async () => {
+    const engine = createRef<PortableTextEditorEngine>()
+    const events: unknown[] = []
+    const {editor} = await createTestEditor({
+      schemaDefinition: fieldPointSchemaDefinition,
+      keyGenerator: createTestKeyGenerator(),
+      children: (
+        <>
+          <InternalEditorEngineRefPlugin ref={engine} />
+          <EventListenerPlugin
+            on={(event) => {
+              if (event.type === 'operation' || event.type === 'change') {
+                events.push(event)
+              }
+            }}
+          />
+        </>
+      ),
+    })
+    const current = engine.current!
+    current.snapshot.context.value = []
+    current.snapshot.context.selection = {
+      anchor: {path: [], offset: 0},
+      focus: {path: [], offset: 0},
+      backward: false,
+    }
+    buildIndexMaps(current.snapshot.context, {indexMap: current.indexMap})
+    editor.send({type: 'decorator.toggle', decorator: 'unknown'})
+    expect(editor.getSnapshot().context.value).toEqual([])
+    expect(editor.getSnapshot().context.selection).toEqual({
+      anchor: {path: [], offset: 0},
+      focus: {path: [], offset: 0},
+      backward: false,
+    })
+    expect(events).toEqual([])
+    expect(current.history).toEqual({undos: [], redos: []})
+  })
+
+  test('Scenario: Toggling an unknown style leaves the field empty', async () => {
+    const engine = createRef<PortableTextEditorEngine>()
+    const events: unknown[] = []
+    const {editor} = await createTestEditor({
+      schemaDefinition: fieldPointSchemaDefinition,
+      keyGenerator: createTestKeyGenerator(),
+      children: (
+        <>
+          <InternalEditorEngineRefPlugin ref={engine} />
+          <EventListenerPlugin
+            on={(event) => {
+              if (event.type === 'operation' || event.type === 'change') {
+                events.push(event)
+              }
+            }}
+          />
+        </>
+      ),
+    })
+    const current = engine.current!
+    current.snapshot.context.value = []
+    current.snapshot.context.selection = {
+      anchor: {path: [], offset: 0},
+      focus: {path: [], offset: 0},
+      backward: false,
+    }
+    buildIndexMaps(current.snapshot.context, {indexMap: current.indexMap})
+    editor.send({type: 'style.toggle', style: 'unknown'})
+    expect(editor.getSnapshot().context.value).toEqual([])
+    expect(editor.getSnapshot().context.selection).toEqual({
+      anchor: {path: [], offset: 0},
+      focus: {path: [], offset: 0},
+      backward: false,
+    })
+    expect(events).toEqual([])
+    expect(current.history).toEqual({undos: [], redos: []})
+  })
+
+  test('Scenario: Moving forward leaves the field empty', async () => {
+    const engine = createRef<PortableTextEditorEngine>()
+    const events: unknown[] = []
+    const {editor} = await createTestEditor({
+      schemaDefinition: fieldPointSchemaDefinition,
+      keyGenerator: createTestKeyGenerator(),
+      children: (
+        <>
+          <InternalEditorEngineRefPlugin ref={engine} />
+          <EventListenerPlugin
+            on={(event) => {
+              if (event.type === 'operation' || event.type === 'change') {
+                events.push(event)
+              }
+            }}
+          />
+        </>
+      ),
+    })
+    const current = engine.current!
+    current.snapshot.context.value = []
+    current.snapshot.context.selection = {
+      anchor: {path: [], offset: 0},
+      focus: {path: [], offset: 0},
+      backward: false,
+    }
+    buildIndexMaps(current.snapshot.context, {indexMap: current.indexMap})
+    editor.send({type: 'move.forward', distance: 1})
+    expect(editor.getSnapshot().context.value).toEqual([])
+    expect(editor.getSnapshot().context.selection).toEqual({
+      anchor: {path: [], offset: 0},
+      focus: {path: [], offset: 0},
+      backward: false,
+    })
+    expect(events).toEqual([])
+    expect(current.history).toEqual({undos: [], redos: []})
+  })
+
+  test('Scenario: Moving backward leaves the field empty', async () => {
+    const engine = createRef<PortableTextEditorEngine>()
+    const events: unknown[] = []
+    const {editor} = await createTestEditor({
+      schemaDefinition: fieldPointSchemaDefinition,
+      keyGenerator: createTestKeyGenerator(),
+      children: (
+        <>
+          <InternalEditorEngineRefPlugin ref={engine} />
+          <EventListenerPlugin
+            on={(event) => {
+              if (event.type === 'operation' || event.type === 'change') {
+                events.push(event)
+              }
+            }}
+          />
+        </>
+      ),
+    })
+    const current = engine.current!
+    current.snapshot.context.value = []
+    current.snapshot.context.selection = {
+      anchor: {path: [], offset: 0},
+      focus: {path: [], offset: 0},
+      backward: false,
+    }
+    buildIndexMaps(current.snapshot.context, {indexMap: current.indexMap})
+    editor.send({type: 'move.backward', distance: 1})
+    expect(editor.getSnapshot().context.value).toEqual([])
+    expect(editor.getSnapshot().context.selection).toEqual({
+      anchor: {path: [], offset: 0},
+      focus: {path: [], offset: 0},
+      backward: false,
+    })
+    expect(events).toEqual([])
+    expect(current.history).toEqual({undos: [], redos: []})
+  })
+
+  test('Scenario: Deleting at the field point leaves the field empty', async () => {
+    const engine = createRef<PortableTextEditorEngine>()
+    const events: unknown[] = []
+    const {editor} = await createTestEditor({
+      schemaDefinition: fieldPointSchemaDefinition,
+      keyGenerator: createTestKeyGenerator(),
+      children: (
+        <>
+          <InternalEditorEngineRefPlugin ref={engine} />
+          <EventListenerPlugin
+            on={(event) => {
+              if (event.type === 'operation' || event.type === 'change') {
+                events.push(event)
+              }
+            }}
+          />
+        </>
+      ),
+    })
+    const current = engine.current!
+    current.snapshot.context.value = []
+    current.snapshot.context.selection = {
+      anchor: {path: [], offset: 0},
+      focus: {path: [], offset: 0},
+      backward: false,
+    }
+    buildIndexMaps(current.snapshot.context, {indexMap: current.indexMap})
+    editor.send({type: 'delete'})
+    expect(editor.getSnapshot().context.value).toEqual([])
+    expect(editor.getSnapshot().context.selection).toEqual({
+      anchor: {path: [], offset: 0},
+      focus: {path: [], offset: 0},
+      backward: false,
+    })
+    expect(events).toEqual([])
+    expect(current.history).toEqual({undos: [], redos: []})
+  })
+
+  test('Scenario: delete.text at the empty field point leaves the field empty', async () => {
+    const engine = createRef<PortableTextEditorEngine>()
+    const {editor} = await createTestEditor({
+      schemaDefinition: fieldPointSchemaDefinition,
+      keyGenerator: createTestKeyGenerator(),
+      children: <InternalEditorEngineRefPlugin ref={engine} />,
+    })
+    const current = engine.current!
+    current.snapshot.context.value = []
+    current.snapshot.context.selection = {
+      anchor: {path: [], offset: 0},
+      focus: {path: [], offset: 0},
+      backward: false,
+    }
+    buildIndexMaps(current.snapshot.context, {indexMap: current.indexMap})
+    const consoleError = vi.spyOn(console, 'error')
+    onTestFinished(() => consoleError.mockRestore())
+    editor.send({
+      type: 'delete.text',
+      at: {anchor: {path: [], offset: 0}, focus: {path: [], offset: 0}},
+    })
+    expect(consoleError.mock.calls).toEqual([])
+    expect(editor.getSnapshot().context.value).toEqual([])
+    expect(current.history).toEqual({undos: [], redos: []})
+  })
+
+  test('Scenario: Raising delete.block on the provisional paragraph leaves the field empty', async () => {
+    const engine = createRef<PortableTextEditorEngine>()
+    const {editor} = await createTestEditor({
+      schemaDefinition: fieldPointSchemaDefinition,
+      keyGenerator: createTestKeyGenerator(),
+      children: (
+        <>
+          <InternalEditorEngineRefPlugin ref={engine} />
+          <BehaviorPlugin
+            behaviors={[
+              defineBehavior({
+                on: 'custom.foo',
+                guard: ({snapshot}) => snapshot.context.value[0] ?? false,
+                actions: [
+                  (_, paragraph) => [
+                    raise({type: 'delete.block', at: [{_key: paragraph._key}]}),
+                  ],
+                ],
+              }),
+            ]}
+          />
+        </>
+      ),
+    })
+    const current = engine.current!
+    current.snapshot.context.value = []
+    current.snapshot.context.selection = {
+      anchor: {path: [], offset: 0},
+      focus: {path: [], offset: 0},
+      backward: false,
+    }
+    buildIndexMaps(current.snapshot.context, {indexMap: current.indexMap})
+    const consoleError = vi.spyOn(console, 'error')
+    onTestFinished(() => consoleError.mockRestore())
+    editor.send({type: 'custom.foo'})
+    expect(consoleError.mock.calls).toEqual([])
+    expect(editor.getSnapshot().context.value).toEqual([])
+    expect(current.history).toEqual({undos: [], redos: []})
+  })
+
+  test('Scenario: Raising delete on the provisional paragraph leaves the field empty', async () => {
+    const engine = createRef<PortableTextEditorEngine>()
+    const {editor} = await createTestEditor({
+      schemaDefinition: fieldPointSchemaDefinition,
+      keyGenerator: createTestKeyGenerator(),
+      children: (
+        <>
+          <InternalEditorEngineRefPlugin ref={engine} />
+          <BehaviorPlugin
+            behaviors={[
+              defineBehavior({
+                on: 'custom.foo',
+                guard: ({snapshot}) => snapshot.context.selection ?? false,
+                actions: [
+                  (_, selection) => [raise({type: 'delete', at: selection})],
+                ],
+              }),
+            ]}
+          />
+        </>
+      ),
+    })
+    const current = engine.current!
+    current.snapshot.context.value = []
+    current.snapshot.context.selection = {
+      anchor: {path: [], offset: 0},
+      focus: {path: [], offset: 0},
+      backward: false,
+    }
+    buildIndexMaps(current.snapshot.context, {indexMap: current.indexMap})
+    const consoleError = vi.spyOn(console, 'error')
+    onTestFinished(() => consoleError.mockRestore())
+    editor.send({type: 'custom.foo'})
+    expect(consoleError.mock.calls).toEqual([])
+    expect(editor.getSnapshot().context.value).toEqual([])
+    expect(current.history).toEqual({undos: [], redos: []})
+  })
+
+  test('Scenario: insert supplies its own block', async () => {
+    const engine = createRef<PortableTextEditorEngine>()
+    const keyGenerator = createTestKeyGenerator()
+    const block = {_type: 'callout', _key: keyGenerator(), content: []}
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: fieldPointSchemaDefinition,
+      children: <InternalEditorEngineRefPlugin ref={engine} />,
+    })
+    const current = engine.current!
+    current.snapshot.context.value = []
+    current.snapshot.context.selection = {
+      anchor: {path: [], offset: 0},
+      focus: {path: [], offset: 0},
+      backward: false,
+    }
+    buildIndexMaps(current.snapshot.context, {indexMap: current.indexMap})
+    editor.send({type: 'insert', at: [0], position: 'before', value: block})
+    expect(editor.getSnapshot().context.value).toEqual([
+      {_type: 'callout', _key: 'k0', content: []},
+    ])
+  })
+
+  test('Scenario: keyed insert supplies its own block', async () => {
+    const engine = createRef<PortableTextEditorEngine>()
+    const keyGenerator = createTestKeyGenerator()
+    const block = {_type: 'callout', _key: keyGenerator(), content: []}
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: fieldPointSchemaDefinition,
+      children: (
+        <>
+          <InternalEditorEngineRefPlugin ref={engine} />
+          <BehaviorPlugin
+            behaviors={[
+              defineBehavior({
+                on: 'custom.foo',
+                guard: ({snapshot}) => snapshot.context.value[0] ?? false,
+                actions: [
+                  (_, paragraph) => [
+                    raise({
+                      type: 'insert',
+                      at: [{_key: paragraph._key}],
+                      position: 'before',
+                      value: block,
+                    }),
+                  ],
+                ],
+              }),
+            ]}
+          />
+        </>
+      ),
+    })
+    const current = engine.current!
+    current.snapshot.context.value = []
+    current.snapshot.context.selection = {
+      anchor: {path: [], offset: 0},
+      focus: {path: [], offset: 0},
+      backward: false,
+    }
+    buildIndexMaps(current.snapshot.context, {indexMap: current.indexMap})
+    editor.send({type: 'custom.foo'})
+    expect(editor.getSnapshot().context.value).toEqual([
+      {_type: 'callout', _key: 'k0', content: []},
+    ])
+  })
+
+  test('Scenario: insert.block supplies its own block', async () => {
+    const engine = createRef<PortableTextEditorEngine>()
+    const keyGenerator = createTestKeyGenerator()
+    const block = {_type: 'callout', _key: keyGenerator(), content: []}
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: fieldPointSchemaDefinition,
+      children: <InternalEditorEngineRefPlugin ref={engine} />,
+    })
+    const current = engine.current!
+    current.snapshot.context.value = []
+    current.snapshot.context.selection = {
+      anchor: {path: [], offset: 0},
+      focus: {path: [], offset: 0},
+      backward: false,
+    }
+    buildIndexMaps(current.snapshot.context, {indexMap: current.indexMap})
+    editor.send({type: 'insert.block', block, placement: 'auto'})
+    expect(editor.getSnapshot().context.value).toEqual([
+      {_type: 'callout', _key: 'k0', content: []},
+    ])
+  })
+})
+
 describe('the first edit in an empty root field', () => {
   test('Scenario: Typing a character creates the text block holding it', async () => {
     const keyGenerator = createTestKeyGenerator()
@@ -4416,6 +5379,84 @@ describe('the first edit in an empty container field', () => {
           backward: false,
         },
       })
+    })
+  })
+
+  test('Scenario: Inserting text addressed to another block without an offset writes at the caret', async () => {
+    const engine = createRef<PortableTextEditorEngine>()
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const paragraphKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: fieldPointSchemaDefinition,
+      initialValue: [
+        {_type: 'callout', _key: calloutKey, content: []},
+        {
+          _type: 'block',
+          _key: paragraphKey,
+          children: [{_type: 'span', _key: spanKey, text: 'foo', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+      ],
+      children: (
+        <>
+          <InternalEditorEngineRefPlugin ref={engine} />
+          <NodePlugin nodes={[fieldPointCalloutContainer]} />
+        </>
+      ),
+    })
+
+    const current = engine.current!
+    const fieldPoint = {path: [{_key: calloutKey}, 'content'], offset: 0}
+    current.snapshot.context.value = [
+      {_type: 'callout', _key: calloutKey, content: []},
+      {
+        _type: 'block',
+        _key: paragraphKey,
+        children: [{_type: 'span', _key: spanKey, text: 'foo', marks: []}],
+        markDefs: [],
+        style: 'normal',
+      },
+    ]
+    current.snapshot.context.selection = {
+      anchor: fieldPoint,
+      focus: fieldPoint,
+      backward: false,
+    }
+    buildIndexMaps(current.snapshot.context, {indexMap: current.indexMap})
+
+    editor.send({
+      type: 'insert.text',
+      at: [{_key: 'k1'}, 'children', {_key: 'k2'}],
+      text: 'f',
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: 'k0',
+          content: [
+            {
+              _type: 'block',
+              _key: 'k7',
+              children: [{_type: 'span', _key: 'k8', text: 'f', marks: []}],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+        {
+          _type: 'block',
+          _key: 'k1',
+          children: [{_type: 'span', _key: 'k2', text: 'foo', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+      ])
     })
   })
 
