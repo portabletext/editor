@@ -1,5 +1,5 @@
 import {describe, expect, test} from 'vitest'
-import {invalidateVerifiedGroups} from '../src/editor/subscriber.index-maps'
+import {invalidateVerifiedGroups} from '../src/engine/core/maintain-index-maps'
 import type {EngineOperation} from '../src/engine/interfaces/operation'
 import {serializePath} from '../src/paths/serialize-path'
 
