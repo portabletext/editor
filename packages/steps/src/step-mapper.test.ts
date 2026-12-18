@@ -1,28 +1,18 @@
 import {readFileSync} from 'node:fs'
+import type {Patch} from '@portabletext/patches'
+import {
+  compileSchema as compileStepsSchema,
+  type Schema as StepsSchema,
+} from '@portabletext/schema'
+import type {
+  Containers as StepsContainers,
+  Node as StepsNode,
+} from '@portabletext/traversal'
 import {describe, expect, test} from 'vitest'
-import {interpretChange} from './interpret-change'
-import {mapPointThroughStep, mapPoint, type Step} from './step-mapper'
+import {interpretPatches} from './interpret-patches'
+import {mapPointThroughStep, mapPoint, mapPath, type Step} from './step-mapper'
 
 describe(mapPointThroughStep.name, () => {
-  test('shifts a descendant through a numeric sibling removal', () => {
-    expect(
-      mapPoint([{type: 'remove.node', nearest: null, path: ['body', 0]}], {
-        path: ['body', 2, 'children', 0],
-        offset: 1,
-      }),
-    ).toEqual({path: ['body', 1, 'children', 0], offset: 1})
-  })
-
-  test('a null point stays null for any step', () => {
-    const step: Step = {
-      type: 'insert.text',
-      path: [{_key: 'b1'}, 'children', {_key: 's1'}],
-      offset: 0,
-      length: 5,
-    }
-    expect(mapPointThroughStep(step, null)).toEqual(null)
-  })
-
   describe('insert.text', () => {
     test('shifts the offset forward when the insertion is before it', () => {
       const point = {
@@ -35,7 +25,12 @@ describe(mapPointThroughStep.name, () => {
         offset: 3,
         length: 3,
       }
-      expect(mapPointThroughStep(step, point)).toEqual({
+      expect(
+        mapPointThroughStep(step, point, {
+          affinity: 'forward',
+          fallback: 'none',
+        }),
+      ).toEqual({
         path: [{_key: 'b1'}, 'children', {_key: 's1'}],
         offset: 8,
       })
@@ -52,7 +47,12 @@ describe(mapPointThroughStep.name, () => {
         offset: 3,
         length: 3,
       }
-      expect(mapPointThroughStep(step, point, {affinity: 'forward'})).toEqual({
+      expect(
+        mapPointThroughStep(step, point, {
+          affinity: 'forward',
+          fallback: 'none',
+        }),
+      ).toEqual({
         path: [{_key: 'b1'}, 'children', {_key: 's1'}],
         offset: 6,
       })
@@ -69,9 +69,12 @@ describe(mapPointThroughStep.name, () => {
         offset: 3,
         length: 3,
       }
-      expect(mapPointThroughStep(step, point, {affinity: 'backward'})).toBe(
-        point,
-      )
+      expect(
+        mapPointThroughStep(step, point, {
+          affinity: 'backward',
+          fallback: 'none',
+        }),
+      ).toBe(point)
     })
 
     test('is a no-op when the insertion is after the offset', () => {
@@ -85,7 +88,12 @@ describe(mapPointThroughStep.name, () => {
         offset: 5,
         length: 3,
       }
-      expect(mapPointThroughStep(step, point)).toBe(point)
+      expect(
+        mapPointThroughStep(step, point, {
+          affinity: 'forward',
+          fallback: 'none',
+        }),
+      ).toBe(point)
     })
 
     test('is a no-op on a different path', () => {
@@ -99,7 +107,12 @@ describe(mapPointThroughStep.name, () => {
         offset: 0,
         length: 3,
       }
-      expect(mapPointThroughStep(step, point)).toBe(point)
+      expect(
+        mapPointThroughStep(step, point, {
+          affinity: 'forward',
+          fallback: 'none',
+        }),
+      ).toBe(point)
     })
   })
 
@@ -115,7 +128,12 @@ describe(mapPointThroughStep.name, () => {
         offset: 2,
         length: 2,
       }
-      expect(mapPointThroughStep(step, point)).toEqual({
+      expect(
+        mapPointThroughStep(step, point, {
+          affinity: 'forward',
+          fallback: 'none',
+        }),
+      ).toEqual({
         path: [{_key: 'b1'}, 'children', {_key: 's1'}],
         offset: 3,
       })
@@ -132,7 +150,12 @@ describe(mapPointThroughStep.name, () => {
         offset: 1,
         length: 6,
       }
-      expect(mapPointThroughStep(step, point)).toEqual({
+      expect(
+        mapPointThroughStep(step, point, {
+          affinity: 'forward',
+          fallback: 'none',
+        }),
+      ).toEqual({
         path: [{_key: 'b1'}, 'children', {_key: 's1'}],
         offset: 1,
       })
@@ -149,7 +172,12 @@ describe(mapPointThroughStep.name, () => {
         offset: 5,
         length: 3,
       }
-      expect(mapPointThroughStep(step, point)).toBe(point)
+      expect(
+        mapPointThroughStep(step, point, {
+          affinity: 'forward',
+          fallback: 'none',
+        }),
+      ).toBe(point)
     })
 
     test('is a no-op on a different path', () => {
@@ -163,22 +191,32 @@ describe(mapPointThroughStep.name, () => {
         offset: 0,
         length: 2,
       }
-      expect(mapPointThroughStep(step, point)).toBe(point)
+      expect(
+        mapPointThroughStep(step, point, {
+          affinity: 'forward',
+          fallback: 'none',
+        }),
+      ).toBe(point)
     })
   })
 
-  describe('remove.node', () => {
+  describe('unset', () => {
     test('invalidates a point at the removed node', () => {
       const point = {
         path: [{_key: 'b1'}, 'children', {_key: 's1'}],
         offset: 3,
       }
       const step: Step = {
-        type: 'remove.node',
+        type: 'unset',
         nearest: null,
         path: [{_key: 'b1'}, 'children', {_key: 's1'}],
       }
-      expect(mapPointThroughStep(step, point)).toEqual(null)
+      expect(
+        mapPointThroughStep(step, point, {
+          affinity: 'forward',
+          fallback: 'none',
+        }),
+      ).toEqual(null)
     })
 
     test('invalidates a point inside the removed node', () => {
@@ -187,11 +225,16 @@ describe(mapPointThroughStep.name, () => {
         offset: 3,
       }
       const step: Step = {
-        type: 'remove.node',
+        type: 'unset',
         nearest: null,
         path: [{_key: 'b1'}],
       }
-      expect(mapPointThroughStep(step, point)).toEqual(null)
+      expect(
+        mapPointThroughStep(step, point, {
+          affinity: 'forward',
+          fallback: 'none',
+        }),
+      ).toEqual(null)
     })
 
     test('is a no-op on a different path', () => {
@@ -200,197 +243,60 @@ describe(mapPointThroughStep.name, () => {
         offset: 3,
       }
       const step: Step = {
-        type: 'remove.node',
+        type: 'unset',
         nearest: null,
         path: [{_key: 'b2'}],
       }
-      expect(mapPointThroughStep(step, point)).toBe(point)
+      expect(
+        mapPointThroughStep(step, point, {
+          affinity: 'forward',
+          fallback: 'none',
+        }),
+      ).toBe(point)
     })
   })
 
-  describe('move.text', () => {
-    test('maps a point at the start of the moved range to the destination start with the default (forward) affinity', () => {
-      const point = {
-        path: [{_key: 'b1'}, 'children', {_key: 's1'}],
-        offset: 4,
-      }
-      const step: Step = {
-        type: 'move.text',
-        from: {
-          path: [{_key: 'b1'}, 'children', {_key: 's1'}],
-          offset: 4,
-          length: 7,
-        },
-        to: {path: [{_key: 'b2'}, 'children', {_key: 's2'}], offset: 0},
-      }
-      expect(mapPointThroughStep(step, point)).toEqual({
-        path: [{_key: 'b2'}, 'children', {_key: 's2'}],
-        offset: 0,
-      })
-    })
-
-    test('leaves a point at the end of the moved range behind with forward affinity', () => {
-      const point = {
-        path: [{_key: 'b1'}, 'children', {_key: 's1'}],
-        offset: 11,
-      }
-      const step: Step = {
-        type: 'move.text',
-        from: {
-          path: [{_key: 'b1'}, 'children', {_key: 's1'}],
-          offset: 4,
-          length: 7,
-        },
-        to: {path: [{_key: 'b2'}, 'children', {_key: 's2'}], offset: 0},
-      }
-      expect(mapPointThroughStep(step, point)).toBe(point)
-    })
-
-    test('leaves a point at the start of the moved range behind with backward affinity', () => {
-      const point = {
-        path: [{_key: 'b1'}, 'children', {_key: 's1'}],
-        offset: 4,
-      }
-      const step: Step = {
-        type: 'move.text',
-        from: {
-          path: [{_key: 'b1'}, 'children', {_key: 's1'}],
-          offset: 4,
-          length: 7,
-        },
-        to: {path: [{_key: 'b2'}, 'children', {_key: 's2'}], offset: 0},
-      }
-      expect(mapPointThroughStep(step, point, {affinity: 'backward'})).toBe(
-        point,
-      )
-    })
-
-    test('maps a point at the end of the moved range with backward affinity', () => {
-      const point = {
-        path: [{_key: 'b1'}, 'children', {_key: 's1'}],
-        offset: 11,
-      }
-      const step: Step = {
-        type: 'move.text',
-        from: {
-          path: [{_key: 'b1'}, 'children', {_key: 's1'}],
-          offset: 4,
-          length: 7,
-        },
-        to: {path: [{_key: 'b2'}, 'children', {_key: 's2'}], offset: 0},
-      }
-      expect(mapPointThroughStep(step, point, {affinity: 'backward'})).toEqual({
-        path: [{_key: 'b2'}, 'children', {_key: 's2'}],
-        offset: 7,
-      })
-    })
-
-    test('a point strictly inside the moved range rides regardless of affinity', () => {
-      const point = {
-        path: [{_key: 'b1'}, 'children', {_key: 's1'}],
-        offset: 7,
-      }
-      const step: Step = {
-        type: 'move.text',
-        from: {
-          path: [{_key: 'b1'}, 'children', {_key: 's1'}],
-          offset: 4,
-          length: 7,
-        },
-        to: {path: [{_key: 'b2'}, 'children', {_key: 's2'}], offset: 0},
-      }
-      expect(mapPointThroughStep(step, point, {affinity: 'backward'})).toEqual({
-        path: [{_key: 'b2'}, 'children', {_key: 's2'}],
-        offset: 3,
-      })
-    })
-
-    test('is a no-op when the offset sits outside the moved range', () => {
+  describe('move', () => {
+    test('substitutes the old key with the new key at the segment addressed by the step source', () => {
       const point = {
         path: [{_key: 'b1'}, 'children', {_key: 's1'}],
         offset: 3,
       }
       const step: Step = {
-        type: 'move.text',
-        from: {
-          path: [{_key: 'b1'}, 'children', {_key: 's1'}],
-          offset: 4,
-          length: 7,
-        },
-        to: {path: [{_key: 'b2'}, 'children', {_key: 's2'}], offset: 0},
+        type: 'move',
+        from: [{_key: 'b1'}, 'children', {_key: 's1'}],
+        to: [{_key: 'b1'}, 'children', {_key: 's2'}],
       }
-      expect(mapPointThroughStep(step, point)).toBe(point)
-    })
-
-    test('is a no-op on a different path', () => {
-      const point = {
-        path: [{_key: 'b1'}, 'children', {_key: 's9'}],
-        offset: 6,
-      }
-      const step: Step = {
-        type: 'move.text',
-        from: {
-          path: [{_key: 'b1'}, 'children', {_key: 's1'}],
-          offset: 4,
-          length: 7,
-        },
-        to: {path: [{_key: 'b2'}, 'children', {_key: 's2'}], offset: 0},
-      }
-      expect(mapPointThroughStep(step, point)).toBe(point)
-    })
-
-    test('offsets into the destination range by an offset target other than zero', () => {
-      const point = {
-        path: [{_key: 'b1'}, 'children', {_key: 's1'}],
-        offset: 6,
-      }
-      const step: Step = {
-        type: 'move.text',
-        from: {
-          path: [{_key: 'b1'}, 'children', {_key: 's1'}],
-          offset: 4,
-          length: 7,
-        },
-        to: {path: [{_key: 'b2'}, 'children', {_key: 's2'}], offset: 5},
-      }
-      expect(mapPointThroughStep(step, point)).toEqual({
-        path: [{_key: 'b2'}, 'children', {_key: 's2'}],
-        offset: 7,
-      })
-    })
-  })
-
-  describe('set.key', () => {
-    test('substitutes the old key with the new key at the segment addressed by the step path', () => {
-      const point = {
-        path: [{_key: 'b1'}, 'children', {_key: 's1'}],
-        offset: 3,
-      }
-      const step: Step = {
-        type: 'set.key',
-        path: [{_key: 'b1'}, 'children', {_key: 's1'}],
-        newKey: 's2',
-      }
-      expect(mapPointThroughStep(step, point)).toEqual({
+      expect(
+        mapPointThroughStep(step, point, {
+          affinity: 'forward',
+          fallback: 'none',
+        }),
+      ).toEqual({
         path: [{_key: 'b1'}, 'children', {_key: 's2'}],
         offset: 3,
       })
     })
 
-    test('is a no-op when the old key is not the segment addressed by the step path', () => {
+    test('is a no-op when the old key is not the segment addressed by the step source', () => {
       const point = {
         path: [{_key: 'b1'}, 'children', {_key: 's1'}],
         offset: 3,
       }
       const step: Step = {
-        type: 'set.key',
-        path: [{_key: 'b1'}, 'children', {_key: 's9'}],
-        newKey: 's2',
+        type: 'move',
+        from: [{_key: 'b1'}, 'children', {_key: 's9'}],
+        to: [{_key: 'b1'}, 'children', {_key: 's2'}],
       }
-      expect(mapPointThroughStep(step, point)).toBe(point)
+      expect(
+        mapPointThroughStep(step, point, {
+          affinity: 'forward',
+          fallback: 'none',
+        }),
+      ).toBe(point)
     })
 
-    test('is a no-op when the key matches but at a different depth than the step path', () => {
+    test('rewrites only the addressed segment when the same key repeats deeper', () => {
       const point = {
         path: [
           {_key: 'b1'},
@@ -402,12 +308,17 @@ describe(mapPointThroughStep.name, () => {
         offset: 3,
       }
       const step: Step = {
-        type: 'set.key',
-        path: [{_key: 'b1'}, 'children', {_key: 's1'}],
-        newKey: 's2',
+        type: 'move',
+        from: [{_key: 'b1'}, 'children', {_key: 's1'}],
+        to: [{_key: 'b1'}, 'children', {_key: 's2'}],
       }
 
-      expect(mapPointThroughStep(step, point)).toEqual({
+      expect(
+        mapPointThroughStep(step, point, {
+          affinity: 'forward',
+          fallback: 'none',
+        }),
+      ).toEqual({
         path: [
           {_key: 'b1'},
           'children',
@@ -425,11 +336,16 @@ describe(mapPointThroughStep.name, () => {
         offset: 3,
       }
       const step: Step = {
-        type: 'set.key',
-        path: [{_key: 'b1'}, 'children', {_key: 's1'}],
-        newKey: 's2',
+        type: 'move',
+        from: [{_key: 'b1'}, 'children', {_key: 's1'}],
+        to: [{_key: 'b1'}, 'children', {_key: 's2'}],
       }
-      expect(mapPointThroughStep(step, point)).toBe(point)
+      expect(
+        mapPointThroughStep(step, point, {
+          affinity: 'forward',
+          fallback: 'none',
+        }),
+      ).toBe(point)
     })
   })
 
@@ -465,7 +381,12 @@ describe(mapPointThroughStep.name, () => {
         offset: 3,
         length: 3,
       }
-      expect(mapPointThroughStep(step, point)).toEqual({
+      expect(
+        mapPointThroughStep(step, point, {
+          affinity: 'forward',
+          fallback: 'none',
+        }),
+      ).toEqual({
         path: [
           {_key: 'container1'},
           'rows',
@@ -512,7 +433,12 @@ describe(mapPointThroughStep.name, () => {
         offset: 0,
         length: 3,
       }
-      expect(mapPointThroughStep(step, point)).toBe(point)
+      expect(
+        mapPointThroughStep(step, point, {
+          affinity: 'forward',
+          fallback: 'none',
+        }),
+      ).toBe(point)
     })
 
     test('remove.text collapses a container-depth point to the removal start', () => {
@@ -546,7 +472,12 @@ describe(mapPointThroughStep.name, () => {
         offset: 1,
         length: 6,
       }
-      expect(mapPointThroughStep(step, point)).toEqual({
+      expect(
+        mapPointThroughStep(step, point, {
+          affinity: 'forward',
+          fallback: 'none',
+        }),
+      ).toEqual({
         path: [
           {_key: 'container1'},
           'rows',
@@ -562,7 +493,7 @@ describe(mapPointThroughStep.name, () => {
       })
     })
 
-    test('remove.node of the container root nullifies a point nested inside it', () => {
+    test('unset of the container root nullifies a point nested inside it', () => {
       const point = {
         path: [
           {_key: 'container1'},
@@ -578,14 +509,19 @@ describe(mapPointThroughStep.name, () => {
         offset: 5,
       }
       const step: Step = {
-        type: 'remove.node',
+        type: 'unset',
         nearest: null,
         path: [{_key: 'container1'}],
       }
-      expect(mapPointThroughStep(step, point)).toEqual(null)
+      expect(
+        mapPointThroughStep(step, point, {
+          affinity: 'forward',
+          fallback: 'none',
+        }),
+      ).toEqual(null)
     })
 
-    test('set.key rewrites a middle segment of a container-depth path', () => {
+    test('move rewrites a middle segment of a container-depth path', () => {
       const point = {
         path: [
           {_key: 'container1'},
@@ -601,17 +537,28 @@ describe(mapPointThroughStep.name, () => {
         offset: 3,
       }
       const step: Step = {
-        type: 'set.key',
-        path: [
+        type: 'move',
+        from: [
           {_key: 'container1'},
           'rows',
           {_key: 'row1'},
           'cells',
           {_key: 'cell1'},
         ],
-        newKey: 'cell2',
+        to: [
+          {_key: 'container1'},
+          'rows',
+          {_key: 'row1'},
+          'cells',
+          {_key: 'cell2'},
+        ],
       }
-      expect(mapPointThroughStep(step, point)).toEqual({
+      expect(
+        mapPointThroughStep(step, point, {
+          affinity: 'forward',
+          fallback: 'none',
+        }),
+      ).toEqual({
         path: [
           {_key: 'container1'},
           'rows',
@@ -643,9 +590,9 @@ describe(mapPoint.name, () => {
         length: 3,
       },
       {
-        type: 'set.key',
-        path: [{_key: 'b1'}, 'children', {_key: 's1'}],
-        newKey: 's2',
+        type: 'move',
+        from: [{_key: 'b1'}, 'children', {_key: 's1'}],
+        to: [{_key: 'b1'}, 'children', {_key: 's2'}],
       },
     ]
     expect(mapPoint(steps, point)).toEqual({
@@ -661,14 +608,14 @@ describe(mapPoint.name, () => {
     }
     const steps: Step[] = [
       {
-        type: 'remove.node',
+        type: 'unset',
         nearest: null,
         path: [{_key: 'b1'}, 'children', {_key: 's1'}],
       },
       {
-        type: 'set.key',
-        path: [{_key: 'b1'}, 'children', {_key: 's1'}],
-        newKey: 's2',
+        type: 'move',
+        from: [{_key: 'b1'}, 'children', {_key: 's1'}],
+        to: [{_key: 'b1'}, 'children', {_key: 's2'}],
       },
     ]
     expect(mapPoint(steps, point)).toEqual(null)
@@ -681,18 +628,6 @@ describe(mapPoint.name, () => {
     }
     expect(mapPoint([], point)).toBe(point)
   })
-
-  test('a null point stays null through a batch', () => {
-    const steps: Step[] = [
-      {
-        type: 'set.key',
-        path: [{_key: 'b1'}, 'children', {_key: 's1'}],
-        newKey: 's2',
-      },
-    ]
-    // @ts-expect-error Runtime compatibility for callers passing a removed point.
-    expect(mapPoint(steps, null)).toEqual(null)
-  })
 })
 
 test('removed block caret follows the editor in AB order', () => {
@@ -702,8 +637,8 @@ test('removed block caret follows the editor in AB order', () => {
       'utf8',
     ),
   )
-  const steps = interpretChange({value: fixture.before}, fixture.patches)
-  expect(mapPoint(steps, fixture.point)).toEqual({
+  const steps = stepsOf({value: fixture.before}, fixture.patches)
+  expect(mapPoint(steps, fixture.point, {fallback: 'nearest'})).toEqual({
     path: [{_key: 'k2'}, 'children', {_key: 'k3'}],
     offset: 0,
   })
@@ -716,9 +651,120 @@ test('removed block caret follows the editor in BA order', () => {
       'utf8',
     ),
   )
-  const steps = interpretChange({value: fixture.before}, fixture.patches)
-  expect(mapPoint(steps, fixture.point)).toEqual({
+  const steps = stepsOf({value: fixture.before}, fixture.patches)
+  expect(mapPoint(steps, fixture.point, {fallback: 'nearest'})).toEqual({
     path: [{_key: 'k2'}, 'children', {_key: 'k3'}],
     offset: 3,
+  })
+})
+
+// Tests here pass {schema, containers, value}; `interpretPatches` takes a
+// snapshot and also returns operations, which these tests do not assert.
+function stepsOf(
+  input: {
+    schema?: StepsSchema
+    containers?: StepsContainers
+    value: ReadonlyArray<unknown>
+  },
+  patches: ReadonlyArray<Patch>,
+) {
+  return interpretPatches(
+    {
+      context: {
+        schema: input.schema ?? compileStepsSchema({}),
+        containers: input.containers ?? new Map(),
+        value: input.value as Array<StepsNode>,
+      },
+    },
+    patches,
+  ).steps
+}
+describe('v9 acceptance: mapPoint and mapPath', () => {
+  const p = [{_key: 'b1'}, 'children', {_key: 's1'}]
+  const q = [{_key: 'b2'}, 'children', {_key: 's2'}]
+
+  test('text inserted at the point moves it only with forward affinity', () => {
+    const steps: Array<Step> = [
+      {type: 'insert.text', path: p, offset: 2, length: 3},
+    ]
+    expect(mapPoint(steps, {path: p, offset: 2})).toEqual({path: p, offset: 5})
+    expect(
+      mapPoint(steps, {path: p, offset: 2}, {affinity: 'backward'}),
+    ).toEqual({path: p, offset: 2})
+    expect(mapPath(steps, p)).toEqual(p)
+  })
+
+  test('a point after a split follows its letters into the new span', () => {
+    const steps: Array<Step> = [
+      {type: 'split', at: {path: p, offset: 1}, to: q},
+    ]
+    expect(mapPoint(steps, {path: p, offset: 2})).toEqual({path: q, offset: 1})
+    expect(mapPoint(steps, {path: p, offset: 1})).toEqual({path: q, offset: 0})
+    expect(
+      mapPoint(steps, {path: p, offset: 1}, {affinity: 'backward'}),
+    ).toEqual({path: p, offset: 1})
+    expect(mapPath(steps, p)).toEqual(p)
+  })
+
+  test('a merged span adds the destination length to the offset', () => {
+    const steps: Array<Step> = [
+      {type: 'merge', from: q, at: {path: p, offset: 3}},
+    ]
+    expect(mapPoint(steps, {path: q, offset: 2})).toEqual({path: p, offset: 5})
+    expect(mapPath(steps, q)).toEqual(p)
+  })
+
+  test('a moved ancestor keeps the offset and leaves siblings alone', () => {
+    const steps: Array<Step> = [
+      {
+        type: 'move',
+        from: [{_key: 'b1'}],
+        to: [{_key: 'c1'}, 'content', {_key: 'b1'}],
+      },
+    ]
+    expect(mapPoint(steps, {path: p, offset: 2})).toEqual({
+      path: [{_key: 'c1'}, 'content', {_key: 'b1'}, 'children', {_key: 's1'}],
+      offset: 2,
+    })
+    expect(mapPoint(steps, {path: q, offset: 1})).toEqual({path: q, offset: 1})
+  })
+
+  test('a renamed cell carries the point through a later edit under the new key', () => {
+    const steps: Array<Step> = [
+      {type: 'move', from: [{_key: 'c1'}], to: [{_key: 'c9'}]},
+      {
+        type: 'insert.text',
+        path: [{_key: 'c9'}, 'children', {_key: 's1'}],
+        offset: 0,
+        length: 1,
+      },
+    ]
+    expect(
+      mapPoint(steps, {
+        path: [{_key: 'c1'}, 'children', {_key: 's1'}],
+        offset: 2,
+      }),
+    ).toEqual({path: [{_key: 'c9'}, 'children', {_key: 's1'}], offset: 3})
+  })
+
+  test('an unset point is null unless nearest is asked for', () => {
+    const steps: Array<Step> = [
+      {type: 'unset', path: p, nearest: {path: q, offset: 0}},
+      {type: 'insert.text', path: q, offset: 0, length: 2},
+    ]
+    expect(mapPoint(steps, {path: p, offset: 1})).toEqual(null)
+    expect(
+      mapPoint(steps, {path: p, offset: 1}, {fallback: 'nearest'}),
+    ).toEqual({path: q, offset: 2})
+    expect(mapPath(steps, p)).toEqual(null)
+    expect(mapPath(steps, q)).toEqual(q)
+  })
+
+  test('removed text puts the point at the start of the removal', () => {
+    const steps: Array<Step> = [
+      {type: 'remove.text', path: p, offset: 1, length: 3},
+    ]
+    expect(mapPoint(steps, {path: p, offset: 2})).toEqual({path: p, offset: 1})
+    expect(mapPoint(steps, {path: p, offset: 5})).toEqual({path: p, offset: 2})
   })
 })

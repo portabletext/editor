@@ -21,7 +21,8 @@
     },
     {
       "point": "b0.c0@4",
-      "expected": "b0@7"
+      "expected": "b0@7",
+      "backward": "b0@4"
     },
     {
       "point": "b0.c0@5",

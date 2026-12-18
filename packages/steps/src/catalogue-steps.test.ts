@@ -7,9 +7,17 @@ import {
   isTextBlock,
   type PortableTextBlock,
 } from '@portabletext/schema'
+import {
+  compileSchema as compileStepsSchema,
+  type Schema as StepsSchema,
+} from '@portabletext/schema'
 import {fromTextspec, createTestKeyGenerator} from '@portabletext/test'
+import type {
+  Containers as StepsContainers,
+  Node as StepsNode,
+} from '@portabletext/traversal'
 import {describe, expect, test} from 'vitest'
-import {interpretChange} from './interpret-change'
+import {interpretPatches} from './interpret-patches'
 import {mapPoint, type Step} from './step-mapper'
 function readFixture(scenario: string): {
   seed: string | Array<PortableTextBlock>
@@ -49,243 +57,46 @@ function seedFromTextspec(
   )
 }
 
-describe(interpretChange.name, () => {
-  test('block-split moves the tail into the new block', () => {
+describe(interpretPatches.name, () => {
+  test('block-split reads as one split', () => {
     const fixture = readFixture('block-split')
     const seed = seedFromTextspec(fixture.seed as string)
 
-    const change = interpretChange({value: seed}, fixture.patches)
+    const change = stepsOf({value: seed}, fixture.patches)
 
     expect(change).toEqual([
       {
-        type: 'move.text',
-        from: {
-          path: [
-            {
-              _key: 'k0',
-            },
-            'children',
-            {
-              _key: 'k1',
-            },
-          ],
-          offset: 4,
-          length: 7,
-        },
-        to: {
-          path: [
-            {
-              _key: 'k4',
-            },
-            'children',
-            {
-              _key: 'k1',
-            },
-          ],
-          offset: 0,
-        },
-      },
-      {
-        type: 'move.text',
-        from: {
-          path: [
-            {
-              _key: 'k0',
-            },
-            'children',
-            {
-              _key: 'k1',
-            },
-          ],
-          offset: 11,
-          length: 0,
-        },
-        to: {
-          path: [
-            {
-              _key: 'k4',
-            },
-            'children',
-            {
-              _key: 'k1',
-            },
-          ],
-          offset: 7,
-        },
+        type: 'split',
+        at: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 4},
+        to: [{_key: 'k4'}, 'children', {_key: 'k1'}],
       },
     ] satisfies Array<Step>)
   })
 
-  test('block-split-multi-span moves the split span tail and both flanking spans by key', () => {
+  test('block-split-multi-span splits the span and moves the spans after it', () => {
     const fixture = readFixture('block-split-multi-span')
     const seed = seedFromTextspec(
       fixture.seed as string,
       defineSchema({decorators: [{name: 'strong'}]}),
     )
 
-    const change = interpretChange({value: seed}, fixture.patches)
+    const change = stepsOf({value: seed}, fixture.patches)
 
     expect(change).toEqual([
       {
-        type: 'move.text',
-        from: {
-          path: [
-            {
-              _key: 'k0',
-            },
-            'children',
-            {
-              _key: 'k1',
-            },
-          ],
-          offset: 2,
-          length: 2,
-        },
-        to: {
-          path: [
-            {
-              _key: 'k6',
-            },
-            'children',
-            {
-              _key: 'k1',
-            },
-          ],
-          offset: 0,
-        },
+        type: 'split',
+        at: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 2},
+        to: [{_key: 'k6'}, 'children', {_key: 'k1'}],
       },
       {
-        type: 'move.text',
-        from: {
-          path: [
-            {
-              _key: 'k0',
-            },
-            'children',
-            {
-              _key: 'k1',
-            },
-          ],
-          offset: 4,
-          length: 0,
-        },
-        to: {
-          path: [
-            {
-              _key: 'k6',
-            },
-            'children',
-            {
-              _key: 'k1',
-            },
-          ],
-          offset: 2,
-        },
+        type: 'move',
+        from: [{_key: 'k0'}, 'children', {_key: 'k2'}],
+        to: [{_key: 'k6'}, 'children', {_key: 'k2'}],
       },
       {
-        type: 'move.node',
-        from: [
-          {
-            _key: 'k0',
-          },
-          'children',
-          {
-            _key: 'k2',
-          },
-        ],
-        to: [
-          {
-            _key: 'k6',
-          },
-          'children',
-          {
-            _key: 'k2',
-          },
-        ],
-      },
-      {
-        type: 'move.text',
-        from: {
-          path: [
-            {
-              _key: 'k0',
-            },
-            'children',
-            {
-              _key: 'k3',
-            },
-          ],
-          offset: 0,
-          length: 4,
-        },
-        to: {
-          path: [
-            {
-              _key: 'k6',
-            },
-            'children',
-            {
-              _key: 'k3',
-            },
-          ],
-          offset: 0,
-        },
-      },
-      {
-        type: 'move.text',
-        from: {
-          path: [
-            {
-              _key: 'k0',
-            },
-            'children',
-            {
-              _key: 'k3',
-            },
-          ],
-          offset: 4,
-          length: 0,
-        },
-        to: {
-          path: [
-            {
-              _key: 'k6',
-            },
-            'children',
-            {
-              _key: 'k3',
-            },
-          ],
-          offset: 4,
-        },
-      },
-      {
-        type: 'move.text',
-        from: {
-          path: [
-            {
-              _key: 'k0',
-            },
-            'children',
-            {
-              _key: 'k3',
-            },
-          ],
-          offset: 0,
-          length: 0,
-        },
-        to: {
-          path: [
-            {
-              _key: 'k0',
-            },
-            'children',
-            {
-              _key: 'k1',
-            },
-          ],
-          offset: 2,
-        },
+        type: 'move',
+        from: [{_key: 'k0'}, 'children', {_key: 'k3'}],
+        to: [{_key: 'k6'}, 'children', {_key: 'k3'}],
       },
     ] satisfies Array<Step>)
   })
@@ -297,7 +108,7 @@ describe(interpretChange.name, () => {
       defineSchema({decorators: [{name: 'strong'}]}),
     )
 
-    const change = interpretChange({value: seed}, fixture.patches)
+    const change = stepsOf({value: seed}, fixture.patches)
 
     for (let offset = 0; offset < 2; offset++) {
       expect(
@@ -323,127 +134,25 @@ describe(interpretChange.name, () => {
     ).toEqual({path: [{_key: 'k6'}, 'children', {_key: 'k1'}], offset: 0})
   })
 
-  test('decorator-add-mid-span carves the span in three by moving both flanks', () => {
+  test('decorator-add-mid-span carves the span in three with two splits', () => {
     const fixture = readFixture('decorator-add-mid-span')
     const seed = seedFromTextspec(
       fixture.seed as string,
       defineSchema({decorators: [{name: 'strong'}]}),
     )
 
-    const change = interpretChange({value: seed}, fixture.patches)
+    const change = stepsOf({value: seed}, fixture.patches)
 
     expect(change).toEqual([
       {
-        type: 'move.text',
-        from: {
-          path: [
-            {
-              _key: 'k0',
-            },
-            'children',
-            {
-              _key: 'k1',
-            },
-          ],
-          offset: 7,
-          length: 4,
-        },
-        to: {
-          path: [
-            {
-              _key: 'k0',
-            },
-            'children',
-            {
-              _key: 'k4',
-            },
-          ],
-          offset: 0,
-        },
+        type: 'split',
+        at: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 7},
+        to: [{_key: 'k0'}, 'children', {_key: 'k4'}],
       },
       {
-        type: 'move.text',
-        from: {
-          path: [
-            {
-              _key: 'k0',
-            },
-            'children',
-            {
-              _key: 'k1',
-            },
-          ],
-          offset: 11,
-          length: 0,
-        },
-        to: {
-          path: [
-            {
-              _key: 'k0',
-            },
-            'children',
-            {
-              _key: 'k4',
-            },
-          ],
-          offset: 4,
-        },
-      },
-      {
-        type: 'move.text',
-        from: {
-          path: [
-            {
-              _key: 'k0',
-            },
-            'children',
-            {
-              _key: 'k1',
-            },
-          ],
-          offset: 4,
-          length: 3,
-        },
-        to: {
-          path: [
-            {
-              _key: 'k0',
-            },
-            'children',
-            {
-              _key: 'k5',
-            },
-          ],
-          offset: 0,
-        },
-      },
-      {
-        type: 'move.text',
-        from: {
-          path: [
-            {
-              _key: 'k0',
-            },
-            'children',
-            {
-              _key: 'k1',
-            },
-          ],
-          offset: 7,
-          length: 0,
-        },
-        to: {
-          path: [
-            {
-              _key: 'k0',
-            },
-            'children',
-            {
-              _key: 'k5',
-            },
-          ],
-          offset: 3,
-        },
+        type: 'split',
+        at: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 4},
+        to: [{_key: 'k0'}, 'children', {_key: 'k5'}],
       },
     ] satisfies Array<Step>)
   })
@@ -452,7 +161,7 @@ describe(interpretChange.name, () => {
     const fixture = readFixture('type-text')
     const seed = seedFromTextspec(fixture.seed as string)
 
-    const change = interpretChange({value: seed}, fixture.patches)
+    const change = stepsOf({value: seed}, fixture.patches)
 
     expect(change).toEqual([
       {
@@ -476,7 +185,7 @@ describe(interpretChange.name, () => {
     const fixture = readFixture('delete-within-span')
     const seed = seedFromTextspec(fixture.seed as string)
 
-    const change = interpretChange({value: seed}, fixture.patches)
+    const change = stepsOf({value: seed}, fixture.patches)
 
     expect(change).toEqual([
       {
@@ -496,11 +205,11 @@ describe(interpretChange.name, () => {
     ] satisfies Array<Step>)
   })
 
-  test('span-merge-cosmetic moves the absorbed span and removes its donor', () => {
+  test('span-merge-cosmetic merges the absorbed span into its neighbour', () => {
     const fixture = readFixture('span-merge-cosmetic')
     const seed = fixture.seed as Array<PortableTextBlock>
 
-    const change = interpretChange({value: seed}, fixture.patches)
+    const change = stepsOf({value: seed}, fixture.patches)
 
     expect(change).toEqual([
       {
@@ -510,192 +219,88 @@ describe(interpretChange.name, () => {
         length: 1,
       },
       {
-        type: 'move.text',
-        from: {
-          path: [{_key: 'k0'}, 'children', {_key: 'k2'}],
-          offset: 0,
-          length: 4,
-        },
-        to: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 4},
+        type: 'merge',
+        from: [{_key: 'k0'}, 'children', {_key: 'k2'}],
+        at: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 4},
       },
       {
-        type: 'move.text',
-        from: {
-          path: [{_key: 'k0'}, 'children', {_key: 'k2'}],
-          offset: 4,
-          length: 0,
-        },
-        to: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 8},
-      },
-      {
-        type: 'move.text',
-        from: {
-          path: [{_key: 'k0'}, 'children', {_key: 'k2'}],
-          offset: 0,
-          length: 0,
-        },
-        to: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 4},
-      },
-      {
-        type: 'remove.node',
+        type: 'unset',
         path: [{_key: 'k0'}, 'children', {_key: 'k2'}],
         nearest: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 8},
       },
-    ])
+    ] satisfies Array<Step>)
   })
 
-  test('block-merge-backspace chains two moves from the deleted block into the surviving span', () => {
+  test('block-merge-backspace merges the deleted block into the surviving span', () => {
     const fixture = readFixture('block-merge-backspace')
     const seed = seedFromTextspec(fixture.seed as string)
 
-    const change = interpretChange({value: seed}, fixture.patches)
+    const change = stepsOf({value: seed}, fixture.patches)
 
     expect(change).toEqual([
       {
-        type: 'move.node',
+        type: 'merge',
         from: [{_key: 'k2'}, 'children', {_key: 'k3'}],
-        to: [{_key: 'k0'}, 'children', {_key: 'k3'}],
+        at: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 3},
       },
       {
-        type: 'remove.node',
+        type: 'unset',
         path: [{_key: 'k2'}],
         nearest: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 3},
       },
-      {
-        type: 'move.text',
-        from: {
-          path: [{_key: 'k0'}, 'children', {_key: 'k3'}],
-          offset: 0,
-          length: 3,
-        },
-        to: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 3},
-      },
-      {
-        type: 'move.text',
-        from: {
-          path: [{_key: 'k0'}, 'children', {_key: 'k3'}],
-          offset: 3,
-          length: 0,
-        },
-        to: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 6},
-      },
-      {
-        type: 'move.text',
-        from: {
-          path: [{_key: 'k0'}, 'children', {_key: 'k3'}],
-          offset: 0,
-          length: 0,
-        },
-        to: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 3},
-      },
-      {
-        type: 'remove.node',
-        path: [{_key: 'k0'}, 'children', {_key: 'k3'}],
-        nearest: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 6},
-      },
-      {
-        type: 'move.text',
-        from: {
-          path: [{_key: 'k0'}, 'children', {_key: 'k6'}],
-          offset: 0,
-          length: 0,
-        },
-        to: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 6},
-      },
-    ])
+    ] satisfies Array<Step>)
   })
 
-  test('block-merge-duplicate-keys recognizes each renamed, reinserted child as its own move', () => {
+  test('block-merge-duplicate-keys moves each renamed child by its original key', () => {
     const fixture = readFixture('block-merge-duplicate-keys')
     const seed = fixture.seed as Array<PortableTextBlock>
 
-    const change = interpretChange({value: seed}, fixture.patches)
+    const change = stepsOf({value: seed}, fixture.patches)
 
     expect(change).toEqual([
       {
-        type: 'set.key',
-        path: [{_key: 'kB'}, 'children', {_key: 's1'}],
-        newKey: 'k2',
+        type: 'move',
+        from: [{_key: 'kB'}, 'children', {_key: 's1'}],
+        to: [{_key: 'kB'}, 'children', {_key: 'k2'}],
       },
       {
-        type: 'set.key',
-        path: [{_key: 'kB'}, 'children', {_key: 's2'}],
-        newKey: 'k3',
+        type: 'move',
+        from: [{_key: 'kB'}, 'children', {_key: 's2'}],
+        to: [{_key: 'kB'}, 'children', {_key: 'k3'}],
       },
       {
-        type: 'set.key',
-        path: [{_key: 'kB'}, 'children', {_key: 's3'}],
-        newKey: 'k4',
+        type: 'move',
+        from: [{_key: 'kB'}, 'children', {_key: 's3'}],
+        to: [{_key: 'kB'}, 'children', {_key: 'k4'}],
       },
       {
-        type: 'move.node',
+        type: 'merge',
         from: [{_key: 'kB'}, 'children', {_key: 'k2'}],
-        to: [{_key: 'kA'}, 'children', {_key: 'k2'}],
+        at: {path: [{_key: 'kA'}, 'children', {_key: 's3'}], offset: 4},
       },
       {
-        type: 'move.node',
+        type: 'move',
         from: [{_key: 'kB'}, 'children', {_key: 'k3'}],
         to: [{_key: 'kA'}, 'children', {_key: 'k3'}],
       },
       {
-        type: 'move.node',
+        type: 'move',
         from: [{_key: 'kB'}, 'children', {_key: 'k4'}],
         to: [{_key: 'kA'}, 'children', {_key: 'k4'}],
       },
       {
-        type: 'remove.node',
+        type: 'unset',
         path: [{_key: 'kB'}],
         nearest: {path: [{_key: 'kA'}, 'children', {_key: 's3'}], offset: 4},
       },
-      {
-        type: 'move.text',
-        from: {
-          path: [{_key: 'kA'}, 'children', {_key: 'k2'}],
-          offset: 0,
-          length: 4,
-        },
-        to: {path: [{_key: 'kA'}, 'children', {_key: 's3'}], offset: 4},
-      },
-      {
-        type: 'move.text',
-        from: {
-          path: [{_key: 'kA'}, 'children', {_key: 'k2'}],
-          offset: 4,
-          length: 0,
-        },
-        to: {path: [{_key: 'kA'}, 'children', {_key: 's3'}], offset: 8},
-      },
-      {
-        type: 'move.text',
-        from: {
-          path: [{_key: 'kA'}, 'children', {_key: 'k2'}],
-          offset: 0,
-          length: 0,
-        },
-        to: {path: [{_key: 'kA'}, 'children', {_key: 's3'}], offset: 4},
-      },
-      {
-        type: 'remove.node',
-        path: [{_key: 'kA'}, 'children', {_key: 'k2'}],
-        nearest: {path: [{_key: 'kA'}, 'children', {_key: 's3'}], offset: 8},
-      },
-      {
-        type: 'move.text',
-        from: {
-          path: [{_key: 'kA'}, 'children', {_key: 'k5'}],
-          offset: 0,
-          length: 0,
-        },
-        to: {path: [{_key: 'kA'}, 'children', {_key: 'k4'}], offset: 4},
-      },
-    ])
+    ] satisfies Array<Step>)
 
-    const mapped = mapPoint(change, {
+    const movedCaret = {
       path: [{_key: 'kB'}, 'children', {_key: 's3'}],
       offset: 3,
-    })
+    }
 
-    expect(mapped).toEqual({
+    expect(mapPoint(change, movedCaret)).toEqual({
       path: [{_key: 'kA'}, 'children', {_key: 'k4'}],
       offset: 3,
     })
@@ -709,7 +314,7 @@ describe(interpretChange.name, () => {
     }
   })
 
-  test('annotation-add-mid-span carves the span in three by moving both flanks', () => {
+  test('annotation-add-mid-span carves the span in three with two splits', () => {
     const fixture = readFixture('annotation-add-mid-span')
     const seed = seedFromTextspec(
       fixture.seed as string,
@@ -718,125 +323,23 @@ describe(interpretChange.name, () => {
       }),
     )
 
-    const change = interpretChange({value: seed}, fixture.patches)
+    const change = stepsOf({value: seed}, fixture.patches)
 
     expect(change).toEqual([
       {
-        type: 'move.text',
-        from: {
-          path: [
-            {
-              _key: 'k0',
-            },
-            'children',
-            {
-              _key: 'k1',
-            },
-          ],
-          offset: 7,
-          length: 4,
-        },
-        to: {
-          path: [
-            {
-              _key: 'k0',
-            },
-            'children',
-            {
-              _key: 'k5',
-            },
-          ],
-          offset: 0,
-        },
+        type: 'split',
+        at: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 7},
+        to: [{_key: 'k0'}, 'children', {_key: 'k5'}],
       },
       {
-        type: 'move.text',
-        from: {
-          path: [
-            {
-              _key: 'k0',
-            },
-            'children',
-            {
-              _key: 'k1',
-            },
-          ],
-          offset: 11,
-          length: 0,
-        },
-        to: {
-          path: [
-            {
-              _key: 'k0',
-            },
-            'children',
-            {
-              _key: 'k5',
-            },
-          ],
-          offset: 4,
-        },
-      },
-      {
-        type: 'move.text',
-        from: {
-          path: [
-            {
-              _key: 'k0',
-            },
-            'children',
-            {
-              _key: 'k1',
-            },
-          ],
-          offset: 4,
-          length: 3,
-        },
-        to: {
-          path: [
-            {
-              _key: 'k0',
-            },
-            'children',
-            {
-              _key: 'k6',
-            },
-          ],
-          offset: 0,
-        },
-      },
-      {
-        type: 'move.text',
-        from: {
-          path: [
-            {
-              _key: 'k0',
-            },
-            'children',
-            {
-              _key: 'k1',
-            },
-          ],
-          offset: 7,
-          length: 0,
-        },
-        to: {
-          path: [
-            {
-              _key: 'k0',
-            },
-            'children',
-            {
-              _key: 'k6',
-            },
-          ],
-          offset: 3,
-        },
+        type: 'split',
+        at: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 4},
+        to: [{_key: 'k0'}, 'children', {_key: 'k6'}],
       },
     ] satisfies Array<Step>)
   })
 
-  test('annotation-remove chains two moves back into the surviving span', () => {
+  test('annotation-remove merges both flanks back into the surviving span', () => {
     const fixture = readFixture('annotation-remove')
     const seed = seedFromTextspec(
       fixture.seed as string,
@@ -845,364 +348,134 @@ describe(interpretChange.name, () => {
       }),
     )
 
-    const change = interpretChange({value: seed}, fixture.patches)
+    const change = stepsOf({value: seed}, fixture.patches)
 
     expect(change).toEqual([
       {
-        type: 'move.text',
-        from: {
-          path: [{_key: 'k0'}, 'children', {_key: 'k3'}],
-          offset: 0,
-          length: 3,
-        },
-        to: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 4},
+        type: 'merge',
+        from: [{_key: 'k0'}, 'children', {_key: 'k3'}],
+        at: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 4},
       },
       {
-        type: 'move.text',
-        from: {
-          path: [{_key: 'k0'}, 'children', {_key: 'k3'}],
-          offset: 3,
-          length: 0,
-        },
-        to: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 7},
-      },
-      {
-        type: 'move.text',
-        from: {
-          path: [{_key: 'k0'}, 'children', {_key: 'k3'}],
-          offset: 0,
-          length: 0,
-        },
-        to: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 4},
-      },
-      {
-        type: 'remove.node',
+        type: 'unset',
         path: [{_key: 'k0'}, 'children', {_key: 'k3'}],
         nearest: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 7},
       },
       {
-        type: 'move.text',
-        from: {
-          path: [{_key: 'k0'}, 'children', {_key: 'k4'}],
-          offset: 0,
-          length: 4,
-        },
-        to: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 7},
+        type: 'merge',
+        from: [{_key: 'k0'}, 'children', {_key: 'k4'}],
+        at: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 7},
       },
       {
-        type: 'move.text',
-        from: {
-          path: [{_key: 'k0'}, 'children', {_key: 'k4'}],
-          offset: 4,
-          length: 0,
-        },
-        to: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 11},
-      },
-      {
-        type: 'move.text',
-        from: {
-          path: [{_key: 'k0'}, 'children', {_key: 'k4'}],
-          offset: 0,
-          length: 0,
-        },
-        to: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 7},
-      },
-      {
-        type: 'remove.node',
+        type: 'unset',
         path: [{_key: 'k0'}, 'children', {_key: 'k4'}],
         nearest: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 11},
       },
-    ])
+    ] satisfies Array<Step>)
   })
 
-  test('block-move recognizes the reinserted block as a moved node, not a removal', () => {
+  test('block-move reads as a move of the dragged block', () => {
     const fixture = readFixture('block-move')
     const seed = seedFromTextspec(fixture.seed as string)
 
-    const change = interpretChange({value: seed}, fixture.patches)
+    const change = stepsOf({value: seed}, fixture.patches)
 
-    expect(change).toEqual([] satisfies Array<Step>)
+    expect(change).toEqual([
+      {type: 'move', from: [{_key: 'k0'}], to: [{_key: 'k0'}]},
+    ] satisfies Array<Step>)
   })
 
-  test('decorator-remove-sub-range carves the span in three by moving both flanks', () => {
+  test('decorator-remove-sub-range carves the span in three with two splits', () => {
     const fixture = readFixture('decorator-remove-sub-range')
     const seed = seedFromTextspec(
       fixture.seed as string,
       defineSchema({decorators: [{name: 'strong'}]}),
     )
 
-    const change = interpretChange({value: seed}, fixture.patches)
+    const change = stepsOf({value: seed}, fixture.patches)
 
     expect(change).toEqual([
       {
-        type: 'move.text',
-        from: {
-          path: [
-            {
-              _key: 'k0',
-            },
-            'children',
-            {
-              _key: 'k1',
-            },
-          ],
-          offset: 7,
-          length: 4,
-        },
-        to: {
-          path: [
-            {
-              _key: 'k0',
-            },
-            'children',
-            {
-              _key: 'k4',
-            },
-          ],
-          offset: 0,
-        },
+        type: 'split',
+        at: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 7},
+        to: [{_key: 'k0'}, 'children', {_key: 'k4'}],
       },
       {
-        type: 'move.text',
-        from: {
-          path: [
-            {
-              _key: 'k0',
-            },
-            'children',
-            {
-              _key: 'k1',
-            },
-          ],
-          offset: 11,
-          length: 0,
-        },
-        to: {
-          path: [
-            {
-              _key: 'k0',
-            },
-            'children',
-            {
-              _key: 'k4',
-            },
-          ],
-          offset: 4,
-        },
-      },
-      {
-        type: 'move.text',
-        from: {
-          path: [
-            {
-              _key: 'k0',
-            },
-            'children',
-            {
-              _key: 'k1',
-            },
-          ],
-          offset: 4,
-          length: 3,
-        },
-        to: {
-          path: [
-            {
-              _key: 'k0',
-            },
-            'children',
-            {
-              _key: 'k5',
-            },
-          ],
-          offset: 0,
-        },
-      },
-      {
-        type: 'move.text',
-        from: {
-          path: [
-            {
-              _key: 'k0',
-            },
-            'children',
-            {
-              _key: 'k1',
-            },
-          ],
-          offset: 7,
-          length: 0,
-        },
-        to: {
-          path: [
-            {
-              _key: 'k0',
-            },
-            'children',
-            {
-              _key: 'k5',
-            },
-          ],
-          offset: 3,
-        },
+        type: 'split',
+        at: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 4},
+        to: [{_key: 'k0'}, 'children', {_key: 'k5'}],
       },
     ] satisfies Array<Step>)
   })
 
-  test('decorator-remove-whole-span chains two moves back into the surviving span', () => {
+  test('decorator-remove-whole-span merges both flanks back into the surviving span', () => {
     const fixture = readFixture('decorator-remove-whole-span')
     const seed = seedFromTextspec(
       fixture.seed as string,
       defineSchema({decorators: [{name: 'strong'}]}),
     )
 
-    const change = interpretChange({value: seed}, fixture.patches)
+    const change = stepsOf({value: seed}, fixture.patches)
 
     expect(change).toEqual([
       {
-        type: 'move.text',
-        from: {
-          path: [{_key: 'k0'}, 'children', {_key: 'k2'}],
-          offset: 0,
-          length: 3,
-        },
-        to: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 4},
+        type: 'merge',
+        from: [{_key: 'k0'}, 'children', {_key: 'k2'}],
+        at: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 4},
       },
       {
-        type: 'move.text',
-        from: {
-          path: [{_key: 'k0'}, 'children', {_key: 'k2'}],
-          offset: 3,
-          length: 0,
-        },
-        to: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 7},
-      },
-      {
-        type: 'move.text',
-        from: {
-          path: [{_key: 'k0'}, 'children', {_key: 'k2'}],
-          offset: 0,
-          length: 0,
-        },
-        to: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 4},
-      },
-      {
-        type: 'remove.node',
+        type: 'unset',
         path: [{_key: 'k0'}, 'children', {_key: 'k2'}],
         nearest: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 7},
       },
       {
-        type: 'move.text',
-        from: {
-          path: [{_key: 'k0'}, 'children', {_key: 'k3'}],
-          offset: 0,
-          length: 4,
-        },
-        to: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 7},
+        type: 'merge',
+        from: [{_key: 'k0'}, 'children', {_key: 'k3'}],
+        at: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 7},
       },
       {
-        type: 'move.text',
-        from: {
-          path: [{_key: 'k0'}, 'children', {_key: 'k3'}],
-          offset: 4,
-          length: 0,
-        },
-        to: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 11},
-      },
-      {
-        type: 'move.text',
-        from: {
-          path: [{_key: 'k0'}, 'children', {_key: 'k3'}],
-          offset: 0,
-          length: 0,
-        },
-        to: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 7},
-      },
-      {
-        type: 'remove.node',
+        type: 'unset',
         path: [{_key: 'k0'}, 'children', {_key: 'k3'}],
         nearest: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 11},
       },
-    ])
+    ] satisfies Array<Step>)
   })
 
-  test('insert-blocks-auto folds the scratch span into the target and leaves the pasted block alone', () => {
+  test('insert-blocks-auto leaves one insertion into the target', () => {
     const fixture = readFixture('insert-blocks-auto')
     const seed = seedFromTextspec(fixture.seed as string)
 
-    const change = interpretChange({value: seed}, fixture.patches)
+    const change = stepsOf({value: seed}, fixture.patches)
 
     expect(change).toEqual([
       {
         type: 'insert.text',
-        path: [
-          {
-            _key: 'k0',
-          },
-          'children',
-          {
-            _key: 'k1',
-          },
-        ],
+        path: [{_key: 'k0'}, 'children', {_key: 'k1'}],
         offset: 3,
         length: 3,
-      },
-      {
-        type: 'move.text',
-        from: {
-          path: [
-            {
-              _key: 'k0',
-            },
-            'children',
-            {
-              _key: 'k8',
-            },
-          ],
-          offset: 0,
-          length: 0,
-        },
-        to: {
-          path: [
-            {
-              _key: 'k0',
-            },
-            'children',
-            {
-              _key: 'k1',
-            },
-          ],
-          offset: 6,
-        },
-      },
-      {
-        type: 'move.text',
-        from: {
-          path: [
-            {
-              _key: 'k0',
-            },
-            'children',
-            {
-              _key: 'k1',
-            },
-          ],
-          offset: 6,
-          length: 0,
-        },
-        to: {
-          path: [
-            {
-              _key: 'k6',
-            },
-            'children',
-            {
-              _key: 'k7',
-            },
-          ],
-          offset: 3,
-        },
       },
     ] satisfies Array<Step>)
   })
 })
+
+// Tests here pass {schema, containers, value}; `interpretPatches` takes a
+// snapshot and also returns operations, which these tests do not assert.
+function stepsOf(
+  input: {
+    schema?: StepsSchema
+    containers?: StepsContainers
+    value: ReadonlyArray<unknown>
+  },
+  patches: ReadonlyArray<Patch>,
+) {
+  return interpretPatches(
+    {
+      context: {
+        schema: input.schema ?? compileStepsSchema({}),
+        containers: input.containers ?? new Map(),
+        value: input.value as Array<StepsNode>,
+      },
+    },
+    patches,
+  ).steps
+}
