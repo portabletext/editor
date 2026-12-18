@@ -6,6 +6,10 @@ import {
   type PortableTextBlock,
   type SchemaDefinition,
 } from '@portabletext/schema'
+import {
+  compileSchema as compileStepsSchema,
+  type Schema as StepsSchema,
+} from '@portabletext/schema'
 import {createTestKeyGenerator} from '@portabletext/test'
 import {
   compileContainers,
@@ -13,10 +17,14 @@ import {
   getTextBlock,
   type ContainerDeclaration,
 } from '@portabletext/traversal'
+import type {
+  Containers as StepsContainers,
+  Node as StepsNode,
+} from '@portabletext/traversal'
 import {describe, expect, test} from 'vitest'
-import {interpretChange} from './interpret-change'
+import {interpretPatches} from './interpret-patches'
 import {mapRange} from './map-range'
-import {mapPoint, type Point, type Step} from './step-mapper'
+import {mapPoint, type Path, type Point, type Step} from './step-mapper'
 
 const spanA = [{_key: 'b1'}, 'children', {_key: 's1'}]
 const spanB = [{_key: 'b1'}, 'children', {_key: 's2'}]
@@ -46,7 +54,11 @@ describe(`${mapRange.name} with explicit steps`, () => {
       {type: 'insert.text', path: spanA, offset: 8, length: 3},
     ]
 
-    expect(mapRange(steps, range)).toEqual({
+    expect(
+      mapRange(steps, range, {
+        affinity: {anchor: 'forward', focus: 'backward'},
+      }),
+    ).toEqual({
       anchor: {path: spanA, offset: 4},
       focus: {path: spanA, offset: 8},
     })
@@ -67,7 +79,7 @@ describe(`${mapRange.name} with explicit steps`, () => {
     })
   })
 
-  test('a collapsed range at an insertion point stays collapsed, before the insertion', () => {
+  test('a collapsed range at an insertion point stays collapsed, before the insertion, with backward affinity', () => {
     const range = {
       anchor: {path: spanA, offset: 4},
       focus: {path: spanA, offset: 4},
@@ -76,7 +88,11 @@ describe(`${mapRange.name} with explicit steps`, () => {
       {type: 'insert.text', path: spanA, offset: 4, length: 3},
     ]
 
-    expect(mapRange(steps, range)).toEqual({
+    expect(
+      mapRange(steps, range, {
+        affinity: {anchor: 'backward', focus: 'backward'},
+      }),
+    ).toEqual({
       anchor: {path: spanA, offset: 4},
       focus: {path: spanA, offset: 4},
     })
@@ -97,31 +113,6 @@ describe(`${mapRange.name} with explicit steps`, () => {
     })
   })
 
-  test.each([
-    {name: 'start', offset: 4, expectedOffset: 4, path: spanA},
-    {name: 'end', offset: 8, expectedOffset: 4, path: spanB},
-  ])(
-    'maps a caret at the $name of moved text with backward affinity',
-    ({offset, expectedOffset, path}) => {
-      const range = {
-        anchor: {path: spanA, offset},
-        focus: {path: spanA, offset},
-      }
-      const steps: Array<Step> = [
-        {
-          type: 'move.text',
-          from: {path: spanA, offset: 4, length: 4},
-          to: {path: spanB, offset: 0},
-        },
-      ]
-
-      expect(mapRange(steps, range)).toEqual({
-        anchor: {path, offset: expectedOffset},
-        focus: {path, offset: expectedOffset},
-      })
-    },
-  )
-
   test('a caret at an insertion stays before it with backward affinity', () => {
     const range = {
       anchor: {path: spanA, offset: 4},
@@ -131,7 +122,11 @@ describe(`${mapRange.name} with explicit steps`, () => {
       {type: 'insert.text', path: spanA, offset: 4, length: 3},
     ]
 
-    expect(mapRange(steps, range)).toEqual({
+    expect(
+      mapRange(steps, range, {
+        affinity: {anchor: 'backward', focus: 'backward'},
+      }),
+    ).toEqual({
       anchor: {path: spanA, offset: 4},
       focus: {path: spanA, offset: 4},
     })
@@ -173,10 +168,10 @@ describe(`${mapRange.name} with explicit steps`, () => {
       focus: {path: spanB, offset: 2},
     }
     const steps: Array<Step> = [
-      {type: 'remove.node', nearest: {path: spanB, offset: 0}, path: spanA},
+      {type: 'unset', nearest: {path: spanB, offset: 0}, path: spanA},
     ]
 
-    expect(mapRange(steps, range)).toEqual({
+    expect(mapRange(steps, range, {fallback: 'nearest'})).toEqual({
       anchor: {path: spanB, offset: 0},
       focus: {path: spanB, offset: 2},
     })
@@ -188,77 +183,17 @@ describe(`${mapRange.name} with explicit steps`, () => {
       focus: {path: spanB, offset: 2},
     }
     const steps: Array<Step> = [
-      {type: 'remove.node', nearest: {path: spanA, offset: 21}, path: spanB},
+      {type: 'unset', nearest: {path: spanA, offset: 21}, path: spanB},
     ]
 
-    expect(mapRange(steps, range)).toEqual({
+    expect(mapRange(steps, range, {fallback: 'nearest'})).toEqual({
       anchor: {path: spanA, offset: 2},
       focus: {path: spanA, offset: 21},
     })
   })
 
-  test('a move.text carrying the whole range moves both ends together', () => {
+  test('an insertion at an anchor that sits after the focus stays outside the range with backward affinity', () => {
     const range = {
-      anchor: {path: spanA, offset: 2},
-      focus: {path: spanA, offset: 5},
-    }
-    const steps: Array<Step> = [
-      {
-        type: 'move.text',
-        from: {path: spanA, offset: 0, length: 7},
-        to: {path: spanB, offset: 0},
-      },
-    ]
-
-    expect(mapRange(steps, range)).toEqual({
-      anchor: {path: spanB, offset: 2},
-      focus: {path: spanB, offset: 5},
-    })
-  })
-
-  test('a move.text at the range boundaries carries both edges with the moved text', () => {
-    const range = {
-      anchor: {path: spanA, offset: 4},
-      focus: {path: spanA, offset: 8},
-    }
-    const steps: Array<Step> = [
-      {
-        type: 'move.text',
-        from: {path: spanA, offset: 4, length: 4},
-        to: {path: spanB, offset: 0},
-      },
-    ]
-
-    expect(mapRange(steps, range)).toEqual({
-      anchor: {path: spanB, offset: 0},
-      focus: {path: spanB, offset: 4},
-    })
-  })
-
-  test('a move.text carries both edges of a backward range with the moved text', () => {
-    const range = {
-      backward: true,
-      anchor: {path: spanA, offset: 8},
-      focus: {path: spanA, offset: 4},
-    }
-    const steps: Array<Step> = [
-      {
-        type: 'move.text',
-        from: {path: spanA, offset: 4, length: 4},
-        to: {path: spanB, offset: 0},
-      },
-    ]
-
-    expect(mapRange(steps, range)).toEqual({
-      backward: true,
-      anchor: {path: spanB, offset: 4},
-      focus: {path: spanB, offset: 0},
-    })
-  })
-
-  test('an insertion at the end of a backward range stays outside the range', () => {
-    const range = {
-      backward: true,
       anchor: {path: spanA, offset: 8},
       focus: {path: spanA, offset: 4},
     }
@@ -266,46 +201,14 @@ describe(`${mapRange.name} with explicit steps`, () => {
       {type: 'insert.text', path: spanA, offset: 8, length: 3},
     ]
 
-    expect(mapRange(steps, range)).toEqual({
-      backward: true,
+    expect(
+      mapRange(steps, range, {
+        affinity: {anchor: 'backward', focus: 'forward'},
+      }),
+    ).toEqual({
       anchor: {path: spanA, offset: 8},
       focus: {path: spanA, offset: 4},
     })
-  })
-
-  test('a collapsed range at a move boundary stays collapsed at the destination', () => {
-    const range = {
-      anchor: {path: spanA, offset: 8},
-      focus: {path: spanA, offset: 8},
-    }
-    const steps: Array<Step> = [
-      {
-        type: 'move.text',
-        from: {path: spanA, offset: 4, length: 4},
-        to: {path: spanB, offset: 0},
-      },
-    ]
-
-    expect(mapRange(steps, range)).toEqual({
-      anchor: {path: spanB, offset: 4},
-      focus: {path: spanB, offset: 4},
-    })
-  })
-
-  test('a collapsed range at the start of moved text stays behind', () => {
-    const range = {
-      anchor: {path: spanA, offset: 4},
-      focus: {path: spanA, offset: 4},
-    }
-    const steps: Array<Step> = [
-      {
-        type: 'move.text',
-        from: {path: spanA, offset: 4, length: 4},
-        to: {path: spanB, offset: 0},
-      },
-    ]
-
-    expect(mapRange(steps, range)).toEqual(range)
   })
 
   test('an unrelated step on a different path leaves the range untransformed', () => {
@@ -330,7 +233,7 @@ describe(`${mapRange.name} with deleted range endpoints`, () => {
   test('a range starting in a deleted span shrinks to its surviving text in the next span', () => {
     const steps: Array<Step> = [
       {
-        type: 'remove.node',
+        type: 'unset',
         nearest: {path: [{_key: 'b0'}, 'children', {_key: 's2'}], offset: 0},
         path: [{_key: 'b0'}, 'children', {_key: 's1'}],
       },
@@ -338,7 +241,7 @@ describe(`${mapRange.name} with deleted range endpoints`, () => {
 
     const range = {anchor: at('b0', 's1', 1), focus: at('b0', 's2', 2)}
 
-    expect(mapRange(steps, range)).toEqual({
+    expect(mapRange(steps, range, {fallback: 'nearest'})).toEqual({
       anchor: at('b0', 's2', 0),
       focus: at('b0', 's2', 2),
     })
@@ -347,7 +250,7 @@ describe(`${mapRange.name} with deleted range endpoints`, () => {
   test('a range ending in a deleted span shrinks to its surviving text in the previous span', () => {
     const steps: Array<Step> = [
       {
-        type: 'remove.node',
+        type: 'unset',
         nearest: {path: [{_key: 'b0'}, 'children', {_key: 's1'}], offset: 3},
         path: [{_key: 'b0'}, 'children', {_key: 's2'}],
       },
@@ -355,16 +258,16 @@ describe(`${mapRange.name} with deleted range endpoints`, () => {
 
     const range = {anchor: at('b0', 's1', 1), focus: at('b0', 's2', 2)}
 
-    expect(mapRange(steps, range)).toEqual({
+    expect(mapRange(steps, range, {fallback: 'nearest'})).toEqual({
       anchor: at('b0', 's1', 1),
       focus: at('b0', 's1', 3),
     })
   })
 
-  test('a range that starts at the end of a block follows its own text when that block moves away', () => {
+  test('a range whose end block is unset and reinserted unchanged elsewhere keeps both ends', () => {
     const base = [block('b0', [['s0', 'abc']]), block('b1', [['s1', 'def']])]
     const moved = base[1]!
-    const steps = interpretChange({value: base}, [
+    const steps = stepsOf({value: base}, [
       {type: 'unset', path: [{_key: 'b1'}], origin: 'local'},
       {
         type: 'insert',
@@ -383,22 +286,20 @@ describe(`${mapRange.name} with deleted range endpoints`, () => {
     })
   })
 
-  test('a backward range keeps its direction', () => {
+  test('an anchor after the focus stays the anchor', () => {
     const steps: Array<Step> = [
       {
-        type: 'remove.node',
+        type: 'unset',
         nearest: {path: [{_key: 'b0'}, 'children', {_key: 's2'}], offset: 0},
         path: [{_key: 'b0'}, 'children', {_key: 's1'}],
       },
     ]
     const range = {
-      backward: true,
       anchor: at('b0', 's2', 2),
       focus: at('b0', 's1', 1),
     }
 
-    expect(mapRange(steps, range)).toEqual({
-      backward: true,
+    expect(mapRange(steps, range, {fallback: 'nearest'})).toEqual({
       anchor: at('b0', 's2', 2),
       focus: at('b0', 's2', 0),
     })
@@ -409,7 +310,7 @@ describe(`${mapRange.name} with deleted range endpoints`, () => {
     expect
       .soft(
         mapRange(
-          interpretChange(
+          stepsOf(
             {
               schema: compileSchema(withinSpan.schema),
               value: withinSpan.seedValue,
@@ -420,6 +321,7 @@ describe(`${mapRange.name} with deleted range endpoints`, () => {
             anchor: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 4},
             focus: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 5},
           },
+          {fallback: 'nearest'},
         ),
       )
       .toEqual({
@@ -431,7 +333,7 @@ describe(`${mapRange.name} with deleted range endpoints`, () => {
     expect
       .soft(
         mapRange(
-          interpretChange(
+          stepsOf(
             {
               schema: compileSchema(typedAcrossBlocks.schema),
               value: typedAcrossBlocks.seedValue,
@@ -442,6 +344,7 @@ describe(`${mapRange.name} with deleted range endpoints`, () => {
             anchor: {path: [{_key: 'k2'}, 'children', {_key: 'k3'}], offset: 0},
             focus: {path: [{_key: 'k2'}, 'children', {_key: 'k3'}], offset: 1},
           },
+          {fallback: 'nearest'},
         ),
       )
       .toEqual({
@@ -455,7 +358,7 @@ describe(`${mapRange.name} with deleted range endpoints`, () => {
     expect
       .soft(
         mapRange(
-          interpretChange(
+          stepsOf(
             {
               schema: compileSchema(deletedAcrossBlocks.schema),
               value: deletedAcrossBlocks.seedValue,
@@ -466,6 +369,7 @@ describe(`${mapRange.name} with deleted range endpoints`, () => {
             anchor: {path: [{_key: 'k2'}, 'children', {_key: 'k3'}], offset: 0},
             focus: {path: [{_key: 'k2'}, 'children', {_key: 'k3'}], offset: 1},
           },
+          {fallback: 'nearest'},
         ),
       )
       .toEqual({
@@ -476,7 +380,7 @@ describe(`${mapRange.name} with deleted range endpoints`, () => {
     expect
       .soft(
         mapRange(
-          interpretChange({value: withinSpan.seedValue}, [
+          stepsOf({value: withinSpan.seedValue}, [
             {
               type: 'diffMatchPatch',
               path: [{_key: 'k0'}, 'children', {_key: 'k1'}, 'text'],
@@ -487,6 +391,7 @@ describe(`${mapRange.name} with deleted range endpoints`, () => {
             anchor: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 4},
             focus: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 5},
           },
+          {fallback: 'nearest'},
         ),
       )
       .toEqual({
@@ -497,7 +402,7 @@ describe(`${mapRange.name} with deleted range endpoints`, () => {
     expect
       .soft(
         mapRange(
-          interpretChange({value: withinSpan.seedValue}, [
+          stepsOf({value: withinSpan.seedValue}, [
             {
               type: 'diffMatchPatch',
               path: [{_key: 'k0'}, 'children', {_key: 'k1'}, 'text'],
@@ -508,6 +413,7 @@ describe(`${mapRange.name} with deleted range endpoints`, () => {
             anchor: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 4},
             focus: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 5},
           },
+          {fallback: 'nearest'},
         ),
       )
       .toEqual({
@@ -526,7 +432,7 @@ describe(`${mapRange.name} with deleted range endpoints`, () => {
     expect
       .soft(
         mapRange(
-          interpretChange(
+          stepsOf(
             {
               schema: withinSpanSchema,
               containers: withinSpanContainers,
@@ -556,6 +462,7 @@ describe(`${mapRange.name} with deleted range endpoints`, () => {
               offset: 5,
             },
           },
+          {fallback: 'nearest'},
         ),
       )
       .toEqual({
@@ -592,7 +499,7 @@ describe(`${mapRange.name} with deleted range endpoints`, () => {
     expect
       .soft(
         mapRange(
-          interpretChange(
+          stepsOf(
             {
               schema: typedAcrossBlocksSchema,
               containers: typedAcrossBlocksContainers,
@@ -622,6 +529,7 @@ describe(`${mapRange.name} with deleted range endpoints`, () => {
               offset: 1,
             },
           },
+          {fallback: 'nearest'},
         ),
       )
       .toEqual({
@@ -658,7 +566,7 @@ describe(`${mapRange.name} with deleted range endpoints`, () => {
     expect
       .soft(
         mapRange(
-          interpretChange(
+          stepsOf(
             {
               schema: deletedAcrossBlocksSchema,
               containers: deletedAcrossBlocksContainers,
@@ -688,6 +596,7 @@ describe(`${mapRange.name} with deleted range endpoints`, () => {
               offset: 1,
             },
           },
+          {fallback: 'nearest'},
         ),
       )
       .toEqual({
@@ -724,7 +633,7 @@ describe(`${mapRange.name} with deleted range endpoints`, () => {
     expect
       .soft(
         mapRange(
-          interpretChange(
+          stepsOf(
             {
               schema: withinSpanSchema,
               containers: withinSpanContainers,
@@ -758,6 +667,7 @@ describe(`${mapRange.name} with deleted range endpoints`, () => {
               offset: 5,
             },
           },
+          {fallback: 'nearest'},
         ),
       )
       .toEqual({
@@ -798,7 +708,7 @@ describe(`${mapRange.name} with deleted range endpoints`, () => {
     expect
       .soft(
         mapRange(
-          interpretChange(
+          stepsOf(
             {
               schema: typedAcrossBlocksSchema,
               containers: typedAcrossBlocksContainers,
@@ -832,6 +742,7 @@ describe(`${mapRange.name} with deleted range endpoints`, () => {
               offset: 1,
             },
           },
+          {fallback: 'nearest'},
         ),
       )
       .toEqual({
@@ -872,7 +783,7 @@ describe(`${mapRange.name} with deleted range endpoints`, () => {
     expect
       .soft(
         mapRange(
-          interpretChange(
+          stepsOf(
             {
               schema: deletedAcrossBlocksSchema,
               containers: deletedAcrossBlocksContainers,
@@ -906,6 +817,7 @@ describe(`${mapRange.name} with deleted range endpoints`, () => {
               offset: 1,
             },
           },
+          {fallback: 'nearest'},
         ),
       )
       .toEqual({
@@ -938,7 +850,7 @@ describe(`${mapRange.name} with deleted range endpoints`, () => {
 })
 
 describe(`${mapRange.name} when endpoints cross after moves`, () => {
-  test('when the block holding the end of "c\\nde" moves above the block holding its start, the range keeps its endpoints', () => {
+  test('when the block holding the end of "c\\nde" is unset and reinserted unchanged above its start, the range keeps both ends', () => {
     const base = [block('b0', [['s0', 'abc']]), block('b1', [['s1', 'def']])]
     const moved = base[1]!
     const patches = [
@@ -951,7 +863,7 @@ describe(`${mapRange.name} when endpoints cross after moves`, () => {
         origin: 'local' as const,
       },
     ]
-    const steps = interpretChange({value: base}, patches)
+    const steps = stepsOf({value: base}, patches)
     const range = {anchor: at('b0', 's0', 2), focus: at('b1', 's1', 2)}
 
     expect(mapRange(steps, range)).toEqual({
@@ -966,7 +878,7 @@ describe(`${mapRange.name} when endpoints cross after moves`, () => {
       block('b1', [['s1', 'def']]),
       block('b2', [['s2', 'ghi']]),
     ]
-    const steps = interpretChange({value: base}, [
+    const steps = stepsOf({value: base}, [
       {type: 'unset', path: [{_key: 'b2'}], origin: 'local'},
       {
         type: 'insert',
@@ -996,7 +908,7 @@ describe(`${mapRange.name} with nested object fields`, () => {
       mapRange(
         [
           {
-            type: 'remove.node',
+            type: 'unset',
             nearest: {
               path: [
                 {_key: key0},
@@ -1042,6 +954,7 @@ describe(`${mapRange.name} with nested object fields`, () => {
             offset: 2,
           },
         },
+        {fallback: 'nearest'},
       ),
     ).toEqual({
       anchor: {
@@ -1086,14 +999,16 @@ test.each(['root', 'container', 'nested'])(
         {context: {schema, containers, value: fixture.seedValue}},
         {match: (node) => isSpan({schema}, node)},
       ),
-    ]
+    ].map((span) => ({...span, path: span.path as Path}))
     const middle = {path: spans[1]!.path, offset: 0}
-    const change = interpretChange(
+    const change = stepsOf(
       {schema, containers, value: fixture.seedValue},
       fixture.patches,
     )
     const gap = {path: spans[0]!.path, offset: 2}
-    expect(mapRange(change, {anchor: middle, focus: middle})).toEqual({
+    expect(
+      mapRange(change, {anchor: middle, focus: middle}, {fallback: 'nearest'}),
+    ).toEqual({
       anchor: gap,
       focus: gap,
     })
@@ -1116,24 +1031,25 @@ test.each(['root', 'container', 'nested'])(
         {context: {schema, containers, value: fixture.seedValue}},
         {match: (node) => isSpan({schema}, node)},
       ),
-    ]
+    ].map((span) => ({...span, path: span.path as Path}))
     const middle = {path: spans[1]!.path, offset: 0}
-    const change = interpretChange(
-      {schema, containers, value: fixture.seedValue},
-      [
-        {
-          type: 'diffMatchPatch',
-          path: [...middle.path, 'text'],
-          value: '@@ -1,3 +0,0 @@\n-bar\n',
-        },
-      ],
-    )
+    const change = stepsOf({schema, containers, value: fixture.seedValue}, [
+      {
+        type: 'diffMatchPatch',
+        path: [...middle.path, 'text'],
+        value: '@@ -1,3 +0,0 @@\n-bar\n',
+      },
+    ])
     const gap = {path: middle.path, offset: 0}
     expect(
-      mapRange(change, {
-        anchor: gap,
-        focus: {path: middle.path, offset: 3},
-      }),
+      mapRange(
+        change,
+        {
+          anchor: gap,
+          focus: {path: middle.path, offset: 3},
+        },
+        {fallback: 'nearest'},
+      ),
     ).toEqual({anchor: gap, focus: gap})
   },
 )
@@ -1157,14 +1073,14 @@ test.each(['root', 'container', 'nested'])(
     const snapshot = {context: {schema, containers, value: fixture.seedValue}}
     const spans = [
       ...getNodes(snapshot, {match: (node) => isSpan({schema}, node)}),
-    ]
-    const parentPath = spans[1]!.path.slice(0, -2)
-    const parent = getTextBlock(snapshot, parentPath)!
+    ].map((span) => ({...span, path: span.path as Path}))
+    const parentPath = spans[1]!.path.slice(0, -2) as Path
+    const parent = getTextBlock(snapshot, [...parentPath])!
     parent.node.children = [
       {_type: 'stock', _key: inlineKey},
       {_type: 'span', _key: keyGenerator(), text: 'bar', marks: []},
     ]
-    const change = interpretChange(
+    const change = stepsOf(
       {schema, containers, value: fixture.seedValue},
       fixture.patches,
     )
@@ -1174,13 +1090,15 @@ test.each(['root', 'container', 'nested'])(
       offset: 0,
     }
     const end = {path: spans[0]!.path, offset: 2}
-    expect(mapRange(change, {anchor: start, focus: inline})).toEqual({
+    expect(
+      mapRange(change, {anchor: start, focus: inline}, {fallback: 'nearest'}),
+    ).toEqual({
       anchor: start,
       focus: end,
     })
     expect(
-      mapRange(change, {backward: true, anchor: inline, focus: start}),
-    ).toEqual({backward: true, anchor: end, focus: start})
+      mapRange(change, {anchor: inline, focus: start}, {fallback: 'nearest'}),
+    ).toEqual({anchor: end, focus: start})
   },
 )
 
@@ -1200,8 +1118,8 @@ test.each(['root', 'container', 'nested'])(
     const [first] = getNodes(snapshot, {
       match: (node) => isSpan({schema}, node),
     })
-    const parentPath = first!.path.slice(0, -2)
-    const parent = getTextBlock(snapshot, parentPath)!
+    const parentPath = first!.path.slice(0, -2) as Path
+    const parent = getTextBlock(snapshot, [...parentPath])!
     const keyGenerator = createTestKeyGenerator('inline')
     const inlineKey = keyGenerator()
     const spanKey = keyGenerator()
@@ -1210,16 +1128,13 @@ test.each(['root', 'container', 'nested'])(
       {_type: 'span', _key: spanKey, text: 'bar', marks: []},
     ]
     const path = [...parentPath, 'children', {_key: spanKey}]
-    const change = interpretChange(
-      {schema, containers, value: fixture.seedValue},
-      [
-        {
-          type: 'diffMatchPatch',
-          path: [...path, 'text'],
-          value: '@@ -1,3 +1,4 @@\n+X\n bar\n',
-        },
-      ],
-    )
+    const change = stepsOf({schema, containers, value: fixture.seedValue}, [
+      {
+        type: 'diffMatchPatch',
+        path: [...path, 'text'],
+        value: '@@ -1,3 +1,4 @@\n+X\n bar\n',
+      },
+    ])
     const inline = {
       path: [...parentPath, 'children', {_key: inlineKey}],
       offset: 0,
@@ -1231,9 +1146,10 @@ test.each(['root', 'container', 'nested'])(
       anchor: mappedStart,
       focus: mappedEnd,
     })
-    expect(
-      mapRange(change, {backward: true, anchor: end, focus: inline}),
-    ).toEqual({backward: true, anchor: mappedEnd, focus: mappedStart})
+    expect(mapRange(change, {anchor: end, focus: inline})).toEqual({
+      anchor: mappedEnd,
+      focus: mappedStart,
+    })
   },
 )
 
@@ -1280,33 +1196,20 @@ test.each([
     const spanKey = keyGenerator()
     const gap = {path: [...parentPath, 'children', {_key: spanKey}], offset: 0}
     const change: Array<Step> = [
-      {type: 'remove.node', nearest: gap, path: middlePath},
+      {type: 'unset', nearest: gap, path: middlePath},
     ]
     expect(
-      mapRange(change, {
-        anchor: {path: middlePath, offset: 0},
-        focus: {path: middlePath, offset: 3},
-      }),
+      mapRange(
+        change,
+        {
+          anchor: {path: middlePath, offset: 0},
+          focus: {path: middlePath, offset: 3},
+        },
+        {fallback: 'nearest'},
+      ),
     ).toEqual({anchor: gap, focus: gap})
   },
 )
-
-test('freezes the step array, step objects and their nested addresses', () => {
-  const fixture = readRangeCapture('block-split@root')
-  const steps = interpretChange({value: fixture.seedValue}, fixture.patches)
-  const step = steps![0]!
-  if (step.type !== 'move.text') {
-    throw new Error('Expected a text move')
-  }
-  expect([
-    Object.isFrozen(steps),
-    Object.isFrozen(step),
-    Object.isFrozen(step.from),
-    Object.isFrozen(step.to),
-    Object.isFrozen(step.from.path),
-    Object.isFrozen(step.from.path[0]),
-  ]).toEqual([true, true, true, true, true, true])
-})
 
 test.each(['root', 'container', 'nested'])(
   'maps captured inline-only range forms inward at %s depth',
@@ -1330,7 +1233,7 @@ test.each(['root', 'container', 'nested'])(
       const containers = compileContainers(schema, [
         {kind: 'container', type: 'callout', arrayField: 'content'},
       ])
-      const change = interpretChange(
+      const change = stepsOf(
         {
           schema,
           containers,
@@ -1351,9 +1254,10 @@ test.each(['root', 'container', 'nested'])(
         anchor: mappedLeft,
         focus: right,
       })
-      expect(
-        mapRange(change, {backward: true, anchor: right, focus: left}),
-      ).toEqual({backward: true, anchor: right, focus: mappedLeft})
+      expect(mapRange(change, {anchor: right, focus: left})).toEqual({
+        anchor: right,
+        focus: mappedLeft,
+      })
       expect(mapRange(change, {anchor: inline, focus: right})).toEqual({
         anchor: inline,
         focus: right,
@@ -1370,23 +1274,34 @@ test('nearest merged gap annotation-remove root', () => {
       {context: {schema, containers: new Map(), value: fixture.seedValue}},
       {match: (node) => isSpan({schema}, node)},
     ),
-  ]
+  ].map((span) => ({...span, path: span.path as Path}))
   const start = {path: spans[1]!.path, offset: 3}
   const end = {path: spans[2]!.path, offset: 0}
   const expected = {path: spans[0]!.path, offset: 7}
-  const change = interpretChange(
-    {schema, value: fixture.seedValue},
-    fixture.patches,
-  )
-  expect(mapRange(change, {anchor: start, focus: end})).toEqual({
+  const change = stepsOf({schema, value: fixture.seedValue}, fixture.patches)
+  expect(
+    mapRange(
+      change,
+      {anchor: start, focus: end},
+      {affinity: {anchor: 'forward', focus: 'backward'}, fallback: 'nearest'},
+    ),
+  ).toEqual({
     anchor: expected,
     focus: expected,
   })
-  expect(mapRange(change, {anchor: start, focus: start})).toEqual({
+  expect(
+    mapRange(
+      change,
+      {anchor: start, focus: start},
+      {affinity: {anchor: 'backward', focus: 'backward'}, fallback: 'nearest'},
+    ),
+  ).toEqual({
     anchor: expected,
     focus: expected,
   })
-  expect(mapPoint(change, start, {affinity: 'backward'})).toEqual(expected)
+  expect(
+    mapPoint(change, start, {affinity: 'backward', fallback: 'nearest'}),
+  ).toEqual(expected)
 })
 
 test('nearest merged gap decorator-remove-whole-span root', () => {
@@ -1397,23 +1312,34 @@ test('nearest merged gap decorator-remove-whole-span root', () => {
       {context: {schema, containers: new Map(), value: fixture.seedValue}},
       {match: (node) => isSpan({schema}, node)},
     ),
-  ]
+  ].map((span) => ({...span, path: span.path as Path}))
   const start = {path: spans[1]!.path, offset: 3}
   const end = {path: spans[2]!.path, offset: 0}
   const expected = {path: spans[0]!.path, offset: 7}
-  const change = interpretChange(
-    {schema, value: fixture.seedValue},
-    fixture.patches,
-  )
-  expect(mapRange(change, {anchor: start, focus: end})).toEqual({
+  const change = stepsOf({schema, value: fixture.seedValue}, fixture.patches)
+  expect(
+    mapRange(
+      change,
+      {anchor: start, focus: end},
+      {affinity: {anchor: 'forward', focus: 'backward'}, fallback: 'nearest'},
+    ),
+  ).toEqual({
     anchor: expected,
     focus: expected,
   })
-  expect(mapRange(change, {anchor: start, focus: start})).toEqual({
+  expect(
+    mapRange(
+      change,
+      {anchor: start, focus: start},
+      {affinity: {anchor: 'backward', focus: 'backward'}, fallback: 'nearest'},
+    ),
+  ).toEqual({
     anchor: expected,
     focus: expected,
   })
-  expect(mapPoint(change, start, {affinity: 'backward'})).toEqual(expected)
+  expect(
+    mapPoint(change, start, {affinity: 'backward', fallback: 'nearest'}),
+  ).toEqual(expected)
 })
 
 test('nearest removed span root', () => {
@@ -1425,12 +1351,16 @@ test('nearest removed span root', () => {
     path: [...parentPath, 'children', {_key: keys[1]!}],
     offset: 3,
   }
-  const change: Array<Step> = [{type: 'remove.node', nearest: expected, path}]
+  const change: Array<Step> = [{type: 'unset', nearest: expected, path}]
   expect(
-    mapRange(change, {
-      anchor: {path, offset: 0},
-      focus: {path, offset: 3},
-    }),
+    mapRange(
+      change,
+      {
+        anchor: {path, offset: 0},
+        focus: {path, offset: 3},
+      },
+      {fallback: 'nearest'},
+    ),
   ).toEqual({anchor: expected, focus: expected})
 })
 
@@ -1445,9 +1375,9 @@ test('surviving inline object unrelated root', () => {
   }
   const spans = [
     ...getNodes(snapshot, {match: (node) => isSpan({schema}, node)}),
-  ]
-  const parentPath = spans[0]!.path.slice(0, -2)
-  const parent = getTextBlock(snapshot, parentPath)!
+  ].map((span) => ({...span, path: span.path as Path}))
+  const parentPath = spans[0]!.path.slice(0, -2) as Path
+  const parent = getTextBlock(snapshot, [...parentPath])!
   const keyGenerator = createTestKeyGenerator('inline')
   const firstKey = keyGenerator()
   const inlineKey = keyGenerator()
@@ -1462,7 +1392,7 @@ test('surviving inline object unrelated root', () => {
     offset: 0,
   }
   const end = {path: [...parentPath, 'children', {_key: lastKey}], offset: 0}
-  const change = interpretChange({schema, value: fixture.seedValue}, [
+  const change = stepsOf({schema, value: fixture.seedValue}, [
     {
       type: 'diffMatchPatch',
       path: [...spans[1]!.path, 'text'],
@@ -1473,17 +1403,19 @@ test('surviving inline object unrelated root', () => {
     anchor: inline,
     focus: end,
   })
-  expect(
-    mapRange(change, {backward: true, anchor: end, focus: inline}),
-  ).toEqual({backward: true, anchor: end, focus: inline})
+  expect(mapRange(change, {anchor: end, focus: inline})).toEqual({
+    anchor: end,
+    focus: inline,
+  })
   const start = {path: [...parentPath, 'children', {_key: firstKey}], offset: 3}
   expect(mapRange(change, {anchor: start, focus: inline})).toEqual({
     anchor: start,
     focus: inline,
   })
-  expect(
-    mapRange(change, {backward: true, anchor: inline, focus: start}),
-  ).toEqual({backward: true, anchor: inline, focus: start})
+  expect(mapRange(change, {anchor: inline, focus: start})).toEqual({
+    anchor: inline,
+    focus: start,
+  })
 })
 
 test('surviving inline object adjacent root', () => {
@@ -1497,9 +1429,9 @@ test('surviving inline object adjacent root', () => {
   }
   const spans = [
     ...getNodes(snapshot, {match: (node) => isSpan({schema}, node)}),
-  ]
-  const parentPath = spans[0]!.path.slice(0, -2)
-  const parent = getTextBlock(snapshot, parentPath)!
+  ].map((span) => ({...span, path: span.path as Path}))
+  const parentPath = spans[0]!.path.slice(0, -2) as Path
+  const parent = getTextBlock(snapshot, [...parentPath])!
   const keyGenerator = createTestKeyGenerator('inline')
   const firstKey = keyGenerator()
   const inlineKey = keyGenerator()
@@ -1514,28 +1446,48 @@ test('surviving inline object adjacent root', () => {
     offset: 0,
   }
   const end = {path: [...parentPath, 'children', {_key: lastKey}], offset: 0}
-  const change = interpretChange({schema, value: fixture.seedValue}, [
+  const change = stepsOf({schema, value: fixture.seedValue}, [
     {
       type: 'diffMatchPatch',
       path: [...end.path, 'text'],
       value: '@@ -1,3 +1,4 @@\n+X\n bar\n',
     },
   ])
-  expect(mapRange(change, {anchor: inline, focus: end})).toEqual({
+  expect(
+    mapRange(
+      change,
+      {anchor: inline, focus: end},
+      {affinity: {anchor: 'forward', focus: 'backward'}, fallback: 'nearest'},
+    ),
+  ).toEqual({
     anchor: inline,
     focus: end,
   })
   expect(
-    mapRange(change, {backward: true, anchor: end, focus: inline}),
-  ).toEqual({backward: true, anchor: end, focus: inline})
+    mapRange(
+      change,
+      {anchor: end, focus: inline},
+      {affinity: {anchor: 'backward', focus: 'forward'}, fallback: 'nearest'},
+    ),
+  ).toEqual({anchor: end, focus: inline})
   const start = {path: [...parentPath, 'children', {_key: firstKey}], offset: 3}
-  expect(mapRange(change, {anchor: start, focus: inline})).toEqual({
+  expect(
+    mapRange(
+      change,
+      {anchor: start, focus: inline},
+      {affinity: {anchor: 'forward', focus: 'backward'}, fallback: 'nearest'},
+    ),
+  ).toEqual({
     anchor: start,
     focus: inline,
   })
   expect(
-    mapRange(change, {backward: true, anchor: inline, focus: start}),
-  ).toEqual({backward: true, anchor: inline, focus: start})
+    mapRange(
+      change,
+      {anchor: inline, focus: start},
+      {affinity: {anchor: 'backward', focus: 'forward'}, fallback: 'nearest'},
+    ),
+  ).toEqual({anchor: inline, focus: start})
 })
 
 test('removed block path collapsed root', () => {
@@ -1546,15 +1498,14 @@ test('removed block path collapsed root', () => {
       {context: {schema, containers: new Map(), value: fixture.seedValue}},
       {match: (node) => isSpan({schema}, node)},
     ),
-  ]
+  ].map((span) => ({...span, path: span.path as Path}))
   const removed = {path: spans[1]!.path.slice(0, -2), offset: 0}
   const start = removed
   const gap = {path: spans[0]!.path, offset: 2}
-  const change = interpretChange(
-    {schema, value: fixture.seedValue},
-    fixture.patches,
-  )
-  expect(mapRange(change, {anchor: start, focus: removed})).toEqual({
+  const change = stepsOf({schema, value: fixture.seedValue}, fixture.patches)
+  expect(
+    mapRange(change, {anchor: start, focus: removed}, {fallback: 'nearest'}),
+  ).toEqual({
     anchor: gap,
     focus: gap,
   })
@@ -1568,15 +1519,14 @@ test('removed block path range root', () => {
       {context: {schema, containers: new Map(), value: fixture.seedValue}},
       {match: (node) => isSpan({schema}, node)},
     ),
-  ]
+  ].map((span) => ({...span, path: span.path as Path}))
   const removed = {path: spans[1]!.path.slice(0, -2), offset: 0}
   const start = {path: spans[0]!.path, offset: 1}
   const gap = {path: spans[0]!.path, offset: 2}
-  const change = interpretChange(
-    {schema, value: fixture.seedValue},
-    fixture.patches,
-  )
-  expect(mapRange(change, {anchor: start, focus: removed})).toEqual({
+  const change = stepsOf({schema, value: fixture.seedValue}, fixture.patches)
+  expect(
+    mapRange(change, {anchor: start, focus: removed}, {fallback: 'nearest'}),
+  ).toEqual({
     anchor: start,
     focus: gap,
   })
@@ -1594,23 +1544,37 @@ test('nearest merged gap annotation-remove container', () => {
       {context: {schema, containers, value: fixture.seedValue}},
       {match: (node) => isSpan({schema}, node)},
     ),
-  ]
+  ].map((span) => ({...span, path: span.path as Path}))
   const start = {path: spans[1]!.path, offset: 3}
   const end = {path: spans[2]!.path, offset: 0}
   const expected = {path: spans[0]!.path, offset: 7}
-  const change = interpretChange(
+  const change = stepsOf(
     {schema, containers, value: fixture.seedValue},
     fixture.patches,
   )
-  expect(mapRange(change, {anchor: start, focus: end})).toEqual({
+  expect(
+    mapRange(
+      change,
+      {anchor: start, focus: end},
+      {affinity: {anchor: 'forward', focus: 'backward'}, fallback: 'nearest'},
+    ),
+  ).toEqual({
     anchor: expected,
     focus: expected,
   })
-  expect(mapRange(change, {anchor: start, focus: start})).toEqual({
+  expect(
+    mapRange(
+      change,
+      {anchor: start, focus: start},
+      {affinity: {anchor: 'backward', focus: 'backward'}, fallback: 'nearest'},
+    ),
+  ).toEqual({
     anchor: expected,
     focus: expected,
   })
-  expect(mapPoint(change, start, {affinity: 'backward'})).toEqual(expected)
+  expect(
+    mapPoint(change, start, {affinity: 'backward', fallback: 'nearest'}),
+  ).toEqual(expected)
 })
 
 test('nearest merged gap decorator-remove-whole-span container', () => {
@@ -1625,23 +1589,37 @@ test('nearest merged gap decorator-remove-whole-span container', () => {
       {context: {schema, containers, value: fixture.seedValue}},
       {match: (node) => isSpan({schema}, node)},
     ),
-  ]
+  ].map((span) => ({...span, path: span.path as Path}))
   const start = {path: spans[1]!.path, offset: 3}
   const end = {path: spans[2]!.path, offset: 0}
   const expected = {path: spans[0]!.path, offset: 7}
-  const change = interpretChange(
+  const change = stepsOf(
     {schema, containers, value: fixture.seedValue},
     fixture.patches,
   )
-  expect(mapRange(change, {anchor: start, focus: end})).toEqual({
+  expect(
+    mapRange(
+      change,
+      {anchor: start, focus: end},
+      {affinity: {anchor: 'forward', focus: 'backward'}, fallback: 'nearest'},
+    ),
+  ).toEqual({
     anchor: expected,
     focus: expected,
   })
-  expect(mapRange(change, {anchor: start, focus: start})).toEqual({
+  expect(
+    mapRange(
+      change,
+      {anchor: start, focus: start},
+      {affinity: {anchor: 'backward', focus: 'backward'}, fallback: 'nearest'},
+    ),
+  ).toEqual({
     anchor: expected,
     focus: expected,
   })
-  expect(mapPoint(change, start, {affinity: 'backward'})).toEqual(expected)
+  expect(
+    mapPoint(change, start, {affinity: 'backward', fallback: 'nearest'}),
+  ).toEqual(expected)
 })
 
 test('nearest removed span container', () => {
@@ -1653,12 +1631,16 @@ test('nearest removed span container', () => {
     path: [...parentPath, 'children', {_key: keys[1]!}],
     offset: 3,
   }
-  const change: Array<Step> = [{type: 'remove.node', nearest: expected, path}]
+  const change: Array<Step> = [{type: 'unset', nearest: expected, path}]
   expect(
-    mapRange(change, {
-      anchor: {path, offset: 0},
-      focus: {path, offset: 3},
-    }),
+    mapRange(
+      change,
+      {
+        anchor: {path, offset: 0},
+        focus: {path, offset: 3},
+      },
+      {fallback: 'nearest'},
+    ),
   ).toEqual({anchor: expected, focus: expected})
 })
 
@@ -1675,9 +1657,9 @@ test('surviving inline object unrelated container', () => {
   const snapshot = {context: {schema, containers, value: fixture.seedValue}}
   const spans = [
     ...getNodes(snapshot, {match: (node) => isSpan({schema}, node)}),
-  ]
-  const parentPath = spans[0]!.path.slice(0, -2)
-  const parent = getTextBlock(snapshot, parentPath)!
+  ].map((span) => ({...span, path: span.path as Path}))
+  const parentPath = spans[0]!.path.slice(0, -2) as Path
+  const parent = getTextBlock(snapshot, [...parentPath])!
   const keyGenerator = createTestKeyGenerator('inline')
   const firstKey = keyGenerator()
   const inlineKey = keyGenerator()
@@ -1692,31 +1674,30 @@ test('surviving inline object unrelated container', () => {
     offset: 0,
   }
   const end = {path: [...parentPath, 'children', {_key: lastKey}], offset: 0}
-  const change = interpretChange(
-    {schema, containers, value: fixture.seedValue},
-    [
-      {
-        type: 'diffMatchPatch',
-        path: [...spans[1]!.path, 'text'],
-        value: '@@ -1,3 +1,4 @@\n+X\n bar\n',
-      },
-    ],
-  )
+  const change = stepsOf({schema, containers, value: fixture.seedValue}, [
+    {
+      type: 'diffMatchPatch',
+      path: [...spans[1]!.path, 'text'],
+      value: '@@ -1,3 +1,4 @@\n+X\n bar\n',
+    },
+  ])
   expect(mapRange(change, {anchor: inline, focus: end})).toEqual({
     anchor: inline,
     focus: end,
   })
-  expect(
-    mapRange(change, {backward: true, anchor: end, focus: inline}),
-  ).toEqual({backward: true, anchor: end, focus: inline})
+  expect(mapRange(change, {anchor: end, focus: inline})).toEqual({
+    anchor: end,
+    focus: inline,
+  })
   const start = {path: [...parentPath, 'children', {_key: firstKey}], offset: 3}
   expect(mapRange(change, {anchor: start, focus: inline})).toEqual({
     anchor: start,
     focus: inline,
   })
-  expect(
-    mapRange(change, {backward: true, anchor: inline, focus: start}),
-  ).toEqual({backward: true, anchor: inline, focus: start})
+  expect(mapRange(change, {anchor: inline, focus: start})).toEqual({
+    anchor: inline,
+    focus: start,
+  })
 })
 
 test('surviving inline object adjacent container', () => {
@@ -1732,9 +1713,9 @@ test('surviving inline object adjacent container', () => {
   const snapshot = {context: {schema, containers, value: fixture.seedValue}}
   const spans = [
     ...getNodes(snapshot, {match: (node) => isSpan({schema}, node)}),
-  ]
-  const parentPath = spans[0]!.path.slice(0, -2)
-  const parent = getTextBlock(snapshot, parentPath)!
+  ].map((span) => ({...span, path: span.path as Path}))
+  const parentPath = spans[0]!.path.slice(0, -2) as Path
+  const parent = getTextBlock(snapshot, [...parentPath])!
   const keyGenerator = createTestKeyGenerator('inline')
   const firstKey = keyGenerator()
   const inlineKey = keyGenerator()
@@ -1749,31 +1730,48 @@ test('surviving inline object adjacent container', () => {
     offset: 0,
   }
   const end = {path: [...parentPath, 'children', {_key: lastKey}], offset: 0}
-  const change = interpretChange(
-    {schema, containers, value: fixture.seedValue},
-    [
-      {
-        type: 'diffMatchPatch',
-        path: [...end.path, 'text'],
-        value: '@@ -1,3 +1,4 @@\n+X\n bar\n',
-      },
-    ],
-  )
-  expect(mapRange(change, {anchor: inline, focus: end})).toEqual({
+  const change = stepsOf({schema, containers, value: fixture.seedValue}, [
+    {
+      type: 'diffMatchPatch',
+      path: [...end.path, 'text'],
+      value: '@@ -1,3 +1,4 @@\n+X\n bar\n',
+    },
+  ])
+  expect(
+    mapRange(
+      change,
+      {anchor: inline, focus: end},
+      {affinity: {anchor: 'forward', focus: 'backward'}, fallback: 'nearest'},
+    ),
+  ).toEqual({
     anchor: inline,
     focus: end,
   })
   expect(
-    mapRange(change, {backward: true, anchor: end, focus: inline}),
-  ).toEqual({backward: true, anchor: end, focus: inline})
+    mapRange(
+      change,
+      {anchor: end, focus: inline},
+      {affinity: {anchor: 'backward', focus: 'forward'}, fallback: 'nearest'},
+    ),
+  ).toEqual({anchor: end, focus: inline})
   const start = {path: [...parentPath, 'children', {_key: firstKey}], offset: 3}
-  expect(mapRange(change, {anchor: start, focus: inline})).toEqual({
+  expect(
+    mapRange(
+      change,
+      {anchor: start, focus: inline},
+      {affinity: {anchor: 'forward', focus: 'backward'}, fallback: 'nearest'},
+    ),
+  ).toEqual({
     anchor: start,
     focus: inline,
   })
   expect(
-    mapRange(change, {backward: true, anchor: inline, focus: start}),
-  ).toEqual({backward: true, anchor: inline, focus: start})
+    mapRange(
+      change,
+      {anchor: inline, focus: start},
+      {affinity: {anchor: 'backward', focus: 'forward'}, fallback: 'nearest'},
+    ),
+  ).toEqual({anchor: inline, focus: start})
 })
 
 test('removed block path collapsed container', () => {
@@ -1788,15 +1786,17 @@ test('removed block path collapsed container', () => {
       {context: {schema, containers, value: fixture.seedValue}},
       {match: (node) => isSpan({schema}, node)},
     ),
-  ]
+  ].map((span) => ({...span, path: span.path as Path}))
   const removed = {path: spans[1]!.path.slice(0, -2), offset: 0}
   const start = removed
   const gap = {path: spans[0]!.path, offset: 2}
-  const change = interpretChange(
+  const change = stepsOf(
     {schema, containers, value: fixture.seedValue},
     fixture.patches,
   )
-  expect(mapRange(change, {anchor: start, focus: removed})).toEqual({
+  expect(
+    mapRange(change, {anchor: start, focus: removed}, {fallback: 'nearest'}),
+  ).toEqual({
     anchor: gap,
     focus: gap,
   })
@@ -1814,15 +1814,17 @@ test('removed block path range container', () => {
       {context: {schema, containers, value: fixture.seedValue}},
       {match: (node) => isSpan({schema}, node)},
     ),
-  ]
+  ].map((span) => ({...span, path: span.path as Path}))
   const removed = {path: spans[1]!.path.slice(0, -2), offset: 0}
   const start = {path: spans[0]!.path, offset: 1}
   const gap = {path: spans[0]!.path, offset: 2}
-  const change = interpretChange(
+  const change = stepsOf(
     {schema, containers, value: fixture.seedValue},
     fixture.patches,
   )
-  expect(mapRange(change, {anchor: start, focus: removed})).toEqual({
+  expect(
+    mapRange(change, {anchor: start, focus: removed}, {fallback: 'nearest'}),
+  ).toEqual({
     anchor: start,
     focus: gap,
   })
@@ -1840,23 +1842,37 @@ test('nearest merged gap annotation-remove nested', () => {
       {context: {schema, containers, value: fixture.seedValue}},
       {match: (node) => isSpan({schema}, node)},
     ),
-  ]
+  ].map((span) => ({...span, path: span.path as Path}))
   const start = {path: spans[1]!.path, offset: 3}
   const end = {path: spans[2]!.path, offset: 0}
   const expected = {path: spans[0]!.path, offset: 7}
-  const change = interpretChange(
+  const change = stepsOf(
     {schema, containers, value: fixture.seedValue},
     fixture.patches,
   )
-  expect(mapRange(change, {anchor: start, focus: end})).toEqual({
+  expect(
+    mapRange(
+      change,
+      {anchor: start, focus: end},
+      {affinity: {anchor: 'forward', focus: 'backward'}, fallback: 'nearest'},
+    ),
+  ).toEqual({
     anchor: expected,
     focus: expected,
   })
-  expect(mapRange(change, {anchor: start, focus: start})).toEqual({
+  expect(
+    mapRange(
+      change,
+      {anchor: start, focus: start},
+      {affinity: {anchor: 'backward', focus: 'backward'}, fallback: 'nearest'},
+    ),
+  ).toEqual({
     anchor: expected,
     focus: expected,
   })
-  expect(mapPoint(change, start, {affinity: 'backward'})).toEqual(expected)
+  expect(
+    mapPoint(change, start, {affinity: 'backward', fallback: 'nearest'}),
+  ).toEqual(expected)
 })
 
 test('nearest merged gap decorator-remove-whole-span nested', () => {
@@ -1871,23 +1887,37 @@ test('nearest merged gap decorator-remove-whole-span nested', () => {
       {context: {schema, containers, value: fixture.seedValue}},
       {match: (node) => isSpan({schema}, node)},
     ),
-  ]
+  ].map((span) => ({...span, path: span.path as Path}))
   const start = {path: spans[1]!.path, offset: 3}
   const end = {path: spans[2]!.path, offset: 0}
   const expected = {path: spans[0]!.path, offset: 7}
-  const change = interpretChange(
+  const change = stepsOf(
     {schema, containers, value: fixture.seedValue},
     fixture.patches,
   )
-  expect(mapRange(change, {anchor: start, focus: end})).toEqual({
+  expect(
+    mapRange(
+      change,
+      {anchor: start, focus: end},
+      {affinity: {anchor: 'forward', focus: 'backward'}, fallback: 'nearest'},
+    ),
+  ).toEqual({
     anchor: expected,
     focus: expected,
   })
-  expect(mapRange(change, {anchor: start, focus: start})).toEqual({
+  expect(
+    mapRange(
+      change,
+      {anchor: start, focus: start},
+      {affinity: {anchor: 'backward', focus: 'backward'}, fallback: 'nearest'},
+    ),
+  ).toEqual({
     anchor: expected,
     focus: expected,
   })
-  expect(mapPoint(change, start, {affinity: 'backward'})).toEqual(expected)
+  expect(
+    mapPoint(change, start, {affinity: 'backward', fallback: 'nearest'}),
+  ).toEqual(expected)
 })
 
 test('nearest removed span nested', () => {
@@ -1905,12 +1935,16 @@ test('nearest removed span nested', () => {
     path: [...parentPath, 'children', {_key: keys[1]!}],
     offset: 3,
   }
-  const change: Array<Step> = [{type: 'remove.node', nearest: expected, path}]
+  const change: Array<Step> = [{type: 'unset', nearest: expected, path}]
   expect(
-    mapRange(change, {
-      anchor: {path, offset: 0},
-      focus: {path, offset: 3},
-    }),
+    mapRange(
+      change,
+      {
+        anchor: {path, offset: 0},
+        focus: {path, offset: 3},
+      },
+      {fallback: 'nearest'},
+    ),
   ).toEqual({anchor: expected, focus: expected})
 })
 
@@ -1927,9 +1961,9 @@ test('surviving inline object unrelated nested', () => {
   const snapshot = {context: {schema, containers, value: fixture.seedValue}}
   const spans = [
     ...getNodes(snapshot, {match: (node) => isSpan({schema}, node)}),
-  ]
-  const parentPath = spans[0]!.path.slice(0, -2)
-  const parent = getTextBlock(snapshot, parentPath)!
+  ].map((span) => ({...span, path: span.path as Path}))
+  const parentPath = spans[0]!.path.slice(0, -2) as Path
+  const parent = getTextBlock(snapshot, [...parentPath])!
   const keyGenerator = createTestKeyGenerator('inline')
   const firstKey = keyGenerator()
   const inlineKey = keyGenerator()
@@ -1944,31 +1978,30 @@ test('surviving inline object unrelated nested', () => {
     offset: 0,
   }
   const end = {path: [...parentPath, 'children', {_key: lastKey}], offset: 0}
-  const change = interpretChange(
-    {schema, containers, value: fixture.seedValue},
-    [
-      {
-        type: 'diffMatchPatch',
-        path: [...spans[1]!.path, 'text'],
-        value: '@@ -1,3 +1,4 @@\n+X\n bar\n',
-      },
-    ],
-  )
+  const change = stepsOf({schema, containers, value: fixture.seedValue}, [
+    {
+      type: 'diffMatchPatch',
+      path: [...spans[1]!.path, 'text'],
+      value: '@@ -1,3 +1,4 @@\n+X\n bar\n',
+    },
+  ])
   expect(mapRange(change, {anchor: inline, focus: end})).toEqual({
     anchor: inline,
     focus: end,
   })
-  expect(
-    mapRange(change, {backward: true, anchor: end, focus: inline}),
-  ).toEqual({backward: true, anchor: end, focus: inline})
+  expect(mapRange(change, {anchor: end, focus: inline})).toEqual({
+    anchor: end,
+    focus: inline,
+  })
   const start = {path: [...parentPath, 'children', {_key: firstKey}], offset: 3}
   expect(mapRange(change, {anchor: start, focus: inline})).toEqual({
     anchor: start,
     focus: inline,
   })
-  expect(
-    mapRange(change, {backward: true, anchor: inline, focus: start}),
-  ).toEqual({backward: true, anchor: inline, focus: start})
+  expect(mapRange(change, {anchor: inline, focus: start})).toEqual({
+    anchor: inline,
+    focus: start,
+  })
 })
 
 test('surviving inline object adjacent nested', () => {
@@ -1984,9 +2017,9 @@ test('surviving inline object adjacent nested', () => {
   const snapshot = {context: {schema, containers, value: fixture.seedValue}}
   const spans = [
     ...getNodes(snapshot, {match: (node) => isSpan({schema}, node)}),
-  ]
-  const parentPath = spans[0]!.path.slice(0, -2)
-  const parent = getTextBlock(snapshot, parentPath)!
+  ].map((span) => ({...span, path: span.path as Path}))
+  const parentPath = spans[0]!.path.slice(0, -2) as Path
+  const parent = getTextBlock(snapshot, [...parentPath])!
   const keyGenerator = createTestKeyGenerator('inline')
   const firstKey = keyGenerator()
   const inlineKey = keyGenerator()
@@ -2001,31 +2034,48 @@ test('surviving inline object adjacent nested', () => {
     offset: 0,
   }
   const end = {path: [...parentPath, 'children', {_key: lastKey}], offset: 0}
-  const change = interpretChange(
-    {schema, containers, value: fixture.seedValue},
-    [
-      {
-        type: 'diffMatchPatch',
-        path: [...end.path, 'text'],
-        value: '@@ -1,3 +1,4 @@\n+X\n bar\n',
-      },
-    ],
-  )
-  expect(mapRange(change, {anchor: inline, focus: end})).toEqual({
+  const change = stepsOf({schema, containers, value: fixture.seedValue}, [
+    {
+      type: 'diffMatchPatch',
+      path: [...end.path, 'text'],
+      value: '@@ -1,3 +1,4 @@\n+X\n bar\n',
+    },
+  ])
+  expect(
+    mapRange(
+      change,
+      {anchor: inline, focus: end},
+      {affinity: {anchor: 'forward', focus: 'backward'}, fallback: 'nearest'},
+    ),
+  ).toEqual({
     anchor: inline,
     focus: end,
   })
   expect(
-    mapRange(change, {backward: true, anchor: end, focus: inline}),
-  ).toEqual({backward: true, anchor: end, focus: inline})
+    mapRange(
+      change,
+      {anchor: end, focus: inline},
+      {affinity: {anchor: 'backward', focus: 'forward'}, fallback: 'nearest'},
+    ),
+  ).toEqual({anchor: end, focus: inline})
   const start = {path: [...parentPath, 'children', {_key: firstKey}], offset: 3}
-  expect(mapRange(change, {anchor: start, focus: inline})).toEqual({
+  expect(
+    mapRange(
+      change,
+      {anchor: start, focus: inline},
+      {affinity: {anchor: 'forward', focus: 'backward'}, fallback: 'nearest'},
+    ),
+  ).toEqual({
     anchor: start,
     focus: inline,
   })
   expect(
-    mapRange(change, {backward: true, anchor: inline, focus: start}),
-  ).toEqual({backward: true, anchor: inline, focus: start})
+    mapRange(
+      change,
+      {anchor: inline, focus: start},
+      {affinity: {anchor: 'backward', focus: 'forward'}, fallback: 'nearest'},
+    ),
+  ).toEqual({anchor: inline, focus: start})
 })
 
 test('removed block path collapsed nested', () => {
@@ -2040,15 +2090,17 @@ test('removed block path collapsed nested', () => {
       {context: {schema, containers, value: fixture.seedValue}},
       {match: (node) => isSpan({schema}, node)},
     ),
-  ]
+  ].map((span) => ({...span, path: span.path as Path}))
   const removed = {path: spans[1]!.path.slice(0, -2), offset: 0}
   const start = removed
   const gap = {path: spans[0]!.path, offset: 2}
-  const change = interpretChange(
+  const change = stepsOf(
     {schema, containers, value: fixture.seedValue},
     fixture.patches,
   )
-  expect(mapRange(change, {anchor: start, focus: removed})).toEqual({
+  expect(
+    mapRange(change, {anchor: start, focus: removed}, {fallback: 'nearest'}),
+  ).toEqual({
     anchor: gap,
     focus: gap,
   })
@@ -2066,15 +2118,17 @@ test('removed block path range nested', () => {
       {context: {schema, containers, value: fixture.seedValue}},
       {match: (node) => isSpan({schema}, node)},
     ),
-  ]
+  ].map((span) => ({...span, path: span.path as Path}))
   const removed = {path: spans[1]!.path.slice(0, -2), offset: 0}
   const start = {path: spans[0]!.path, offset: 1}
   const gap = {path: spans[0]!.path, offset: 2}
-  const change = interpretChange(
+  const change = stepsOf(
     {schema, containers, value: fixture.seedValue},
     fixture.patches,
   )
-  expect(mapRange(change, {anchor: start, focus: removed})).toEqual({
+  expect(
+    mapRange(change, {anchor: start, focus: removed}, {fallback: 'nearest'}),
+  ).toEqual({
     anchor: start,
     focus: gap,
   })
@@ -2119,9 +2173,9 @@ test('surviving inline endpoint root', () => {
   }
   const spans = [
     ...getNodes(snapshot, {match: (node) => isSpan({schema}, node)}),
-  ]
-  const parentPath = spans[0]!.path.slice(0, -2)
-  const parent = getTextBlock(snapshot, parentPath)!
+  ].map((span) => ({...span, path: span.path as Path}))
+  const parentPath = spans[0]!.path.slice(0, -2) as Path
+  const parent = getTextBlock(snapshot, [...parentPath])!
   const keyGenerator = createTestKeyGenerator('inline')
   const inlineKey = keyGenerator()
   parent.node.children.push({_type: 'stock', _key: inlineKey})
@@ -2131,17 +2185,15 @@ test('surviving inline endpoint root', () => {
   }
   const start = {path: spans[0]!.path, offset: 1}
   const end = inline
-  const change = interpretChange(
-    {schema, value: fixture.seedValue},
-    fixture.patches,
-  )
+  const change = stepsOf({schema, value: fixture.seedValue}, fixture.patches)
   expect(mapRange(change, {anchor: start, focus: end})).toEqual({
     anchor: start,
     focus: inline,
   })
-  expect(mapRange(change, {backward: true, anchor: end, focus: start})).toEqual(
-    {backward: true, anchor: inline, focus: start},
-  )
+  expect(mapRange(change, {anchor: end, focus: start})).toEqual({
+    anchor: inline,
+    focus: start,
+  })
 })
 
 test('surviving removed next block root', () => {
@@ -2155,25 +2207,32 @@ test('surviving removed next block root', () => {
   }
   const spans = [
     ...getNodes(snapshot, {match: (node) => isSpan({schema}, node)}),
-  ]
-  const parentPath = spans[0]!.path.slice(0, -2)
-  const parent = getTextBlock(snapshot, parentPath)!
+  ].map((span) => ({...span, path: span.path as Path}))
+  const parentPath = spans[0]!.path.slice(0, -2) as Path
+  const parent = getTextBlock(snapshot, [...parentPath])!
   const keyGenerator = createTestKeyGenerator('inline')
   const inlineKey = keyGenerator()
   parent.node.children.push({_type: 'stock', _key: inlineKey})
   const start = {path: spans[0]!.path, offset: 1}
   const end = {path: spans[1]!.path, offset: 3}
-  const change = interpretChange(
-    {schema, value: fixture.seedValue},
-    fixture.patches,
-  )
-  expect(mapRange(change, {anchor: start, focus: end})).toEqual({
+  const change = stepsOf({schema, value: fixture.seedValue}, fixture.patches)
+  expect(
+    mapRange(
+      change,
+      {anchor: start, focus: end},
+      {affinity: {anchor: 'forward', focus: 'backward'}, fallback: 'nearest'},
+    ),
+  ).toEqual({
     anchor: start,
     focus: {path: spans[0]!.path, offset: 2},
   })
-  expect(mapRange(change, {backward: true, anchor: end, focus: start})).toEqual(
-    {backward: true, anchor: {path: spans[0]!.path, offset: 2}, focus: start},
-  )
+  expect(
+    mapRange(
+      change,
+      {anchor: end, focus: start},
+      {affinity: {anchor: 'backward', focus: 'forward'}, fallback: 'nearest'},
+    ),
+  ).toEqual({anchor: {path: spans[0]!.path, offset: 2}, focus: start})
 })
 
 test('surviving inline endpoint container', () => {
@@ -2189,9 +2248,9 @@ test('surviving inline endpoint container', () => {
   const snapshot = {context: {schema, containers, value: fixture.seedValue}}
   const spans = [
     ...getNodes(snapshot, {match: (node) => isSpan({schema}, node)}),
-  ]
-  const parentPath = spans[0]!.path.slice(0, -2)
-  const parent = getTextBlock(snapshot, parentPath)!
+  ].map((span) => ({...span, path: span.path as Path}))
+  const parentPath = spans[0]!.path.slice(0, -2) as Path
+  const parent = getTextBlock(snapshot, [...parentPath])!
   const keyGenerator = createTestKeyGenerator('inline')
   const inlineKey = keyGenerator()
   parent.node.children.push({_type: 'stock', _key: inlineKey})
@@ -2201,7 +2260,7 @@ test('surviving inline endpoint container', () => {
   }
   const start = {path: spans[0]!.path, offset: 1}
   const end = inline
-  const change = interpretChange(
+  const change = stepsOf(
     {schema, containers, value: fixture.seedValue},
     fixture.patches,
   )
@@ -2209,9 +2268,10 @@ test('surviving inline endpoint container', () => {
     anchor: start,
     focus: inline,
   })
-  expect(mapRange(change, {backward: true, anchor: end, focus: start})).toEqual(
-    {backward: true, anchor: inline, focus: start},
-  )
+  expect(mapRange(change, {anchor: end, focus: start})).toEqual({
+    anchor: inline,
+    focus: start,
+  })
 })
 
 test('surviving removed next block container', () => {
@@ -2227,25 +2287,35 @@ test('surviving removed next block container', () => {
   const snapshot = {context: {schema, containers, value: fixture.seedValue}}
   const spans = [
     ...getNodes(snapshot, {match: (node) => isSpan({schema}, node)}),
-  ]
-  const parentPath = spans[0]!.path.slice(0, -2)
-  const parent = getTextBlock(snapshot, parentPath)!
+  ].map((span) => ({...span, path: span.path as Path}))
+  const parentPath = spans[0]!.path.slice(0, -2) as Path
+  const parent = getTextBlock(snapshot, [...parentPath])!
   const keyGenerator = createTestKeyGenerator('inline')
   const inlineKey = keyGenerator()
   parent.node.children.push({_type: 'stock', _key: inlineKey})
   const start = {path: spans[0]!.path, offset: 1}
   const end = {path: spans[1]!.path, offset: 3}
-  const change = interpretChange(
+  const change = stepsOf(
     {schema, containers, value: fixture.seedValue},
     fixture.patches,
   )
-  expect(mapRange(change, {anchor: start, focus: end})).toEqual({
+  expect(
+    mapRange(
+      change,
+      {anchor: start, focus: end},
+      {affinity: {anchor: 'forward', focus: 'backward'}, fallback: 'nearest'},
+    ),
+  ).toEqual({
     anchor: start,
     focus: {path: spans[0]!.path, offset: 2},
   })
-  expect(mapRange(change, {backward: true, anchor: end, focus: start})).toEqual(
-    {backward: true, anchor: {path: spans[0]!.path, offset: 2}, focus: start},
-  )
+  expect(
+    mapRange(
+      change,
+      {anchor: end, focus: start},
+      {affinity: {anchor: 'backward', focus: 'forward'}, fallback: 'nearest'},
+    ),
+  ).toEqual({anchor: {path: spans[0]!.path, offset: 2}, focus: start})
 })
 
 test('surviving inline endpoint nested', () => {
@@ -2261,9 +2331,9 @@ test('surviving inline endpoint nested', () => {
   const snapshot = {context: {schema, containers, value: fixture.seedValue}}
   const spans = [
     ...getNodes(snapshot, {match: (node) => isSpan({schema}, node)}),
-  ]
-  const parentPath = spans[0]!.path.slice(0, -2)
-  const parent = getTextBlock(snapshot, parentPath)!
+  ].map((span) => ({...span, path: span.path as Path}))
+  const parentPath = spans[0]!.path.slice(0, -2) as Path
+  const parent = getTextBlock(snapshot, [...parentPath])!
   const keyGenerator = createTestKeyGenerator('inline')
   const inlineKey = keyGenerator()
   parent.node.children.push({_type: 'stock', _key: inlineKey})
@@ -2273,7 +2343,7 @@ test('surviving inline endpoint nested', () => {
   }
   const start = {path: spans[0]!.path, offset: 1}
   const end = inline
-  const change = interpretChange(
+  const change = stepsOf(
     {schema, containers, value: fixture.seedValue},
     fixture.patches,
   )
@@ -2281,9 +2351,10 @@ test('surviving inline endpoint nested', () => {
     anchor: start,
     focus: inline,
   })
-  expect(mapRange(change, {backward: true, anchor: end, focus: start})).toEqual(
-    {backward: true, anchor: inline, focus: start},
-  )
+  expect(mapRange(change, {anchor: end, focus: start})).toEqual({
+    anchor: inline,
+    focus: start,
+  })
 })
 
 test('surviving removed next block nested', () => {
@@ -2299,25 +2370,35 @@ test('surviving removed next block nested', () => {
   const snapshot = {context: {schema, containers, value: fixture.seedValue}}
   const spans = [
     ...getNodes(snapshot, {match: (node) => isSpan({schema}, node)}),
-  ]
-  const parentPath = spans[0]!.path.slice(0, -2)
-  const parent = getTextBlock(snapshot, parentPath)!
+  ].map((span) => ({...span, path: span.path as Path}))
+  const parentPath = spans[0]!.path.slice(0, -2) as Path
+  const parent = getTextBlock(snapshot, [...parentPath])!
   const keyGenerator = createTestKeyGenerator('inline')
   const inlineKey = keyGenerator()
   parent.node.children.push({_type: 'stock', _key: inlineKey})
   const start = {path: spans[0]!.path, offset: 1}
   const end = {path: spans[1]!.path, offset: 3}
-  const change = interpretChange(
+  const change = stepsOf(
     {schema, containers, value: fixture.seedValue},
     fixture.patches,
   )
-  expect(mapRange(change, {anchor: start, focus: end})).toEqual({
+  expect(
+    mapRange(
+      change,
+      {anchor: start, focus: end},
+      {affinity: {anchor: 'forward', focus: 'backward'}, fallback: 'nearest'},
+    ),
+  ).toEqual({
     anchor: start,
     focus: {path: spans[0]!.path, offset: 2},
   })
-  expect(mapRange(change, {backward: true, anchor: end, focus: start})).toEqual(
-    {backward: true, anchor: {path: spans[0]!.path, offset: 2}, focus: start},
-  )
+  expect(
+    mapRange(
+      change,
+      {anchor: end, focus: start},
+      {affinity: {anchor: 'backward', focus: 'forward'}, fallback: 'nearest'},
+    ),
+  ).toEqual({anchor: {path: spans[0]!.path, offset: 2}, focus: start})
 })
 
 test('maps the real editor range-delete comment at root depth', () => {
@@ -2328,12 +2409,9 @@ test('maps the real editor range-delete comment at root depth', () => {
     ),
   )
   const schema = compileSchema(fixture.schemaDefinition)
-  const steps = interpretChange(
-    {schema, value: fixture.before},
-    fixture.patches,
-  )
+  const steps = stepsOf({schema, value: fixture.before}, fixture.patches)
   expect(steps === undefined).toEqual(false)
-  expect(mapRange(steps, fixture.comment)).toEqual({
+  expect(mapRange(steps, fixture.comment, {fallback: 'nearest'})).toEqual({
     anchor: {path: [{_key: 'k4'}, 'children', {_key: 'k5'}], offset: 0},
     focus: {path: [{_key: 'k4'}, 'children', {_key: 'k5'}], offset: 0},
   })
@@ -2347,11 +2425,7 @@ test('maps the real editor drag-block comment at root depth', () => {
     ),
   )
   const schema = compileSchema(fixture.schemaDefinition)
-  const steps = interpretChange(
-    {schema, value: fixture.before},
-    fixture.patches,
-  )
-  expect(steps === undefined).toEqual(false)
+  const steps = stepsOf({schema, value: fixture.before}, fixture.patches)
   expect(mapRange(steps, fixture.comment)).toEqual({
     anchor: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 1},
     focus: {path: [{_key: 'k4'}, 'children', {_key: 'k5'}], offset: 2},
@@ -2372,12 +2446,12 @@ test('maps the real editor range-delete comment at callout depth', () => {
   const containers = compileContainers(schema, [
     {kind: 'container', type: 'callout', arrayField: 'content'},
   ])
-  const steps = interpretChange(
+  const steps = stepsOf(
     {schema, containers, value: fixture.before},
     fixture.patches,
   )
   expect(steps === undefined).toEqual(false)
-  expect(mapRange(steps, fixture.comment)).toEqual({
+  expect(mapRange(steps, fixture.comment, {fallback: 'nearest'})).toEqual({
     anchor: {
       path: [{_key: 'k6'}, 'content', {_key: 'k4'}, 'children', {_key: 'k5'}],
       offset: 0,
@@ -2403,11 +2477,10 @@ test('maps the real editor drag-block comment at callout depth', () => {
   const containers = compileContainers(schema, [
     {kind: 'container', type: 'callout', arrayField: 'content'},
   ])
-  const steps = interpretChange(
+  const steps = stepsOf(
     {schema, containers, value: fixture.before},
     fixture.patches,
   )
-  expect(steps === undefined).toEqual(false)
   expect(mapRange(steps, fixture.comment)).toEqual({
     anchor: {
       path: [{_key: 'k6'}, 'content', {_key: 'k0'}, 'children', {_key: 'k1'}],
@@ -2436,12 +2509,12 @@ test('maps the real editor range-delete comment at table depth', () => {
     {kind: 'container', type: 'row', arrayField: 'cells'},
     {kind: 'container', type: 'cell', arrayField: 'content'},
   ])
-  const steps = interpretChange(
+  const steps = stepsOf(
     {schema, containers, value: fixture.before},
     fixture.patches,
   )
   expect(steps === undefined).toEqual(false)
-  expect(mapRange(steps, fixture.comment)).toEqual({
+  expect(mapRange(steps, fixture.comment, {fallback: 'nearest'})).toEqual({
     anchor: {
       path: [
         {_key: 'k8'},
@@ -2483,8 +2556,8 @@ test('repeated letters make the range-delete diff ambiguous', () => {
       'utf8',
     ),
   )
-  const steps = interpretChange({value: fixture.before}, fixture.patches)
-  expect(mapRange(steps, fixture.comment)).toEqual({
+  const steps = stepsOf({value: fixture.before}, fixture.patches)
+  expect(mapRange(steps, fixture.comment, {fallback: 'nearest'})).toEqual({
     anchor: {path: [{_key: 'k4'}, 'children', {_key: 'k5'}], offset: 0},
     focus: {path: [{_key: 'k4'}, 'children', {_key: 'k5'}], offset: 1},
   })
@@ -2501,16 +2574,17 @@ test('collapses a deleted comment before the remaining paste steps at root depth
     ),
   )
   const schema = compileSchema(fixture.schemaDefinition)
-  const steps = interpretChange(
-    {schema, value: fixture.before},
-    fixture.patches,
-  )
+  const steps = stepsOf({schema, value: fixture.before}, fixture.patches)
   expect(steps === undefined).toEqual(false)
   expect(
-    mapRange(steps, {
-      anchor: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 1},
-      focus: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 2},
-    }),
+    mapRange(
+      steps,
+      {
+        anchor: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 1},
+        focus: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 2},
+      },
+      {affinity: {anchor: 'backward', focus: 'backward'}, fallback: 'nearest'},
+    ),
   ).toEqual({
     anchor: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 1},
     focus: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 1},
@@ -2531,22 +2605,38 @@ test('collapses a deleted comment before the remaining paste steps at callout de
   const containers = compileContainers(schema, [
     {kind: 'container', type: 'callout', arrayField: 'content'},
   ])
-  const steps = interpretChange(
+  const steps = stepsOf(
     {schema, containers, value: fixture.before},
     fixture.patches,
   )
   expect(steps === undefined).toEqual(false)
   expect(
-    mapRange(steps, {
-      anchor: {
-        path: [{_key: 'k4'}, 'content', {_key: 'k0'}, 'children', {_key: 'k1'}],
-        offset: 1,
+    mapRange(
+      steps,
+      {
+        anchor: {
+          path: [
+            {_key: 'k4'},
+            'content',
+            {_key: 'k0'},
+            'children',
+            {_key: 'k1'},
+          ],
+          offset: 1,
+        },
+        focus: {
+          path: [
+            {_key: 'k4'},
+            'content',
+            {_key: 'k0'},
+            'children',
+            {_key: 'k1'},
+          ],
+          offset: 2,
+        },
       },
-      focus: {
-        path: [{_key: 'k4'}, 'content', {_key: 'k0'}, 'children', {_key: 'k1'}],
-        offset: 2,
-      },
-    }),
+      {affinity: {anchor: 'backward', focus: 'backward'}, fallback: 'nearest'},
+    ),
   ).toEqual({
     anchor: {
       path: [{_key: 'k4'}, 'content', {_key: 'k0'}, 'children', {_key: 'k1'}],
@@ -2585,42 +2675,46 @@ test('collapses a deleted comment before the remaining paste steps at table dept
       ],
     },
   ])
-  const steps = interpretChange(
+  const steps = stepsOf(
     {schema, containers, value: fixture.before},
     fixture.patches,
   )
   expect(steps === undefined).toEqual(false)
   expect(
-    mapRange(steps, {
-      anchor: {
-        path: [
-          {_key: 'k6'},
-          'rows',
-          {_key: 'k5'},
-          'cells',
-          {_key: 'k4'},
-          'content',
-          {_key: 'k0'},
-          'children',
-          {_key: 'k1'},
-        ],
-        offset: 1,
+    mapRange(
+      steps,
+      {
+        anchor: {
+          path: [
+            {_key: 'k6'},
+            'rows',
+            {_key: 'k5'},
+            'cells',
+            {_key: 'k4'},
+            'content',
+            {_key: 'k0'},
+            'children',
+            {_key: 'k1'},
+          ],
+          offset: 1,
+        },
+        focus: {
+          path: [
+            {_key: 'k6'},
+            'rows',
+            {_key: 'k5'},
+            'cells',
+            {_key: 'k4'},
+            'content',
+            {_key: 'k0'},
+            'children',
+            {_key: 'k1'},
+          ],
+          offset: 2,
+        },
       },
-      focus: {
-        path: [
-          {_key: 'k6'},
-          'rows',
-          {_key: 'k5'},
-          'cells',
-          {_key: 'k4'},
-          'content',
-          {_key: 'k0'},
-          'children',
-          {_key: 'k1'},
-        ],
-        offset: 2,
-      },
-    }),
+      {affinity: {anchor: 'backward', focus: 'backward'}, fallback: 'nearest'},
+    ),
   ).toEqual({
     anchor: {
       path: [
@@ -2664,57 +2758,20 @@ test('collapses a deleted comment before the remaining type steps at root depth'
     ),
   )
   const schema = compileSchema(fixture.schemaDefinition)
-  const steps = interpretChange(
-    {schema, value: fixture.before},
-    fixture.patches,
-  )
+  const steps = stepsOf({schema, value: fixture.before}, fixture.patches)
   expect(steps === undefined).toEqual(false)
   expect(
-    mapRange(steps, {
-      anchor: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 1},
-      focus: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 2},
-    }),
+    mapRange(
+      steps,
+      {
+        anchor: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 1},
+        focus: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 2},
+      },
+      {affinity: {anchor: 'backward', focus: 'backward'}, fallback: 'nearest'},
+    ),
   ).toEqual({
     anchor: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 1},
     focus: {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 1},
-  })
-})
-
-test('preserves an explicit forward flag when a range collapses during a change', () => {
-  const keyGenerator = createTestKeyGenerator()
-  const path = [{_key: keyGenerator()}, 'children', {_key: keyGenerator()}]
-  expect(
-    mapRange(
-      [
-        {type: 'remove.text', path, offset: 1, length: 2},
-        {type: 'insert.text', path, offset: 1, length: 3},
-      ],
-      {
-        anchor: {path, offset: 1},
-        focus: {path, offset: 2},
-        backward: false,
-      },
-    ),
-  ).toEqual({
-    anchor: {path, offset: 1},
-    focus: {path, offset: 1},
-    backward: false,
-  })
-})
-
-test('preserves a backward flag when a collapsed range maps before an insertion', () => {
-  const keyGenerator = createTestKeyGenerator()
-  const path = [{_key: keyGenerator()}, 'children', {_key: keyGenerator()}]
-  expect(
-    mapRange([{type: 'insert.text', path, offset: 1, length: 3}], {
-      anchor: {path, offset: 1},
-      focus: {path, offset: 1},
-      backward: true,
-    }),
-  ).toEqual({
-    anchor: {path, offset: 1},
-    focus: {path, offset: 1},
-    backward: true,
   })
 })
 
@@ -2749,3 +2806,87 @@ function readRangeCapture(name: string): {
     ),
   )
 }
+
+// Tests here pass {schema, containers, value}; `interpretPatches` takes a
+// snapshot and also returns operations, which these tests do not assert.
+function stepsOf(
+  input: {
+    schema?: StepsSchema
+    containers?: StepsContainers
+    value: ReadonlyArray<unknown>
+  },
+  patches: ReadonlyArray<Patch>,
+) {
+  return interpretPatches(
+    {
+      context: {
+        schema: input.schema ?? compileStepsSchema({}),
+        containers: input.containers ?? new Map(),
+        value: input.value as Array<StepsNode>,
+      },
+    },
+    patches,
+  ).steps
+}
+describe('v9 acceptance: mapRange', () => {
+  const p = [{_key: 'b1'}, 'children', {_key: 's1'}]
+  const q = [{_key: 'b2'}, 'children', {_key: 's2'}]
+  const inward = {anchor: 'forward', focus: 'backward'} as const
+
+  test('a partly deleted comment keeps what is left', () => {
+    expect(
+      mapRange(
+        [{type: 'remove.text', path: p, offset: 3, length: 2}],
+        {anchor: {path: p, offset: 3}, focus: {path: p, offset: 6}},
+        {affinity: inward},
+      ),
+    ).toEqual({anchor: {path: p, offset: 3}, focus: {path: p, offset: 4}})
+  })
+
+  test('a range deleted down to nothing does not come back when text is typed there', () => {
+    const steps: Array<Step> = [
+      {type: 'remove.text', path: p, offset: 3, length: 2},
+      {type: 'remove.text', path: p, offset: 3, length: 1},
+      {type: 'insert.text', path: p, offset: 3, length: 3},
+    ]
+    const range = {anchor: {path: p, offset: 3}, focus: {path: p, offset: 6}}
+    expect(mapRange(steps, range, {affinity: inward})).toEqual(null)
+    expect(mapRange(steps, range, {fallback: 'nearest'})).toEqual({
+      anchor: {path: p, offset: 6},
+      focus: {path: p, offset: 6},
+    })
+  })
+
+  test('a deletion after an insertion before the range removes the whole range', () => {
+    expect(
+      mapRange(
+        [
+          {type: 'insert.text', path: p, offset: 0, length: 2},
+          {type: 'remove.text', path: p, offset: 5, length: 3},
+        ],
+        {anchor: {path: p, offset: 3}, focus: {path: p, offset: 6}},
+        {affinity: inward},
+      ),
+    ).toEqual(null)
+  })
+
+  test('a comment ending at a split stays on the first half', () => {
+    expect(
+      mapRange(
+        [{type: 'split', at: {path: p, offset: 1}, to: q}],
+        {anchor: {path: p, offset: 0}, focus: {path: p, offset: 1}},
+        {affinity: inward},
+      ),
+    ).toEqual({anchor: {path: p, offset: 0}, focus: {path: p, offset: 1}})
+  })
+
+  test('a range whose end is unset is gone', () => {
+    expect(
+      mapRange(
+        [{type: 'unset', path: q, nearest: {path: p, offset: 3}}],
+        {anchor: {path: p, offset: 1}, focus: {path: q, offset: 1}},
+        {affinity: inward},
+      ),
+    ).toEqual(null)
+  })
+})

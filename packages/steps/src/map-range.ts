@@ -1,53 +1,79 @@
-import {pathEquals} from '@portabletext/traversal'
 import {
   mapPoint,
+  pathEquals,
   mapPointThroughStep,
+  type Affinity,
+  type Fallback,
+  type Point,
   type Step,
-  type Range,
 } from './step-mapper'
 
 /**
- * Map the range's first point with forward affinity and its last point with
- * backward affinity, so text typed at either edge stays outside.
- * `range.backward` says which end comes first and is returned unchanged. Once
- * the ends meet, the rest of the change maps them as one point with backward
- * affinity.
- * Returns `null` when either mapped point is `null` or the steps are `undefined`.
+ * A stretch of a Portable Text document between an `anchor` and a `focus`.
+ * @public
+ */
+export type Range = {anchor: Point; focus: Point}
+
+function pointEquals(a: Point, b: Point): boolean {
+  return a.offset === b.offset && pathEquals(a.path, b.path)
+}
+
+/**
+ * Map a range through steps, each end with its own affinity (both
+ * `'forward'` by default). A comment passes inward affinities so text typed
+ * at either edge stays outside.
+ *
+ * With fallback `'none'` (the default) the range is `null` once either end is
+ * removed, or once a range that covered text collapses to one point. With
+ * `'nearest'` a collapsed range stays collapsed and maps on as one point.
+ * A range that starts collapsed maps as one point with the anchor's affinity.
  * @public
  */
 export function mapRange(
-  steps: ReadonlyArray<Step> | undefined,
+  steps: ReadonlyArray<Step>,
   range: Range,
+  options?: {
+    affinity?: {anchor: Affinity; focus: Affinity}
+    fallback?: Fallback
+  },
 ): Range | null {
-  if (steps === undefined) {
-    return null
+  const affinity = options?.affinity ?? {anchor: 'forward', focus: 'forward'}
+  const fallback = options?.fallback ?? 'none'
+
+  if (pointEquals(range.anchor, range.focus)) {
+    const point = mapPoint(steps, range.anchor, {
+      affinity: affinity.anchor,
+      fallback,
+    })
+    return point === null ? null : {anchor: point, focus: point}
   }
-  if (
-    range.anchor.offset === range.focus.offset &&
-    pathEquals(range.anchor.path, range.focus.path)
-  ) {
-    const point = mapPoint(steps, range.anchor, {affinity: 'backward'})
-    return point === null ? null : {...range, anchor: point, focus: point}
-  }
-  const backward = range.backward
-  let current = range
+
+  let anchor = range.anchor
+  let focus = range.focus
   for (const [index, step] of steps.entries()) {
-    const anchor = mapPointThroughStep(step, current.anchor, {
-      affinity: backward ? 'backward' : 'forward',
+    const nextAnchor = mapPointThroughStep(step, anchor, {
+      affinity: affinity.anchor,
+      fallback,
     })
-    const focus = mapPointThroughStep(step, current.focus, {
-      affinity: backward ? 'forward' : 'backward',
+    const nextFocus = mapPointThroughStep(step, focus, {
+      affinity: affinity.focus,
+      fallback,
     })
-    if (anchor === null || focus === null) {
+    if (nextAnchor === null || nextFocus === null) {
       return null
     }
-    if (anchor.offset === focus.offset && pathEquals(anchor.path, focus.path)) {
-      const point = mapPoint(steps.slice(index + 1), anchor, {
-        affinity: 'backward',
+    if (pointEquals(nextAnchor, nextFocus)) {
+      if (fallback === 'none') {
+        return null
+      }
+      const point = mapPoint(steps.slice(index + 1), nextAnchor, {
+        affinity: affinity.anchor,
+        fallback,
       })
-      return point === null ? null : {...range, anchor: point, focus: point}
+      return point === null ? null : {anchor: point, focus: point}
     }
-    current = {...range, anchor, focus}
+    anchor = nextAnchor
+    focus = nextFocus
   }
-  return current
+  return {anchor, focus}
 }

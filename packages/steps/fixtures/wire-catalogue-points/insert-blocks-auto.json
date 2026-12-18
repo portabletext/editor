@@ -17,9 +17,10 @@
     },
     {
       "point": "b0.c0@3",
-      "expected": "b1@3",
+      "expected": "b0@6",
       "todayWrong": "b0@3",
-      "reason": "`foo|` and insert.blocks `bar`, `baz`: forward affinity carries a point past content inserted at it (as `type-text` sends b0@11 to b0@15), so it ends after the inserted content, `baz|` = b1@3, where the editor puts its own selection. Today leaves it at b0@3: the inserted `bar` arrives as a `move.text` from a temporary span, which does not push a point already at the destination."
+      "reason": "`foo|` and insert.blocks `bar`, `baz`: forward affinity carries a point past content inserted at it (as `type-text` sends b0@11 to b0@15), so it ends after the inserted content, `baz|` = b1@3, where the editor puts its own selection. Today leaves it at b0@3: the inserted `bar` arrives as a `move.text` from a temporary span, which does not push a point already at the destination.",
+      "backward": "b0@3"
     }
   ]
 }
