@@ -13,7 +13,7 @@ import React from 'react'
 import {describe, expect, onTestFinished, test, vi} from 'vitest'
 import {page, userEvent} from 'vitest/browser'
 import {defineSchema, type EditorEmittedEvent} from '../src'
-import {raise} from '../src/behaviors/behavior.types.action'
+import {execute, raise} from '../src/behaviors/behavior.types.action'
 import {defineBehavior} from '../src/behaviors/behavior.types.behavior'
 import {withChange} from '../src/engine/core/change'
 import {BehaviorPlugin} from '../src/plugins/plugin.behavior'
@@ -14933,5 +14933,494 @@ describe('remote patches on a text block renamed by the container field', () => 
         },
       ])
     })
+  })
+})
+
+describe('event.patches when a Behavior group repairs what it unsets', () => {
+  test('Scenario: clearing the text of the only span ends with an `unset` of the empty field', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const initialValue = [
+      {
+        _type: 'block',
+        _key: blockKey,
+        children: [{_type: 'span', _key: spanKey, text: 'foo', marks: []}],
+        markDefs: [],
+        style: 'normal',
+      },
+    ]
+    const patches: Array<Patch> = []
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      initialValue,
+      schemaDefinition: defineSchema({}),
+      children: (
+        <>
+          <EventListenerPlugin
+            on={(event) => {
+              if (event.type === 'change' && event.origin === 'local') {
+                patches.push(...event.patches)
+              }
+            }}
+          />
+          <BehaviorPlugin
+            behaviors={[
+              defineBehavior({
+                on: 'custom.go',
+                actions: [
+                  () => [
+                    execute({
+                      type: 'child.unset',
+                      at: [{_key: blockKey}, 'children', {_key: spanKey}],
+                      props: ['text'],
+                    }),
+                  ],
+                ],
+              }),
+            ]}
+          />
+        </>
+      ),
+    })
+
+    editor.send({type: 'custom.go'})
+
+    await vi.waitFor(() => {
+      expect(patches).toEqual([
+        {
+          type: 'unset',
+          path: [{_key: 'k0'}, 'children', {_key: 'k1'}, 'text'],
+          origin: 'local',
+        },
+        {
+          type: 'set',
+          path: [{_key: 'k0'}, 'children', {_key: 'k1'}, 'text'],
+          value: '',
+          origin: 'local',
+        },
+        {type: 'unset', path: [], origin: 'local'},
+      ])
+    })
+    expect(applyAll(initialValue, patches)).toEqual(undefined)
+    expect(editor.getSnapshot().context.value).toEqual([
+      {
+        _type: 'block',
+        _key: 'k0',
+        children: [{_type: 'span', _key: 'k1', text: '', marks: []}],
+        markDefs: [],
+        style: 'normal',
+      },
+    ])
+  })
+
+  test('Scenario: clearing the text of a span in a document with two blocks emits no `unset` of the value', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const secondBlockKey = keyGenerator()
+    const secondSpanKey = keyGenerator()
+    const initialValue = [
+      {
+        _type: 'block',
+        _key: blockKey,
+        children: [{_type: 'span', _key: spanKey, text: 'foo', marks: []}],
+        markDefs: [],
+        style: 'normal',
+      },
+      {
+        _type: 'block',
+        _key: secondBlockKey,
+        children: [
+          {_type: 'span', _key: secondSpanKey, text: 'bar', marks: []},
+        ],
+        markDefs: [],
+        style: 'normal',
+      },
+    ]
+    const patches: Array<Patch> = []
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      initialValue,
+      schemaDefinition: defineSchema({}),
+      children: (
+        <>
+          <EventListenerPlugin
+            on={(event) => {
+              if (event.type === 'change' && event.origin === 'local') {
+                patches.push(...event.patches)
+              }
+            }}
+          />
+          <BehaviorPlugin
+            behaviors={[
+              defineBehavior({
+                on: 'custom.go',
+                actions: [
+                  () => [
+                    execute({
+                      type: 'child.unset',
+                      at: [{_key: blockKey}, 'children', {_key: spanKey}],
+                      props: ['text'],
+                    }),
+                  ],
+                ],
+              }),
+            ]}
+          />
+        </>
+      ),
+    })
+
+    editor.send({type: 'custom.go'})
+
+    await vi.waitFor(() => {
+      expect(patches).toEqual([
+        {
+          type: 'unset',
+          path: [{_key: 'k0'}, 'children', {_key: 'k1'}, 'text'],
+          origin: 'local',
+        },
+        {
+          type: 'set',
+          path: [{_key: 'k0'}, 'children', {_key: 'k1'}, 'text'],
+          value: '',
+          origin: 'local',
+        },
+      ])
+    })
+    expect(applyAll(initialValue, patches)).toEqual(
+      editor.getSnapshot().context.value,
+    )
+    expect(editor.getSnapshot().context.value).toEqual([
+      {
+        _type: 'block',
+        _key: 'k0',
+        children: [{_type: 'span', _key: 'k1', text: '', marks: []}],
+        markDefs: [],
+        style: 'normal',
+      },
+      {
+        _type: 'block',
+        _key: 'k2',
+        children: [{_type: 'span', _key: 'k3', text: 'bar', marks: []}],
+        markDefs: [],
+        style: 'normal',
+      },
+    ])
+  })
+
+  test('Scenario: unsetting the style and then the children of a block in one group', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const secondBlockKey = keyGenerator()
+    const secondSpanKey = keyGenerator()
+    const initialValue = [
+      {
+        _type: 'block',
+        _key: blockKey,
+        children: [{_type: 'span', _key: spanKey, text: 'foo', marks: []}],
+        markDefs: [],
+        style: 'normal',
+      },
+      {
+        _type: 'block',
+        _key: secondBlockKey,
+        children: [
+          {_type: 'span', _key: secondSpanKey, text: 'bar', marks: []},
+        ],
+        markDefs: [],
+        style: 'normal',
+      },
+    ]
+    const patches: Array<Patch> = []
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      initialValue,
+      schemaDefinition: defineSchema({}),
+      children: (
+        <>
+          <EventListenerPlugin
+            on={(event) => {
+              if (event.type === 'change' && event.origin === 'local') {
+                patches.push(...event.patches)
+              }
+            }}
+          />
+          <BehaviorPlugin
+            behaviors={[
+              defineBehavior({
+                on: 'custom.go',
+                actions: [
+                  () => [
+                    execute({
+                      type: 'block.unset',
+                      at: [{_key: blockKey}],
+                      props: ['style'],
+                    }),
+                    execute({
+                      type: 'block.unset',
+                      at: [{_key: blockKey}],
+                      props: ['children'],
+                    }),
+                  ],
+                ],
+              }),
+            ]}
+          />
+        </>
+      ),
+    })
+
+    editor.send({type: 'custom.go'})
+
+    await vi.waitFor(() => {
+      expect(patches).toEqual([
+        {type: 'unset', path: [{_key: 'k0'}, 'style'], origin: 'local'},
+        {type: 'unset', path: [{_key: 'k0'}, 'children'], origin: 'local'},
+        {
+          type: 'set',
+          path: [{_key: 'k0'}, 'children'],
+          value: [],
+          origin: 'local',
+        },
+        {
+          type: 'setIfMissing',
+          path: [{_key: 'k0'}, 'children'],
+          value: [],
+          origin: 'local',
+        },
+        {
+          type: 'insert',
+          path: [{_key: 'k0'}, 'children', 0],
+          position: 'before',
+          items: [{_type: 'span', _key: 'k6', text: '', marks: []}],
+          origin: 'local',
+        },
+        {
+          type: 'set',
+          path: [{_key: 'k0'}, 'style'],
+          value: 'normal',
+          origin: 'local',
+        },
+      ])
+    })
+    expect(applyAll(initialValue, patches)).toEqual(
+      editor.getSnapshot().context.value,
+    )
+    expect(editor.getSnapshot().context.value).toEqual([
+      {
+        _type: 'block',
+        _key: 'k0',
+        children: [{_type: 'span', _key: 'k6', text: '', marks: []}],
+        markDefs: [],
+        style: 'normal',
+      },
+      {
+        _type: 'block',
+        _key: 'k2',
+        children: [{_type: 'span', _key: 'k3', text: 'bar', marks: []}],
+        markDefs: [],
+        style: 'normal',
+      },
+    ])
+  })
+
+  test('Scenario: clearing the text of a placeholder span materializes the placeholder, then empties the value again', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const patches: Array<Patch> = []
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: defineSchema({}),
+      children: (
+        <>
+          <EventListenerPlugin
+            on={(event) => {
+              if (event.type === 'change' && event.origin === 'local') {
+                patches.push(...event.patches)
+              }
+            }}
+          />
+          <BehaviorPlugin
+            behaviors={[
+              defineBehavior({
+                on: 'custom.go',
+                actions: [
+                  () => [
+                    execute({
+                      type: 'child.unset',
+                      at: [{_key: 'k0'}, 'children', {_key: 'k1'}],
+                      props: ['text'],
+                    }),
+                  ],
+                ],
+              }),
+            ]}
+          />
+        </>
+      ),
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'block',
+          _key: 'k0',
+          children: [{_type: 'span', _key: 'k1', text: '', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+      ])
+    })
+    editor.send({type: 'custom.go'})
+
+    await vi.waitFor(() => {
+      expect(patches).toEqual([
+        {type: 'setIfMissing', path: [], value: [], origin: 'local'},
+        {
+          type: 'insert',
+          path: [0],
+          position: 'before',
+          items: [
+            {
+              _type: 'block',
+              _key: 'k0',
+              children: [{_type: 'span', _key: 'k1', text: '', marks: []}],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+          origin: 'local',
+        },
+        {
+          type: 'unset',
+          path: [{_key: 'k0'}, 'children', {_key: 'k1'}, 'text'],
+          origin: 'local',
+        },
+        {
+          type: 'set',
+          path: [{_key: 'k0'}, 'children', {_key: 'k1'}, 'text'],
+          value: '',
+          origin: 'local',
+        },
+        {type: 'unset', path: [], origin: 'local'},
+      ])
+    })
+    expect(applyAll(undefined, patches)).toEqual(undefined)
+    expect(editor.getSnapshot().context.value).toEqual([
+      {
+        _type: 'block',
+        _key: 'k0',
+        children: [{_type: 'span', _key: 'k1', text: '', marks: []}],
+        markDefs: [],
+        style: 'normal',
+      },
+    ])
+  })
+
+  test('Scenario: unsetting the style and then the children of a placeholder block materializes the placeholder, then empties the value again', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const patches: Array<Patch> = []
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: defineSchema({}),
+      children: (
+        <>
+          <EventListenerPlugin
+            on={(event) => {
+              if (event.type === 'change' && event.origin === 'local') {
+                patches.push(...event.patches)
+              }
+            }}
+          />
+          <BehaviorPlugin
+            behaviors={[
+              defineBehavior({
+                on: 'custom.go',
+                actions: [
+                  () => [
+                    execute({
+                      type: 'block.unset',
+                      at: [{_key: 'k0'}],
+                      props: ['style'],
+                    }),
+                    execute({
+                      type: 'block.unset',
+                      at: [{_key: 'k0'}],
+                      props: ['children'],
+                    }),
+                  ],
+                ],
+              }),
+            ]}
+          />
+        </>
+      ),
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value.length).toBe(1)
+    })
+    editor.send({type: 'custom.go'})
+
+    await vi.waitFor(() => {
+      expect(patches).toEqual([
+        {type: 'setIfMissing', path: [], value: [], origin: 'local'},
+        {
+          type: 'insert',
+          path: [0],
+          position: 'before',
+          items: [
+            {
+              _type: 'block',
+              _key: 'k0',
+              children: [{_type: 'span', _key: 'k1', text: '', marks: []}],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+          origin: 'local',
+        },
+        {type: 'unset', path: [{_key: 'k0'}, 'style'], origin: 'local'},
+        {type: 'unset', path: [{_key: 'k0'}, 'children'], origin: 'local'},
+        {
+          type: 'set',
+          path: [{_key: 'k0'}, 'children'],
+          value: [],
+          origin: 'local',
+        },
+        {
+          type: 'setIfMissing',
+          path: [{_key: 'k0'}, 'children'],
+          value: [],
+          origin: 'local',
+        },
+        {
+          type: 'insert',
+          path: [{_key: 'k0'}, 'children', 0],
+          position: 'before',
+          items: [{_type: 'span', _key: 'k2', text: '', marks: []}],
+          origin: 'local',
+        },
+        {
+          type: 'set',
+          path: [{_key: 'k0'}, 'style'],
+          value: 'normal',
+          origin: 'local',
+        },
+        {type: 'unset', path: [], origin: 'local'},
+      ])
+    })
+    expect(applyAll(undefined, patches)).toEqual(undefined)
+    expect(editor.getSnapshot().context.value).toEqual([
+      {
+        _type: 'block',
+        _key: 'k0',
+        children: [{_type: 'span', _key: 'k2', text: '', marks: []}],
+        markDefs: [],
+        style: 'normal',
+      },
+    ])
   })
 })
