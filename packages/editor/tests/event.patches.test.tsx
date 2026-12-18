@@ -11,7 +11,7 @@ import {createTestKeyGenerator, toTextspec} from '@portabletext/test'
 import {makeDiff, makePatches, stringifyPatches} from '@sanity/diff-match-patch'
 import React from 'react'
 import {describe, expect, onTestFinished, test, vi} from 'vitest'
-import {userEvent} from 'vitest/browser'
+import {page, userEvent} from 'vitest/browser'
 import {defineSchema, type EditorEmittedEvent} from '../src'
 import {raise} from '../src/behaviors/behavior.types.action'
 import {defineBehavior} from '../src/behaviors/behavior.types.behavior'
@@ -1407,6 +1407,8 @@ describe('event.patches', () => {
   })
 
   test('Scenario: `set` on `_type` of inline object', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => consoleError.mockRestore())
     const keyGenerator = createTestKeyGenerator()
     const blockKey = keyGenerator()
     const span1Key = keyGenerator()
@@ -1458,6 +1460,14 @@ describe('event.patches', () => {
         },
       ])
     })
+
+    await expect
+      .element(page.getByText(`[new type: ${stockTickerKey}]`))
+      .toBeVisible()
+
+    expect(consoleError.mock.calls).toEqual([
+      ['Unable to find Inline Object "new type" in Schema'],
+    ])
   })
 
   test('Scenario: `set`ing "text" field on inline object', async () => {
