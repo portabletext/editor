@@ -755,8 +755,8 @@ describe('event.block.unset', () => {
       ])
       expect(patches.slice(4)).toEqual([
         unset([{_key: textBlockKey}, 'children']),
-        unset([{_key: textBlockKey}, 'style']),
         set([], [{_key: textBlockKey}, 'children']),
+        unset([{_key: textBlockKey}, 'style']),
         setIfMissing([], [{_key: textBlockKey}, 'children']),
         insert([{_key: 'k4', _type: 'span', text: '', marks: []}], 'before', [
           {_key: textBlockKey},

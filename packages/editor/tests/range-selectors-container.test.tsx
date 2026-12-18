@@ -351,7 +351,10 @@ describe('range selectors (container awareness)', () => {
             node: spanA,
             path: [{_key: blockA._key}, 'children', {_key: spanA._key}],
           },
-          {node: spanB, path: [2, 'children', {_key: spanB._key}]},
+          {
+            node: spanB,
+            path: [{_key: 'k10'}, 'children', {_key: spanB._key}],
+          },
           {
             node: spanC,
             path: [{_key: blockC._key}, 'children', {_key: spanC._key}],

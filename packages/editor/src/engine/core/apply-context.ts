@@ -74,3 +74,18 @@ export function isPlaceholder(
 ): boolean {
   return frames.some((frame) => frame.kind === 'placeholder')
 }
+
+/**
+ * True while content arrives from outside or an undo or redo replays
+ * recorded operations. Repairs that would rename or fill nodes the
+ * recorded operations and later remote patches still address by their old
+ * identity wait until the frame ends.
+ */
+export function hasRemoteOrReplayFrame(
+  frames: ReadonlyArray<ApplyContextFrame>,
+): boolean {
+  return frames.some(
+    (frame) =>
+      frame.kind === 'remote' || frame.kind === 'undo' || frame.kind === 'redo',
+  )
+}

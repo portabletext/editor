@@ -305,7 +305,7 @@ function* getStructuralEntries(
   }
 }
 
-function applyStructuralCorrection(
+export function applyStructuralCorrection(
   editor: Editor,
   correction: StructuralCorrection,
 ): void {
@@ -363,7 +363,7 @@ function applyCorrection(
  * (see `invalidateVerifiedGroups`). Caching it keeps a bulk insert of n
  * pre-keyed siblings at O(n) instead of O(n^2).
  */
-function getSiblings(
+export function getSiblings(
   editor: Editor,
   path: Path,
   parent: {node: unknown; path: Path} | undefined,
@@ -431,7 +431,7 @@ function readSiblings(
   return getChildren(editor.snapshot, parent.path).map((entry) => entry.node)
 }
 
-function structuralMessage(
+export function structuralMessage(
   correction: StructuralCorrection,
   spanTypeName: string,
 ): string {
