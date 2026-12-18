@@ -716,6 +716,8 @@ describe('event.delete', () => {
   })
 
   test('Scenario: Deleting with unit block at a path into a container whose child field is missing leaves the container', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => consoleError.mockRestore())
     const keyGenerator = createTestKeyGenerator()
     const calloutKey = keyGenerator()
     const fooKey = keyGenerator()
@@ -807,6 +809,14 @@ describe('event.delete', () => {
         },
       ])
     })
+
+    expect(consoleError.mock.calls).toEqual([
+      [
+        new Error(
+          'Performing "delete" failed due to: Unable to delete without a selection',
+        ),
+      ],
+    ])
   })
 })
 

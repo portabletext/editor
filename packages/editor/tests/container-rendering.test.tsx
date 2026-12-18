@@ -2,7 +2,7 @@ import type {Patch} from '@portabletext/patches'
 import {defineSchema} from '@portabletext/schema'
 import {createTestKeyGenerator} from '@portabletext/test'
 import type {ReactElement} from 'react'
-import {describe, expect, test, vi} from 'vitest'
+import {describe, expect, onTestFinished, test, vi} from 'vitest'
 import {EventListenerPlugin} from '../src/plugins/plugin.event-listener'
 import {NodePlugin} from '../src/plugins/plugin.node'
 import {
@@ -1802,6 +1802,8 @@ describe('renamed text block in a container', () => {
   })
 
   test('Scenario: A node with the root block name in the same container renders as a block object', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => consoleError.mockRestore())
     const keyGenerator = createTestKeyGenerator()
     const calloutKey = keyGenerator()
     const blockKey = keyGenerator()
@@ -1857,9 +1859,15 @@ describe('renamed text block in a container', () => {
         ].join(''),
       )
     })
+
+    expect(consoleError.mock.calls).toEqual([
+      ['Unable to find Block Object "block" in Schema'],
+    ])
   })
 
   test('Scenario: A node with the root block name in a container that declares no text block renders as a block object', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => consoleError.mockRestore())
     const keyGenerator = createTestKeyGenerator()
     const calloutKey = keyGenerator()
     const blockKey = keyGenerator()
@@ -1915,6 +1923,10 @@ describe('renamed text block in a container', () => {
         ].join(''),
       )
     })
+
+    expect(consoleError.mock.calls).toEqual([
+      ['Unable to find Block Object "block" in Schema'],
+    ])
   })
 
   test('Scenario: An unrenamed text block in the same container renders as a text block', async () => {

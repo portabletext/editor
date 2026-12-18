@@ -2,7 +2,7 @@ import {applyAll, type Patch, set} from '@portabletext/patches'
 import {defineSchema} from '@portabletext/schema'
 import {createTestKeyGenerator} from '@portabletext/test'
 import React from 'react'
-import {describe, expect, test, vi} from 'vitest'
+import {describe, expect, onTestFinished, test, vi} from 'vitest'
 import {page, userEvent} from 'vitest/browser'
 import type {PortableTextEditor} from '../src/editor/PortableTextEditor'
 import type {EditorEmittedEvent} from '../src/editor/relay'
@@ -11,8 +11,11 @@ import {EventListenerPlugin} from '../src/plugins/plugin.event-listener'
 import {InternalPortableTextEditorRefPlugin} from '../src/plugins/plugin.internal.portable-text-editor-ref'
 import {NodePlugin} from '../src/plugins/plugin.node'
 import {
+  defineAnnotation,
   defineBlockObject,
   defineContainer,
+  defineDecorator,
+  defineTextBlock,
 } from '../src/renderers/renderer.types'
 import {createTestEditor} from '../src/test/vitest'
 
@@ -3847,6 +3850,8 @@ test('Scenario: selection is preserved when a remote marks change creates same-m
 
 describe('normalization', () => {
   test('Scenario: a misplaced text block at root stays an object through Backspace and undo', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => consoleError.mockRestore())
     const keyGenerator = createTestKeyGenerator()
     const keys = Array.from({length: 6}, () => keyGenerator())
     const patches: Array<Patch> = []
@@ -4206,9 +4211,16 @@ describe('normalization', () => {
       position: {x: bounds.width - 2, y: bounds.height / 2},
     })
     await expect.element(locator).toBeVisible()
+
+    expect(consoleError.mock.calls).toEqual([
+      ['Unable to find Inline Object "block" in Schema'],
+      ['Unable to find Inline Object "block" in Schema'],
+    ])
   })
 
   test('Scenario: a collaborator span with number text at root keeps the next block editable', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => consoleError.mockRestore())
     const keyGenerator = createTestKeyGenerator()
     const keys = Array.from({length: 6}, () => keyGenerator())
     const patches: Array<Patch> = []
@@ -4390,9 +4402,15 @@ describe('normalization', () => {
       ])
     })
     await expect.element(locator).toBeVisible()
+
+    expect(consoleError.mock.calls).toEqual([
+      ['Unable to find Block Object "span" in Schema'],
+    ])
   })
 
   test('Scenario: a collaborator span with string text at root keeps the next block editable', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => consoleError.mockRestore())
     const keyGenerator = createTestKeyGenerator()
     const keys = Array.from({length: 6}, () => keyGenerator())
     const patches: Array<Patch> = []
@@ -4574,9 +4592,15 @@ describe('normalization', () => {
       ])
     })
     await expect.element(locator).toBeVisible()
+
+    expect(consoleError.mock.calls).toEqual([
+      ['Unable to find Block Object "span" in Schema'],
+    ])
   })
 
   test('Scenario: a misplaced text block at callout1 stays an object through Backspace and undo', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => consoleError.mockRestore())
     const keyGenerator = createTestKeyGenerator()
     const keys = Array.from({length: 6}, () => keyGenerator())
     const patches: Array<Patch> = []
@@ -5012,9 +5036,16 @@ describe('normalization', () => {
       position: {x: bounds.width - 2, y: bounds.height / 2},
     })
     await expect.element(locator).toBeVisible()
+
+    expect(consoleError.mock.calls).toEqual([
+      ['Unable to find Inline Object "block" in Schema'],
+      ['Unable to find Inline Object "block" in Schema'],
+    ])
   })
 
   test('Scenario: a collaborator span with number text at callout1 keeps the next block editable', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => consoleError.mockRestore())
     const keyGenerator = createTestKeyGenerator()
     const keys = Array.from({length: 6}, () => keyGenerator())
     const patches: Array<Patch> = []
@@ -5230,9 +5261,15 @@ describe('normalization', () => {
       ])
     })
     await expect.element(locator).toBeVisible()
+
+    expect(consoleError.mock.calls).toEqual([
+      ['Unable to find Block Object "span" in Schema'],
+    ])
   })
 
   test('Scenario: a collaborator span with string text at callout1 keeps the next block editable', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => consoleError.mockRestore())
     const keyGenerator = createTestKeyGenerator()
     const keys = Array.from({length: 6}, () => keyGenerator())
     const patches: Array<Patch> = []
@@ -5448,6 +5485,10 @@ describe('normalization', () => {
       ])
     })
     await expect.element(locator).toBeVisible()
+
+    expect(consoleError.mock.calls).toEqual([
+      ['Unable to find Block Object "span" in Schema'],
+    ])
   })
 
   const straySpanSchema = defineSchema({
@@ -5536,6 +5577,8 @@ describe('normalization', () => {
   })
 
   test('Scenario: callout span through start value stays an object while typing', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => consoleError.mockRestore())
     const keyGenerator = createTestKeyGenerator()
     const keys = Array.from({length: 8}, () => keyGenerator())
     const events: Array<EditorEmittedEvent> = []
@@ -5713,9 +5756,15 @@ describe('normalization', () => {
         },
       ])
     })
+
+    expect(consoleError.mock.calls).toEqual([
+      ['Unable to find Block Object "span" in Schema'],
+    ])
   })
 
   test('Scenario: a span a collaborator inserts into a callout stays an object while typing', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => consoleError.mockRestore())
     const keyGenerator = createTestKeyGenerator()
     const keys = Array.from({length: 8}, () => keyGenerator())
     const events: Array<EditorEmittedEvent> = []
@@ -5903,9 +5952,15 @@ describe('normalization', () => {
         },
       ])
     })
+
+    expect(consoleError.mock.calls).toEqual([
+      ['Unable to find Block Object "span" in Schema'],
+    ])
   })
 
   test('Scenario: callout span through remote container stays an object while typing', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => consoleError.mockRestore())
     const keyGenerator = createTestKeyGenerator()
     const keys = Array.from({length: 8}, () => keyGenerator())
     const events: Array<EditorEmittedEvent> = []
@@ -6116,9 +6171,15 @@ describe('normalization', () => {
         },
       ])
     })
+
+    expect(consoleError.mock.calls).toEqual([
+      ['Unable to find Block Object "span" in Schema'],
+    ])
   })
 
   test('Scenario: nested callout span through start value stays an object while typing', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => consoleError.mockRestore())
     const keyGenerator = createTestKeyGenerator()
     const keys = Array.from({length: 8}, () => keyGenerator())
     const events: Array<EditorEmittedEvent> = []
@@ -6320,9 +6381,15 @@ describe('normalization', () => {
         },
       ])
     })
+
+    expect(consoleError.mock.calls).toEqual([
+      ['Unable to find Block Object "span" in Schema'],
+    ])
   })
 
   test('Scenario: nested callout span through remote span stays an object while typing', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => consoleError.mockRestore())
     const keyGenerator = createTestKeyGenerator()
     const keys = Array.from({length: 8}, () => keyGenerator())
     const events: Array<EditorEmittedEvent> = []
@@ -6540,9 +6607,15 @@ describe('normalization', () => {
         },
       ])
     })
+
+    expect(consoleError.mock.calls).toEqual([
+      ['Unable to find Block Object "span" in Schema'],
+    ])
   })
 
   test('Scenario: nested callout span through remote container stays an object while typing', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => consoleError.mockRestore())
     const keyGenerator = createTestKeyGenerator()
     const keys = Array.from({length: 8}, () => keyGenerator())
     const events: Array<EditorEmittedEvent> = []
@@ -6777,9 +6850,15 @@ describe('normalization', () => {
         },
       ])
     })
+
+    expect(consoleError.mock.calls).toEqual([
+      ['Unable to find Block Object "span" in Schema'],
+    ])
   })
 
   test('Scenario: table cell span through start value stays an object while typing', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => consoleError.mockRestore())
     const keyGenerator = createTestKeyGenerator()
     const keys = Array.from({length: 8}, () => keyGenerator())
     const events: Array<EditorEmittedEvent> = []
@@ -7010,9 +7089,15 @@ describe('normalization', () => {
         },
       ])
     })
+
+    expect(consoleError.mock.calls).toEqual([
+      ['Unable to find Block Object "span" in Schema'],
+    ])
   })
 
   test('Scenario: table cell span through remote span stays an object while typing', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => consoleError.mockRestore())
     const keyGenerator = createTestKeyGenerator()
     const keys = Array.from({length: 8}, () => keyGenerator())
     const events: Array<EditorEmittedEvent> = []
@@ -7261,9 +7346,15 @@ describe('normalization', () => {
         },
       ])
     })
+
+    expect(consoleError.mock.calls).toEqual([
+      ['Unable to find Block Object "span" in Schema'],
+    ])
   })
 
   test('Scenario: table cell span through remote container stays an object while typing', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => consoleError.mockRestore())
     const keyGenerator = createTestKeyGenerator()
     const keys = Array.from({length: 8}, () => keyGenerator())
     const events: Array<EditorEmittedEvent> = []
@@ -7537,9 +7628,15 @@ describe('normalization', () => {
         },
       ])
     })
+
+    expect(consoleError.mock.calls).toEqual([
+      ['Unable to find Block Object "span" in Schema'],
+    ])
   })
 
   test('Scenario: root span through remote span stays an object while typing', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => consoleError.mockRestore())
     const keyGenerator = createTestKeyGenerator()
     const keys = Array.from({length: 8}, () => keyGenerator())
     const events: Array<EditorEmittedEvent> = []
@@ -7678,9 +7775,15 @@ describe('normalization', () => {
         },
       ])
     })
+
+    expect(consoleError.mock.calls).toEqual([
+      ['Unable to find Block Object "span" in Schema'],
+    ])
   })
 
   test('Scenario: Backspace deletes a keyed callout span object with one unset', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => consoleError.mockRestore())
     const keyGenerator = createTestKeyGenerator()
     const keys = Array.from({length: 8}, () => keyGenerator())
     const events: Array<EditorEmittedEvent> = []
@@ -7904,9 +8007,18 @@ describe('normalization', () => {
         },
       ])
     })
+
+    await expect.element(page.getByText('[span: k2]')).not.toBeInTheDocument()
+
+    expect(consoleError.mock.calls).toEqual([
+      ['Unable to find Block Object "span" in Schema'],
+      ['Unable to find Block Object "span" in Schema'],
+    ])
   })
 
   test('Scenario: Backspace deletes a keyless callout span object with one unset', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => consoleError.mockRestore())
     const keyGenerator = createTestKeyGenerator()
     const keys = Array.from({length: 8}, () => keyGenerator())
     const expectedKeyGenerator = createTestKeyGenerator()
@@ -8152,9 +8264,18 @@ describe('normalization', () => {
         },
       ])
     })
+
+    await expect.element(page.getByText('[span: k10]')).not.toBeInTheDocument()
+
+    expect(consoleError.mock.calls).toEqual([
+      ['Unable to find Block Object "span" in Schema'],
+      ['Unable to find Block Object "span" in Schema'],
+    ])
   })
 
   test('Scenario: a keyless span without text or marks in a callout receives a key and keeps its missing text and marks while typing', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => consoleError.mockRestore())
     const keyGenerator = createTestKeyGenerator()
     const keys = Array.from({length: 8}, () => keyGenerator())
     const expectedKeyGenerator = createTestKeyGenerator()
@@ -8372,9 +8493,15 @@ describe('normalization', () => {
         },
       ])
     })
+
+    expect(consoleError.mock.calls).toEqual([
+      ['Unable to find Block Object "span" in Schema'],
+    ])
   })
 
   test('Scenario: a keyless span without text or marks in a nested callout receives a key and keeps its missing text and marks while typing', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => consoleError.mockRestore())
     const keyGenerator = createTestKeyGenerator()
     const keys = Array.from({length: 8}, () => keyGenerator())
     const expectedKeyGenerator = createTestKeyGenerator()
@@ -8635,9 +8762,15 @@ describe('normalization', () => {
         },
       ])
     })
+
+    expect(consoleError.mock.calls).toEqual([
+      ['Unable to find Block Object "span" in Schema'],
+    ])
   })
 
   test('Scenario: a keyless span without text or marks in a table cell receives a key and keeps its missing text and marks while typing', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => consoleError.mockRestore())
     const keyGenerator = createTestKeyGenerator()
     const keys = Array.from({length: 8}, () => keyGenerator())
     const expectedKeyGenerator = createTestKeyGenerator()
@@ -8941,9 +9074,15 @@ describe('normalization', () => {
         },
       ])
     })
+
+    expect(consoleError.mock.calls).toEqual([
+      ['Unable to find Block Object "span" in Schema'],
+    ])
   })
 
   test('Scenario: a collaborator span sharing the preceding block key at the root is renamed and Backspace removes only the span', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => consoleError.mockRestore())
     const keyGenerator = createTestKeyGenerator()
     const keys = Array.from({length: 8}, () => keyGenerator())
     const expectedKeyGenerator = createTestKeyGenerator()
@@ -9093,9 +9232,18 @@ describe('normalization', () => {
         },
       ])
     })
+
+    await expect.element(page.getByText('[span: k10]')).not.toBeInTheDocument()
+
+    expect(consoleError.mock.calls).toEqual([
+      ['Unable to find Block Object "span" in Schema'],
+      ['Unable to find Block Object "span" in Schema'],
+    ])
   })
 
   test('Scenario: a collaborator span sharing the preceding block key in a callout is renamed and Backspace removes only the span', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => consoleError.mockRestore())
     const keyGenerator = createTestKeyGenerator()
     const keys = Array.from({length: 8}, () => keyGenerator())
     const expectedKeyGenerator = createTestKeyGenerator()
@@ -9285,9 +9433,18 @@ describe('normalization', () => {
         },
       ])
     })
+
+    await expect.element(page.getByText('[span: k10]')).not.toBeInTheDocument()
+
+    expect(consoleError.mock.calls).toEqual([
+      ['Unable to find Block Object "span" in Schema'],
+      ['Unable to find Block Object "span" in Schema'],
+    ])
   })
 
   test('Scenario: a collaborator span sharing the preceding block key in a nested callout is renamed and Backspace removes only the span', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => consoleError.mockRestore())
     const keyGenerator = createTestKeyGenerator()
     const keys = Array.from({length: 8}, () => keyGenerator())
     const expectedKeyGenerator = createTestKeyGenerator()
@@ -9525,9 +9682,18 @@ describe('normalization', () => {
         },
       ])
     })
+
+    await expect.element(page.getByText('[span: k10]')).not.toBeInTheDocument()
+
+    expect(consoleError.mock.calls).toEqual([
+      ['Unable to find Block Object "span" in Schema'],
+      ['Unable to find Block Object "span" in Schema'],
+    ])
   })
 
   test('Scenario: a collaborator span sharing the preceding block key in a table cell is renamed and Backspace removes only the span', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => consoleError.mockRestore())
     const keyGenerator = createTestKeyGenerator()
     const keys = Array.from({length: 8}, () => keyGenerator())
     const expectedKeyGenerator = createTestKeyGenerator()
@@ -9795,8 +9961,17 @@ describe('normalization', () => {
         },
       ])
     })
+
+    await expect.element(page.getByText('[span: k10]')).not.toBeInTheDocument()
+
+    expect(consoleError.mock.calls).toEqual([
+      ['Unable to find Block Object "span" in Schema'],
+      ['Unable to find Block Object "span" in Schema'],
+    ])
   })
   test('Scenario: style across a misplaced text block at root preserves its payload', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => consoleError.mockRestore())
     const keyGenerator = createTestKeyGenerator()
     const keys = Array.from({length: 10}, () => keyGenerator())
     const prefix: Path = []
@@ -9849,6 +10024,14 @@ describe('normalization', () => {
       children: (
         <NodePlugin
           nodes={[
+            defineTextBlock({
+              type: 'block',
+              render: ({attributes, children, node}) => (
+                <div {...attributes} data-style={node.style}>
+                  {children}
+                </div>
+              ),
+            }),
             defineContainer({
               type: 'callout',
               arrayField: 'content',
@@ -9879,8 +10062,19 @@ describe('normalization', () => {
         {...last, style: 'h1'},
       ]),
     )
+
+    await vi.waitFor(() =>
+      expect(document.querySelectorAll('[data-style="h1"]')).toHaveLength(2),
+    )
+
+    expect(consoleError.mock.calls).toEqual([
+      ['Unable to find Inline Object "block" in Schema'],
+      ['Unable to find Inline Object "block" in Schema'],
+    ])
   })
   test('Scenario: list across a misplaced text block at root preserves its payload', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => consoleError.mockRestore())
     const keyGenerator = createTestKeyGenerator()
     const keys = Array.from({length: 10}, () => keyGenerator())
     const prefix: Path = []
@@ -9933,6 +10127,14 @@ describe('normalization', () => {
       children: (
         <NodePlugin
           nodes={[
+            defineTextBlock({
+              type: 'block',
+              render: ({attributes, children, node}) => (
+                <div {...attributes} data-list-item={node.listItem}>
+                  {children}
+                </div>
+              ),
+            }),
             defineContainer({
               type: 'callout',
               arrayField: 'content',
@@ -9963,8 +10165,21 @@ describe('normalization', () => {
         {...last, listItem: 'bullet', level: 1},
       ]),
     )
+
+    await vi.waitFor(() =>
+      expect(
+        document.querySelectorAll('[data-list-item="bullet"]'),
+      ).toHaveLength(2),
+    )
+
+    expect(consoleError.mock.calls).toEqual([
+      ['Unable to find Inline Object "block" in Schema'],
+      ['Unable to find Inline Object "block" in Schema'],
+    ])
   })
   test('Scenario: annotation across a misplaced text block at root preserves its payload', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => consoleError.mockRestore())
     const keyGenerator = createTestKeyGenerator()
     const keys = Array.from({length: 10}, () => keyGenerator())
     const expectedKeyGenerator = createTestKeyGenerator()
@@ -10019,6 +10234,12 @@ describe('normalization', () => {
       children: (
         <NodePlugin
           nodes={[
+            defineAnnotation({
+              type: 'link',
+              render: ({children}) => (
+                <span data-testid="link">{children}</span>
+              ),
+            }),
             defineContainer({
               type: 'callout',
               arrayField: 'content',
@@ -10061,8 +10282,19 @@ describe('normalization', () => {
         },
       ]),
     )
+
+    await vi.waitFor(() =>
+      expect(document.querySelectorAll('[data-testid="link"]')).toHaveLength(3),
+    )
+
+    expect(consoleError.mock.calls).toEqual([
+      ['Unable to find Inline Object "block" in Schema'],
+      ['Unable to find Inline Object "block" in Schema'],
+    ])
   })
   test('Scenario: triple-clicking a misplaced text block at root selects its enclosing line', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => consoleError.mockRestore())
     const keyGenerator = createTestKeyGenerator()
     const keys = Array.from({length: 10}, () => keyGenerator())
     const prefix: Path = []
@@ -10139,8 +10371,16 @@ describe('normalization', () => {
         backward: false,
       }),
     )
+
+    expect(consoleError.mock.calls).toEqual([
+      ['Unable to find Inline Object "block" in Schema'],
+      ['Unable to find Inline Object "block" in Schema'],
+      ['Unable to find Inline Object "block" in Schema'],
+    ])
   })
   test('Scenario: diff respects a misplaced span at root', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => consoleError.mockRestore())
     const keyGenerator = createTestKeyGenerator()
     const keys = Array.from({length: 10}, () => keyGenerator())
     const prefix: Path = []
@@ -10228,8 +10468,14 @@ describe('normalization', () => {
         text: 'x',
       },
     ])
+
+    expect(consoleError.mock.calls).toEqual([
+      ['Unable to find Block Object "span" in Schema'],
+    ])
   })
   test('Scenario: canonical respects a misplaced span at root', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => consoleError.mockRestore())
     const keyGenerator = createTestKeyGenerator()
     const keys = Array.from({length: 10}, () => keyGenerator())
     const prefix: Path = []
@@ -10285,8 +10531,16 @@ describe('normalization', () => {
         block,
       ]),
     )
+
+    await expect.element(page.getByText(`[span: ${keys[3]!}]`)).toBeVisible()
+    expect(consoleError.mock.calls).toEqual([
+      ['Unable to find Block Object "span" in Schema'],
+      ['Unable to find Block Object "span" in Schema'],
+    ])
   })
   test('Scenario: style across a misplaced text block at callout preserves its payload', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => consoleError.mockRestore())
     const keyGenerator = createTestKeyGenerator()
     const keys = Array.from({length: 10}, () => keyGenerator())
     const prefix = [{_key: keys[8]!}, 'content']
@@ -10341,6 +10595,14 @@ describe('normalization', () => {
       children: (
         <NodePlugin
           nodes={[
+            defineTextBlock({
+              type: 'block',
+              render: ({attributes, children, node}) => (
+                <div {...attributes} data-style={node.style}>
+                  {children}
+                </div>
+              ),
+            }),
             defineContainer({
               type: 'callout',
               arrayField: 'content',
@@ -10377,8 +10639,19 @@ describe('normalization', () => {
         },
       ]),
     )
+
+    await vi.waitFor(() =>
+      expect(document.querySelectorAll('[data-style="h1"]')).toHaveLength(2),
+    )
+
+    expect(consoleError.mock.calls).toEqual([
+      ['Unable to find Inline Object "block" in Schema'],
+      ['Unable to find Inline Object "block" in Schema'],
+    ])
   })
   test('Scenario: list across a misplaced text block at callout preserves its payload', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => consoleError.mockRestore())
     const keyGenerator = createTestKeyGenerator()
     const keys = Array.from({length: 10}, () => keyGenerator())
     const prefix = [{_key: keys[8]!}, 'content']
@@ -10433,6 +10706,14 @@ describe('normalization', () => {
       children: (
         <NodePlugin
           nodes={[
+            defineTextBlock({
+              type: 'block',
+              render: ({attributes, children, node}) => (
+                <div {...attributes} data-list-item={node.listItem}>
+                  {children}
+                </div>
+              ),
+            }),
             defineContainer({
               type: 'callout',
               arrayField: 'content',
@@ -10469,8 +10750,21 @@ describe('normalization', () => {
         },
       ]),
     )
+
+    await vi.waitFor(() =>
+      expect(
+        document.querySelectorAll('[data-list-item="bullet"]'),
+      ).toHaveLength(2),
+    )
+
+    expect(consoleError.mock.calls).toEqual([
+      ['Unable to find Inline Object "block" in Schema'],
+      ['Unable to find Inline Object "block" in Schema'],
+    ])
   })
   test('Scenario: annotation across a misplaced text block at callout preserves its payload', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => consoleError.mockRestore())
     const keyGenerator = createTestKeyGenerator()
     const keys = Array.from({length: 10}, () => keyGenerator())
     const expectedKeyGenerator = createTestKeyGenerator()
@@ -10527,6 +10821,12 @@ describe('normalization', () => {
       children: (
         <NodePlugin
           nodes={[
+            defineAnnotation({
+              type: 'link',
+              render: ({children}) => (
+                <span data-testid="link">{children}</span>
+              ),
+            }),
             defineContainer({
               type: 'callout',
               arrayField: 'content',
@@ -10575,8 +10875,19 @@ describe('normalization', () => {
         },
       ]),
     )
+
+    await vi.waitFor(() =>
+      expect(document.querySelectorAll('[data-testid="link"]')).toHaveLength(3),
+    )
+
+    expect(consoleError.mock.calls).toEqual([
+      ['Unable to find Inline Object "block" in Schema'],
+      ['Unable to find Inline Object "block" in Schema'],
+    ])
   })
   test('Scenario: triple-clicking a misplaced text block at callout selects its enclosing line', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => consoleError.mockRestore())
     const keyGenerator = createTestKeyGenerator()
     const keys = Array.from({length: 10}, () => keyGenerator())
     const prefix = [{_key: keys[8]!}, 'content']
@@ -10655,8 +10966,16 @@ describe('normalization', () => {
         backward: false,
       }),
     )
+
+    expect(consoleError.mock.calls).toEqual([
+      ['Unable to find Inline Object "block" in Schema'],
+      ['Unable to find Inline Object "block" in Schema'],
+      ['Unable to find Inline Object "block" in Schema'],
+    ])
   })
   test('Scenario: diff respects a misplaced span at callout', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => consoleError.mockRestore())
     const keyGenerator = createTestKeyGenerator()
     const keys = Array.from({length: 10}, () => keyGenerator())
     const prefix = [{_key: keys[8]!}, 'content']
@@ -10752,8 +11071,14 @@ describe('normalization', () => {
         text: 'x',
       },
     ])
+
+    expect(consoleError.mock.calls).toEqual([
+      ['Unable to find Block Object "span" in Schema'],
+    ])
   })
   test('Scenario: canonical respects a misplaced span at callout', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => consoleError.mockRestore())
     const keyGenerator = createTestKeyGenerator()
     const keys = Array.from({length: 10}, () => keyGenerator())
     const prefix = [{_key: keys[8]!}, 'content']
@@ -10814,8 +11139,16 @@ describe('normalization', () => {
         },
       ]),
     )
+
+    await expect.element(page.getByText(`[span: ${keys[3]!}]`)).toBeVisible()
+    expect(consoleError.mock.calls).toEqual([
+      ['Unable to find Block Object "span" in Schema'],
+      ['Unable to find Block Object "span" in Schema'],
+    ])
   })
   test('Scenario: style across a misplaced text block at nested callout preserves its payload', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => consoleError.mockRestore())
     const keyGenerator = createTestKeyGenerator()
     const keys = Array.from({length: 10}, () => keyGenerator())
     const prefix = [{_key: keys[9]!}, 'content', {_key: keys[8]!}, 'content']
@@ -10874,6 +11207,14 @@ describe('normalization', () => {
       children: (
         <NodePlugin
           nodes={[
+            defineTextBlock({
+              type: 'block',
+              render: ({attributes, children, node}) => (
+                <div {...attributes} data-style={node.style}>
+                  {children}
+                </div>
+              ),
+            }),
             defineContainer({
               type: 'callout',
               arrayField: 'content',
@@ -10916,8 +11257,19 @@ describe('normalization', () => {
         },
       ]),
     )
+
+    await vi.waitFor(() =>
+      expect(document.querySelectorAll('[data-style="h1"]')).toHaveLength(2),
+    )
+
+    expect(consoleError.mock.calls).toEqual([
+      ['Unable to find Inline Object "block" in Schema'],
+      ['Unable to find Inline Object "block" in Schema'],
+    ])
   })
   test('Scenario: list across a misplaced text block at nested callout preserves its payload', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => consoleError.mockRestore())
     const keyGenerator = createTestKeyGenerator()
     const keys = Array.from({length: 10}, () => keyGenerator())
     const prefix = [{_key: keys[9]!}, 'content', {_key: keys[8]!}, 'content']
@@ -10976,6 +11328,14 @@ describe('normalization', () => {
       children: (
         <NodePlugin
           nodes={[
+            defineTextBlock({
+              type: 'block',
+              render: ({attributes, children, node}) => (
+                <div {...attributes} data-list-item={node.listItem}>
+                  {children}
+                </div>
+              ),
+            }),
             defineContainer({
               type: 'callout',
               arrayField: 'content',
@@ -11018,8 +11378,21 @@ describe('normalization', () => {
         },
       ]),
     )
+
+    await vi.waitFor(() =>
+      expect(
+        document.querySelectorAll('[data-list-item="bullet"]'),
+      ).toHaveLength(2),
+    )
+
+    expect(consoleError.mock.calls).toEqual([
+      ['Unable to find Inline Object "block" in Schema'],
+      ['Unable to find Inline Object "block" in Schema'],
+    ])
   })
   test('Scenario: annotation across a misplaced text block at nested callout preserves its payload', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => consoleError.mockRestore())
     const keyGenerator = createTestKeyGenerator()
     const keys = Array.from({length: 10}, () => keyGenerator())
     const expectedKeyGenerator = createTestKeyGenerator()
@@ -11080,6 +11453,12 @@ describe('normalization', () => {
       children: (
         <NodePlugin
           nodes={[
+            defineAnnotation({
+              type: 'link',
+              render: ({children}) => (
+                <span data-testid="link">{children}</span>
+              ),
+            }),
             defineContainer({
               type: 'callout',
               arrayField: 'content',
@@ -11134,8 +11513,19 @@ describe('normalization', () => {
         },
       ]),
     )
+
+    await vi.waitFor(() =>
+      expect(document.querySelectorAll('[data-testid="link"]')).toHaveLength(3),
+    )
+
+    expect(consoleError.mock.calls).toEqual([
+      ['Unable to find Inline Object "block" in Schema'],
+      ['Unable to find Inline Object "block" in Schema'],
+    ])
   })
   test('Scenario: triple-clicking a misplaced text block at nested callout selects its enclosing line', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => consoleError.mockRestore())
     const keyGenerator = createTestKeyGenerator()
     const keys = Array.from({length: 10}, () => keyGenerator())
     const prefix = [{_key: keys[9]!}, 'content', {_key: keys[8]!}, 'content']
@@ -11218,8 +11608,16 @@ describe('normalization', () => {
         backward: false,
       }),
     )
+
+    expect(consoleError.mock.calls).toEqual([
+      ['Unable to find Inline Object "block" in Schema'],
+      ['Unable to find Inline Object "block" in Schema'],
+      ['Unable to find Inline Object "block" in Schema'],
+    ])
   })
   test('Scenario: diff respects a misplaced span at nested callout', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => consoleError.mockRestore())
     const keyGenerator = createTestKeyGenerator()
     const keys = Array.from({length: 10}, () => keyGenerator())
     const prefix = [{_key: keys[9]!}, 'content', {_key: keys[8]!}, 'content']
@@ -11327,8 +11725,14 @@ describe('normalization', () => {
         text: 'x',
       },
     ])
+
+    expect(consoleError.mock.calls).toEqual([
+      ['Unable to find Block Object "span" in Schema'],
+    ])
   })
   test('Scenario: canonical respects a misplaced span at nested callout', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => consoleError.mockRestore())
     const keyGenerator = createTestKeyGenerator()
     const keys = Array.from({length: 10}, () => keyGenerator())
     const prefix = [{_key: keys[9]!}, 'content', {_key: keys[8]!}, 'content']
@@ -11401,8 +11805,16 @@ describe('normalization', () => {
         },
       ]),
     )
+
+    await expect.element(page.getByText(`[span: ${keys[3]!}]`)).toBeVisible()
+    expect(consoleError.mock.calls).toEqual([
+      ['Unable to find Block Object "span" in Schema'],
+      ['Unable to find Block Object "span" in Schema'],
+    ])
   })
   test('Scenario: a misplaced text block before an inline object at root receives a separating span', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => consoleError.mockRestore())
     const keyGenerator = createTestKeyGenerator()
     const keys = Array.from({length: 7}, () => keyGenerator())
     const expectedKeyGenerator = createTestKeyGenerator()
@@ -11463,8 +11875,15 @@ describe('normalization', () => {
     await vi.waitFor(() =>
       expect(editor.getSnapshot().context.value).toEqual([expected]),
     )
+
+    expect(consoleError.mock.calls).toEqual([
+      ['Unable to find Inline Object "block" in Schema'],
+      ['Unable to find Inline Object "mystery" in Schema'],
+    ])
   })
   test('Scenario: a misplaced text block before an inline object in a callout receives a separating span', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => consoleError.mockRestore())
     const keyGenerator = createTestKeyGenerator()
     const keys = Array.from({length: 7}, () => keyGenerator())
     const expectedKeyGenerator = createTestKeyGenerator()
@@ -11527,8 +11946,15 @@ describe('normalization', () => {
         {_type: 'callout', _key: keys[6]!, content: [expected]},
       ]),
     )
+
+    expect(consoleError.mock.calls).toEqual([
+      ['Unable to find Inline Object "block" in Schema'],
+      ['Unable to find Inline Object "mystery" in Schema'],
+    ])
   })
   test('Scenario: decorator across a misplaced span at root preserves its payload', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => consoleError.mockRestore())
     const keyGenerator = createTestKeyGenerator()
     const keys = Array.from({length: 10}, () => keyGenerator())
     const prefix: Path = []
@@ -11571,6 +11997,12 @@ describe('normalization', () => {
       children: (
         <NodePlugin
           nodes={[
+            defineDecorator({
+              type: 'strong',
+              render: ({children}) => (
+                <strong data-testid="strong">{children}</strong>
+              ),
+            }),
             defineContainer({
               type: 'callout',
               arrayField: 'content',
@@ -11602,8 +12034,21 @@ describe('normalization', () => {
         {...last, children: [{...last.children[0], marks: ['strong']}]},
       ]),
     )
+
+    await vi.waitFor(() =>
+      expect(document.querySelectorAll('[data-testid="strong"]')).toHaveLength(
+        2,
+      ),
+    )
+
+    expect(consoleError.mock.calls).toEqual([
+      ['Unable to find Block Object "span" in Schema'],
+      ['Unable to find Block Object "span" in Schema'],
+    ])
   })
   test('Scenario: decorator across a misplaced span at callout preserves its payload', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => consoleError.mockRestore())
     const keyGenerator = createTestKeyGenerator()
     const keys = Array.from({length: 10}, () => keyGenerator())
     const prefix = [{_key: keys[8]!}, 'content']
@@ -11648,6 +12093,12 @@ describe('normalization', () => {
       children: (
         <NodePlugin
           nodes={[
+            defineDecorator({
+              type: 'strong',
+              render: ({children}) => (
+                <strong data-testid="strong">{children}</strong>
+              ),
+            }),
             defineContainer({
               type: 'callout',
               arrayField: 'content',
@@ -11685,8 +12136,21 @@ describe('normalization', () => {
         },
       ]),
     )
+
+    await vi.waitFor(() =>
+      expect(document.querySelectorAll('[data-testid="strong"]')).toHaveLength(
+        2,
+      ),
+    )
+
+    expect(consoleError.mock.calls).toEqual([
+      ['Unable to find Block Object "span" in Schema'],
+      ['Unable to find Block Object "span" in Schema'],
+    ])
   })
   test('Scenario: decorator across a misplaced span at nested callout preserves its payload', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => consoleError.mockRestore())
     const keyGenerator = createTestKeyGenerator()
     const keys = Array.from({length: 10}, () => keyGenerator())
     const prefix = [{_key: keys[9]!}, 'content', {_key: keys[8]!}, 'content']
@@ -11741,6 +12205,12 @@ describe('normalization', () => {
       children: (
         <NodePlugin
           nodes={[
+            defineDecorator({
+              type: 'strong',
+              render: ({children}) => (
+                <strong data-testid="strong">{children}</strong>
+              ),
+            }),
             defineContainer({
               type: 'callout',
               arrayField: 'content',
@@ -11787,8 +12257,21 @@ describe('normalization', () => {
         },
       ]),
     )
+
+    await vi.waitFor(() =>
+      expect(document.querySelectorAll('[data-testid="strong"]')).toHaveLength(
+        2,
+      ),
+    )
+
+    expect(consoleError.mock.calls).toEqual([
+      ['Unable to find Block Object "span" in Schema'],
+      ['Unable to find Block Object "span" in Schema'],
+    ])
   })
   test('Scenario: explicit insert.text preserves a misplaced span', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => consoleError.mockRestore())
     const keyGenerator = createTestKeyGenerator()
     const misplaced = {_type: 'span', _key: keyGenerator(), text: 'foo'}
     const block = {
@@ -11820,9 +12303,15 @@ describe('normalization', () => {
         {...block, children: [{...block.children[0], text: 'barbaz'}]},
       ]),
     )
+
+    expect(consoleError.mock.calls).toEqual([
+      ['Unable to find Block Object "span" in Schema'],
+    ])
   })
 
   test('Scenario: explicit remove.text preserves a misplaced span', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => consoleError.mockRestore())
     const keyGenerator = createTestKeyGenerator()
     const misplaced = {_type: 'span', _key: keyGenerator(), text: 'foo'}
     const block = {
@@ -11854,6 +12343,10 @@ describe('normalization', () => {
         {...block, children: [{...block.children[0], text: 'barbaz'}]},
       ]),
     )
+
+    expect(consoleError.mock.calls).toEqual([
+      ['Unable to find Block Object "span" in Schema'],
+    ])
   })
 })
 

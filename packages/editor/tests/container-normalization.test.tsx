@@ -1,7 +1,7 @@
 import type {Patch} from '@portabletext/patches'
 import {defineSchema} from '@portabletext/schema'
 import {createTestKeyGenerator} from '@portabletext/test'
-import {describe, expect, test, vi} from 'vitest'
+import {describe, expect, onTestFinished, test, vi} from 'vitest'
 import {EventListenerPlugin} from '../src/plugins/plugin.event-listener'
 import {NodePlugin} from '../src/plugins/plugin.node'
 import {defineContainer, defineTextBlock} from '../src/renderers/renderer.types'
@@ -5170,6 +5170,8 @@ describe('canonical corrections inside a container', () => {
   })
 
   test('Scenario: A local edit leaves a root-named block alone inside a field that renames the text block', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => consoleError.mockRestore())
     const keyGenerator = createTestKeyGenerator()
     const calloutKey = keyGenerator()
     const paragraphKey = keyGenerator()
@@ -5265,6 +5267,10 @@ describe('canonical corrections inside a container', () => {
         },
       ])
     })
+
+    expect(consoleError.mock.calls).toEqual([
+      ['Unable to find Block Object "block" in Schema'],
+    ])
   })
 })
 
