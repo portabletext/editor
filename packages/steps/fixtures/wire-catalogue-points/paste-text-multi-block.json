@@ -23,7 +23,8 @@
       "point": "b0.c0@4",
       "expected": "b1@4",
       "todayWrong": "b0@4",
-      "reason": "the paste point. Forward affinity follows text inserted at the point (as `type-text` and `paste-text-single-block` do) and attaches to the character after it (as `block-split` sends its split point to b1@0): after `baz\\n\\nfizz`, before `bar` = b1@4, where the editor puts its own selection. Today leaves it at b0@4, before the pasted text."
+      "reason": "the paste point. Forward affinity follows text inserted at the point (as `type-text` and `paste-text-single-block` do) and attaches to the character after it (as `block-split` sends its split point to b1@0): after `baz\\n\\nfizz`, before `bar` = b1@4, where the editor puts its own selection. Today leaves it at b0@4, before the pasted text.",
+      "backward": "b0@4"
     },
     {
       "point": "b0.c0@5",
