@@ -23,7 +23,7 @@ enterTest(
     }
 
     expect(run.text).toEqual('- \n')
-    // The page's `getState` returns the editor's value and selection.
+    // The page's `getState` returns the editor's value and selection and the text it shows.
     expect({
       state: run.state,
       insertParagraphs: run.events.filter(
@@ -49,6 +49,7 @@ enterTest(
           },
         ],
         selection: {anchor: caret, focus: caret, backward: false},
+        domText: '- ',
       },
       insertParagraphs: 1,
     })

@@ -95,6 +95,42 @@ undoConversionTest(
         },
       ],
       selection: {anchor: caret, focus: caret, backward: false},
+      domText: '',
+    })
+  },
+)
+
+// Fails on Android, where the field shows 今日今日今日. Remove `fails` once it shows what the model
+// holds.
+const decoratedConversionTest =
+  inject('editorDevice') === 'android' ? test.fails : test
+
+decoratedConversionTest(
+  'Scenario: Typing kyou twice next to a decoration that wraps 今日',
+  async (context) => {
+    const run = await jar(context)
+      .page('configure', {text: '', decoration: '今日'})
+      .thumb.keys('kyou')
+      .pick('今日')
+      .keys('kyou')
+      .pick('今日')
+      .run()
+
+    const caret = {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 4}
+
+    expect(run.text).toEqual('今日今日')
+    expect(run.state).toEqual({
+      value: [
+        {
+          _type: 'block',
+          _key: 'k0',
+          style: 'normal',
+          markDefs: [],
+          children: [{_type: 'span', _key: 'k1', text: '今日今日', marks: []}],
+        },
+      ],
+      selection: {anchor: caret, focus: caret, backward: false},
+      domText: '今日今日',
     })
   },
 )
