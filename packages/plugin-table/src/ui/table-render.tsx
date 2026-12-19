@@ -9,7 +9,6 @@ import {
   getBlockStartPoint,
   isEqualPaths,
   isSpan,
-  isTextBlock,
 } from '@portabletext/editor/utils'
 import {
   getBlock,
@@ -17,6 +16,7 @@ import {
   getEnclosingBlock,
   getFirstChild,
   getParent,
+  getTextBlock,
 } from '@portabletext/traversal'
 import {
   createContext,
@@ -798,16 +798,17 @@ function isEqualCellRange(a: CellRange | null, b: CellRange | null): boolean {
 
 function getCellText(snapshot: EditorSnapshot, path: Path): string {
   return getChildren(snapshot, path)
-    .map((child) =>
-      isTextBlock({schema: snapshot.context.schema}, child.node)
-        ? child.node.children
+    .map((child) => {
+      const textBlock = getTextBlock(snapshot, child.path)
+      return textBlock
+        ? textBlock.node.children
             .map((inlineChild) =>
               isSpan({schema: snapshot.context.schema}, inlineChild)
                 ? inlineChild.text
                 : '',
             )
             .join('')
-        : getCellText(snapshot, child.path),
-    )
+        : getCellText(snapshot, child.path)
+    })
     .join('')
 }
