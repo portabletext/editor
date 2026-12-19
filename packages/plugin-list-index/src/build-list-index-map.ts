@@ -3,8 +3,8 @@ import type {
   Path,
   RegisteredContainer,
 } from '@portabletext/editor'
-import {isKeyedSegment, isTextBlock} from '@portabletext/editor/utils'
-import {getContainerChildren} from '@portabletext/traversal'
+import {isKeyedSegment} from '@portabletext/editor/utils'
+import {getContainerChildren, isTextBlockIn} from '@portabletext/traversal'
 
 /**
  * Serialize a path the way `toString` from `@sanity/util/paths` writes it.
@@ -116,11 +116,10 @@ function collectListIndexes(
     // A non-list block breaks the list run for this array. Containers are
     // descended into; each nested array numbers independently.
     //
-    // Unlike the engine's internal `isTextBlockNode`, `isTextBlock` also
-    // requires `children`, which holds for the post-apply snapshot values
-    // this plugin reads.
+    // The parent's field decides which names are text blocks, so a field
+    // that renames the text block numbers its list items too.
     if (
-      !isTextBlock(context, block) ||
+      !isTextBlockIn(context.schema, parent?.field.of, block) ||
       block.listItem === undefined ||
       block.level === undefined
     ) {

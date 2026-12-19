@@ -52,6 +52,40 @@ describe('data-list-index in the new render pipeline', () => {
     await expectListIndices({a0: '1', a1: '2', a2: '3', b0: '1', b1: '2'})
   })
 
+  test('Scenario: list items in a field that renames the text block are numbered', async () => {
+    await renderEditorWithListIndexRender(
+      [
+        callout('cal1', [
+          {...numberListItem('a0'), _type: 'paragraph'},
+          {...numberListItem('a1'), _type: 'paragraph'},
+        ]),
+      ],
+      {
+        schemaDefinition: defineSchema({
+          lists: [{name: 'bullet'}, {name: 'number'}],
+          blockObjects: [
+            {
+              name: 'callout',
+              fields: [
+                {
+                  name: 'content',
+                  type: 'array',
+                  of: [{type: 'block', name: 'paragraph'}],
+                },
+              ],
+            },
+          ],
+        }),
+        nodes: [
+          ...textBlockNodes,
+          defineContainer({type: 'callout', arrayField: 'content'}),
+        ],
+      },
+    )
+
+    await expectListIndices({a0: '1', a1: '2'})
+  })
+
   test('Scenario: a deep edit inside a container re-numbers that container', async () => {
     const calloutSchema = defineSchema({
       lists: [{name: 'bullet'}, {name: 'number'}],
