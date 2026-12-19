@@ -5,6 +5,7 @@
   "tasks": {
     "build": {
       "outputs": ["dist/**", "lib/**"],
+      "inputs": ["$TURBO_DEFAULT$", "!**/*.test.ts", "!**/*.test.tsx"],
       "dependsOn": ["^build"],
       "outputLogs": "new-only"
     },
