@@ -1,7 +1,8 @@
-import {isSpan, isTextBlock} from '@portabletext/schema'
+import {isSpan} from '@portabletext/schema'
 import {
   getNode,
   getSibling,
+  getTextBlock,
   isKeyedSegment,
   pathEquals,
 } from '@portabletext/traversal'
@@ -225,23 +226,27 @@ function applyMergePieces(
       type: 'unset',
       path,
     })
-  } else if (isTextBlock({schema: editor.snapshot.context.schema}, node)) {
-    // Merge element: move all children into the previous sibling
-    const prevEntry = getNode(editor.snapshot, prevPath)
-    if (
-      !prevEntry ||
-      !isTextBlock({schema: editor.snapshot.context.schema}, prevEntry.node)
-    ) {
+  } else {
+    const textBlockEntry = getTextBlock(editor.snapshot, path)
+    const prevTextBlockEntry = getTextBlock(editor.snapshot, prevPath)
+    if (!textBlockEntry || !prevTextBlockEntry) {
       return
     }
-    const prevChildren = prevEntry.node.children
+    if (textBlockEntry.node._type !== prevTextBlockEntry.node._type) {
+      // A field may name several text block members, and the destination
+      // member can't be assumed to accept the other member's content.
+      return
+    }
+    // Merge element: move all children into the previous sibling
+    const sourceChildren = textBlockEntry.node.children
+    const prevChildren = prevTextBlockEntry.node.children
     let lastInsertedKey: string | undefined =
       prevChildren.length > 0
         ? prevChildren[prevChildren.length - 1]!._key
         : undefined
 
-    for (let i = 0; i < node.children.length; i++) {
-      const child = node.children[i]!
+    for (let i = 0; i < sourceChildren.length; i++) {
+      const child = sourceChildren[i]!
       const operation: InsertOperation =
         lastInsertedKey !== undefined
           ? {
