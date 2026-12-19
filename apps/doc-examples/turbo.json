@@ -9,7 +9,10 @@
         "$TURBO_ROOT$/apps/docs/src/content/docs/**/*.mdx",
         "$TURBO_ROOT$/packages/*/README.md",
         "$TURBO_ROOT$/packages/*/src/**/*.ts",
-        "$TURBO_ROOT$/packages/*/src/**/*.tsx"
+        "$TURBO_ROOT$/packages/*/src/**/*.tsx",
+        "!../docs/src/content/docs/api/**",
+        "!../../packages/*/src/**/*.test.ts",
+        "!../../packages/*/src/**/*.test.tsx"
       ]
     }
   }
