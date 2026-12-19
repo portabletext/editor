@@ -10,6 +10,7 @@ import {performOperation} from '../operations/operation.perform'
 import type {PortableTextEditorEngine} from '../types/editor-engine'
 import {defaultKeyGenerator} from '../utils/key-generator'
 import {abstractBehaviors} from './behavior.abstract'
+import {EmptyFields} from './behavior.empty-fields'
 import type {BehaviorAction} from './behavior.types.action'
 import type {Behavior} from './behavior.types.behavior'
 import {
@@ -77,7 +78,19 @@ type PerformEventArgs = {
   ) => void
 }
 
-export function performEvent({
+export function performEvent(args: PerformEventArgs) {
+  const fields = new EmptyFields(args.editor)
+  try {
+    performEventInContext({...args, fields})
+  } finally {
+    if (fields.undoStepId || fields.pending) {
+      args.editor.undoStepId = undefined
+    }
+  }
+}
+
+function performEventInContext({
+  fields,
   mode,
   behaviors,
   remainingEventBehaviors,
@@ -90,7 +103,7 @@ export function performEvent({
   nativeEvent,
   sendBack,
   depth,
-}: PerformEventArgs) {
+}: PerformEventArgs & {fields: EmptyFields}) {
   if (eventHasInvalidAddress(editor.snapshot, event)) {
     return
   }
@@ -155,41 +168,18 @@ export function performEvent({
     return behavior.on === event.type
   })
 
-  if (eventBehaviors.length === 0 && isSyntheticBehaviorEvent(event)) {
-    nativeEvent?.preventDefault()
-
-    if (mode === 'send') {
-      editor.undoStepId = undefined
-    }
-
-    withPerformingBehaviorOperation(editor, () => {
-      if (debug.operation.enabled) {
-        debug.operation(safeStringify(event, 2))
-      }
-
-      performOperation({
-        snapshot: editor.snapshot,
-        operation: {
-          ...event,
-          editor,
-        },
-      })
-    })
-
-    if (mode === 'send') {
-      editor.onChange()
-    }
-
-    return
-  }
-
-  const guardSnapshot = createEditorSnapshot({
-    converters,
-    editor,
-    keyGenerator,
-    readOnly,
-    schema,
-  })
+  event = fields.projectEvent(event)
+  const getSnapshot = () =>
+    fields.projectSnapshot(
+      createEditorSnapshot({
+        converters,
+        editor,
+        keyGenerator,
+        readOnly,
+        schema,
+      }),
+    )
+  const guardSnapshot = getSnapshot()
 
   let nativeEventPrevented = false
   let defaultBehaviorOverwritten = false
@@ -232,15 +222,7 @@ export function performEvent({
       actionSetIndex++
 
       const actionsSnapshot =
-        actionSetIndex === 0
-          ? guardSnapshot
-          : createEditorSnapshot({
-              converters,
-              editor,
-              keyGenerator,
-              readOnly,
-              schema,
-            })
+        actionSetIndex === 0 ? guardSnapshot : getSnapshot()
 
       let actions: Array<BehaviorAction> = []
 
@@ -272,7 +254,7 @@ export function performEvent({
 
       let undoStepCreated = false
 
-      if (actionSetIndex > 0) {
+      if (!fields.undoStepId && actionSetIndex > 0) {
         // Since there are multiple action sets
         editor.undoStepId = defaultKeyGenerator()
 
@@ -280,6 +262,7 @@ export function performEvent({
       }
 
       if (
+        !fields.undoStepId &&
         !undoStepCreated &&
         actions.some((action) => action.type === 'execute')
       ) {
@@ -333,7 +316,8 @@ export function performEvent({
                 eventBehaviorIndex + 1,
               )
 
-              performEvent({
+              performEventInContext({
+                fields,
                 mode: mode === 'execute' ? 'execute' : 'forward',
                 behaviors,
                 remainingEventBehaviors,
@@ -352,7 +336,8 @@ export function performEvent({
             }
 
             if (action.type === 'raise') {
-              performEvent({
+              performEventInContext({
+                fields,
                 mode: mode === 'execute' ? 'execute' : 'raise',
                 behaviors,
                 remainingEventBehaviors:
@@ -371,7 +356,8 @@ export function performEvent({
               continue
             }
 
-            performEvent({
+            performEventInContext({
+              fields,
               mode: 'execute',
               behaviors,
               remainingEventBehaviors: [],
@@ -389,7 +375,7 @@ export function performEvent({
         },
       )
 
-      if (undoStepCreated) {
+      if (undoStepCreated && !fields.undoStepId) {
         editor.undoStepId = undefined
       }
     }
@@ -410,6 +396,7 @@ export function performEvent({
       }
 
       performOperation({
+        fields,
         snapshot: editor.snapshot,
         operation: {
           ...event,

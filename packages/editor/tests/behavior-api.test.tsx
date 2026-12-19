@@ -1,4 +1,5 @@
 import {createTestKeyGenerator, toTextspec} from '@portabletext/test'
+import {createRef} from 'react'
 import {describe, expect, onTestFinished, test, vi} from 'vitest'
 import {userEvent} from 'vitest/browser'
 import {defineSchema, type EditorEmittedEvent} from '../src'
@@ -10,16 +11,869 @@ import {
   raise,
 } from '../src/behaviors/behavior.types.action'
 import {defineBehavior} from '../src/behaviors/behavior.types.behavior'
+import {buildIndexMaps} from '../src/internal-utils/build-index-maps'
 import {BehaviorPlugin} from '../src/plugins/plugin.behavior'
 import {EventListenerPlugin} from '../src/plugins/plugin.event-listener'
+import {InternalEditorEngineRefPlugin} from '../src/plugins/plugin.internal.editor-engine-ref'
 import {NodePlugin} from '../src/plugins/plugin.node'
 import {defineContainer, defineTextBlock} from '../src/renderers/renderer.types'
+import {getFocusTextBlock} from '../src/selectors'
 import {createTestEditor} from '../src/test/vitest'
+import type {PortableTextEditorEngine} from '../src/types/editor-engine'
 import {
   textBlockDepthsContainers,
   textBlockDepthsSchemaDefinition,
 } from '../test-utils/text-block-depths'
 import {getSelectionAfterText} from '../test-utils/text-selection'
+
+describe('Behaviors at an empty field point', () => {
+  test('Scenario: Only the guard and action see the paragraph before a keyed write', async () => {
+    const engine = createRef<PortableTextEditorEngine>()
+    const views: unknown[] = []
+    const {editor} = await createTestEditor({
+      keyGenerator: createTestKeyGenerator(),
+      schemaDefinition: defineSchema({
+        styles: [{name: 'normal'}, {name: 'h1'}],
+      }),
+      children: (
+        <>
+          <InternalEditorEngineRefPlugin ref={engine} />
+          <BehaviorPlugin
+            behaviors={[
+              defineBehavior({
+                on: 'insert.text',
+                guard: ({snapshot}) => {
+                  const {value, selection} = snapshot.context
+                  views.push({value, selection})
+                  return getFocusTextBlock(snapshot) ?? false
+                },
+                actions: [
+                  ({snapshot}, block) => {
+                    const {value, selection} = snapshot.context
+                    views.push({value, selection})
+                    const live = editor.getSnapshot()
+                    views.push({
+                      value: live.context.value,
+                      selection: live.context.selection,
+                      index: [...live.indexMap],
+                    })
+                    return [
+                      raise({
+                        type: 'block.set',
+                        at: block.path,
+                        props: {style: 'h1'},
+                      }),
+                    ]
+                  },
+                ],
+              }),
+            ]}
+          />
+        </>
+      ),
+    })
+    const current = engine.current!
+    current.snapshot.context.value = []
+    current.snapshot.context.selection = {
+      anchor: {path: [], offset: 0},
+      focus: {path: [], offset: 0},
+      backward: false,
+    }
+    buildIndexMaps(current.snapshot.context, {indexMap: current.indexMap})
+    editor.send({type: 'insert.text', text: '😀'})
+    expect(views).toEqual([
+      {
+        value: [
+          {
+            _type: 'block',
+            _key: 'k2',
+            style: 'normal',
+            markDefs: [],
+            children: [{_type: 'span', _key: 'k3', text: '', marks: []}],
+          },
+        ],
+        selection: {
+          anchor: {path: [{_key: 'k2'}, 'children', {_key: 'k3'}], offset: 0},
+          focus: {path: [{_key: 'k2'}, 'children', {_key: 'k3'}], offset: 0},
+          backward: false,
+        },
+      },
+      {
+        value: [
+          {
+            _type: 'block',
+            _key: 'k2',
+            style: 'normal',
+            markDefs: [],
+            children: [{_type: 'span', _key: 'k3', text: '', marks: []}],
+          },
+        ],
+        selection: {
+          anchor: {path: [{_key: 'k2'}, 'children', {_key: 'k3'}], offset: 0},
+          focus: {path: [{_key: 'k2'}, 'children', {_key: 'k3'}], offset: 0},
+          backward: false,
+        },
+      },
+      {
+        value: [],
+        selection: {
+          anchor: {path: [], offset: 0},
+          focus: {path: [], offset: 0},
+          backward: false,
+        },
+        index: [],
+      },
+    ])
+    expect(editor.getSnapshot().context.value).toEqual([
+      {
+        _type: 'block',
+        _key: 'k2',
+        style: 'h1',
+        markDefs: [],
+        children: [{_type: 'span', _key: 'k3', text: '', marks: []}],
+      },
+    ])
+  })
+
+  test('Scenario: A Behavior with no actions does not publish a paragraph', async () => {
+    const engine = createRef<PortableTextEditorEngine>()
+    const events: EditorEmittedEvent[] = []
+    const keys: unknown[] = []
+
+    const {editor} = await createTestEditor({
+      keyGenerator: createTestKeyGenerator(),
+      children: (
+        <>
+          <InternalEditorEngineRefPlugin ref={engine} />
+          <EventListenerPlugin
+            on={(event) => {
+              if (event.type === 'operation' || event.type === 'change') {
+                events.push(event)
+              }
+            }}
+          />
+          <BehaviorPlugin
+            behaviors={[
+              defineBehavior({
+                on: 'insert.text',
+                guard: ({snapshot}) => {
+                  keys.push(snapshot.context.selection?.focus.path)
+                  return true
+                },
+                actions: [],
+              }),
+              defineBehavior({on: 'insert.text', actions: []}),
+            ]}
+          />
+        </>
+      ),
+    })
+    const current = engine.current!
+    current.snapshot.context.value = []
+    current.snapshot.context.selection = {
+      anchor: {path: [], offset: 0},
+      focus: {path: [], offset: 0},
+      backward: false,
+    }
+    buildIndexMaps(current.snapshot.context, {indexMap: current.indexMap})
+    editor.send({type: 'insert.text', text: 'foo'})
+    expect(events).toEqual([])
+    expect(editor.getSnapshot().context.value).toEqual([])
+    expect(current.history).toEqual({undos: [], redos: []})
+
+    expect(editor.getSnapshot().context.selection).toEqual({
+      anchor: {path: [], offset: 0},
+      focus: {path: [], offset: 0},
+      backward: false,
+    })
+    editor.send({type: 'insert.text', text: 'bar'})
+    expect(keys).toEqual([
+      [{_key: 'k2'}, 'children', {_key: 'k3'}],
+      [{_key: 'k4'}, 'children', {_key: 'k5'}],
+    ])
+  })
+
+  test('Scenario: Returning an empty action list does not publish a paragraph', async () => {
+    const engine = createRef<PortableTextEditorEngine>()
+    const events: EditorEmittedEvent[] = []
+    const keys: unknown[] = []
+
+    const {editor} = await createTestEditor({
+      keyGenerator: createTestKeyGenerator(),
+      children: (
+        <>
+          <InternalEditorEngineRefPlugin ref={engine} />
+          <EventListenerPlugin
+            on={(event) => {
+              if (event.type === 'operation' || event.type === 'change') {
+                events.push(event)
+              }
+            }}
+          />
+          <BehaviorPlugin
+            behaviors={[
+              defineBehavior({
+                on: 'insert.text',
+                guard: ({snapshot}) => {
+                  keys.push(snapshot.context.selection?.focus.path)
+                  return true
+                },
+                actions: [
+                  () => {
+                    return []
+                  },
+                ],
+              }),
+              defineBehavior({on: 'insert.text', actions: []}),
+            ]}
+          />
+        </>
+      ),
+    })
+    const current = engine.current!
+    current.snapshot.context.value = []
+    current.snapshot.context.selection = {
+      anchor: {path: [], offset: 0},
+      focus: {path: [], offset: 0},
+      backward: false,
+    }
+    buildIndexMaps(current.snapshot.context, {indexMap: current.indexMap})
+    editor.send({type: 'insert.text', text: 'foo'})
+    expect(events).toEqual([])
+    expect(editor.getSnapshot().context.value).toEqual([])
+    expect(current.history).toEqual({undos: [], redos: []})
+
+    expect(editor.getSnapshot().context.selection).toEqual({
+      anchor: {path: [], offset: 0},
+      focus: {path: [], offset: 0},
+      backward: false,
+    })
+    editor.send({type: 'insert.text', text: 'bar'})
+    expect(keys).toEqual([
+      [{_key: 'k2'}, 'children', {_key: 'k3'}],
+      [{_key: 'k4'}, 'children', {_key: 'k5'}],
+    ])
+  })
+
+  test('Scenario: Running only an effect does not publish a paragraph', async () => {
+    const engine = createRef<PortableTextEditorEngine>()
+    const events: EditorEmittedEvent[] = []
+    const keys: unknown[] = []
+    let effects = 0
+    const {editor} = await createTestEditor({
+      keyGenerator: createTestKeyGenerator(),
+      children: (
+        <>
+          <InternalEditorEngineRefPlugin ref={engine} />
+          <EventListenerPlugin
+            on={(event) => {
+              if (event.type === 'operation' || event.type === 'change') {
+                events.push(event)
+              }
+            }}
+          />
+          <BehaviorPlugin
+            behaviors={[
+              defineBehavior({
+                on: 'insert.text',
+                guard: ({snapshot}) => {
+                  keys.push(snapshot.context.selection?.focus.path)
+                  return true
+                },
+                actions: [
+                  () => {
+                    return [
+                      effect(() => {
+                        effects++
+                      }),
+                    ]
+                  },
+                ],
+              }),
+              defineBehavior({on: 'insert.text', actions: []}),
+            ]}
+          />
+        </>
+      ),
+    })
+    const current = engine.current!
+    current.snapshot.context.value = []
+    current.snapshot.context.selection = {
+      anchor: {path: [], offset: 0},
+      focus: {path: [], offset: 0},
+      backward: false,
+    }
+    buildIndexMaps(current.snapshot.context, {indexMap: current.indexMap})
+    editor.send({type: 'insert.text', text: 'foo'})
+    expect(events).toEqual([])
+    expect(editor.getSnapshot().context.value).toEqual([])
+    expect(current.history).toEqual({undos: [], redos: []})
+    expect(effects).toEqual(1)
+    expect(editor.getSnapshot().context.selection).toEqual({
+      anchor: {path: [], offset: 0},
+      focus: {path: [], offset: 0},
+      backward: false,
+    })
+    editor.send({type: 'insert.text', text: 'bar'})
+    expect(keys).toEqual([
+      [{_key: 'k2'}, 'children', {_key: 'k3'}],
+      [{_key: 'k4'}, 'children', {_key: 'k5'}],
+    ])
+  })
+
+  test('Scenario: A throwing guard does not publish a paragraph', async () => {
+    const engine = createRef<PortableTextEditorEngine>()
+    const events: EditorEmittedEvent[] = []
+    const keys: unknown[] = []
+
+    const {editor} = await createTestEditor({
+      keyGenerator: createTestKeyGenerator(),
+      children: (
+        <>
+          <InternalEditorEngineRefPlugin ref={engine} />
+          <EventListenerPlugin
+            on={(event) => {
+              if (event.type === 'operation' || event.type === 'change') {
+                events.push(event)
+              }
+            }}
+          />
+          <BehaviorPlugin
+            behaviors={[
+              defineBehavior({
+                on: 'insert.text',
+                guard: ({snapshot}) => {
+                  keys.push(snapshot.context.selection?.focus.path)
+                  throw new Error('guard')
+                },
+                actions: [],
+              }),
+              defineBehavior({on: 'insert.text', actions: []}),
+            ]}
+          />
+        </>
+      ),
+    })
+    const current = engine.current!
+    current.snapshot.context.value = []
+    current.snapshot.context.selection = {
+      anchor: {path: [], offset: 0},
+      focus: {path: [], offset: 0},
+      backward: false,
+    }
+    buildIndexMaps(current.snapshot.context, {indexMap: current.indexMap})
+    editor.send({type: 'insert.text', text: 'foo'})
+    expect(events).toEqual([])
+    expect(editor.getSnapshot().context.value).toEqual([])
+    expect(current.history).toEqual({undos: [], redos: []})
+
+    expect(editor.getSnapshot().context.selection).toEqual({
+      anchor: {path: [], offset: 0},
+      focus: {path: [], offset: 0},
+      backward: false,
+    })
+    editor.send({type: 'insert.text', text: 'bar'})
+    expect(keys).toEqual([
+      [{_key: 'k2'}, 'children', {_key: 'k3'}],
+      [{_key: 'k4'}, 'children', {_key: 'k5'}],
+    ])
+  })
+
+  test('Scenario: A throwing action does not publish a paragraph', async () => {
+    const engine = createRef<PortableTextEditorEngine>()
+    const events: EditorEmittedEvent[] = []
+    const keys: unknown[] = []
+
+    const {editor} = await createTestEditor({
+      keyGenerator: createTestKeyGenerator(),
+      children: (
+        <>
+          <InternalEditorEngineRefPlugin ref={engine} />
+          <EventListenerPlugin
+            on={(event) => {
+              if (event.type === 'operation' || event.type === 'change') {
+                events.push(event)
+              }
+            }}
+          />
+          <BehaviorPlugin
+            behaviors={[
+              defineBehavior({
+                on: 'insert.text',
+                guard: ({snapshot}) => {
+                  keys.push(snapshot.context.selection?.focus.path)
+                  return true
+                },
+                actions: [
+                  () => {
+                    throw new Error('action')
+                  },
+                ],
+              }),
+              defineBehavior({on: 'insert.text', actions: []}),
+            ]}
+          />
+        </>
+      ),
+    })
+    const current = engine.current!
+    current.snapshot.context.value = []
+    current.snapshot.context.selection = {
+      anchor: {path: [], offset: 0},
+      focus: {path: [], offset: 0},
+      backward: false,
+    }
+    buildIndexMaps(current.snapshot.context, {indexMap: current.indexMap})
+    editor.send({type: 'insert.text', text: 'foo'})
+    expect(events).toEqual([])
+    expect(editor.getSnapshot().context.value).toEqual([])
+    expect(current.history).toEqual({undos: [], redos: []})
+
+    expect(editor.getSnapshot().context.selection).toEqual({
+      anchor: {path: [], offset: 0},
+      focus: {path: [], offset: 0},
+      backward: false,
+    })
+    editor.send({type: 'insert.text', text: 'bar'})
+    expect(keys).toEqual([
+      [{_key: 'k2'}, 'children', {_key: 'k3'}],
+      [{_key: 'k4'}, 'children', {_key: 'k5'}],
+    ])
+  })
+
+  test('Scenario: A throwing effect does not publish a paragraph', async () => {
+    const engine = createRef<PortableTextEditorEngine>()
+    const events: EditorEmittedEvent[] = []
+    const keys: unknown[] = []
+    let effects = 0
+    const {editor} = await createTestEditor({
+      keyGenerator: createTestKeyGenerator(),
+      children: (
+        <>
+          <InternalEditorEngineRefPlugin ref={engine} />
+          <EventListenerPlugin
+            on={(event) => {
+              if (event.type === 'operation' || event.type === 'change') {
+                events.push(event)
+              }
+            }}
+          />
+          <BehaviorPlugin
+            behaviors={[
+              defineBehavior({
+                on: 'insert.text',
+                guard: ({snapshot}) => {
+                  keys.push(snapshot.context.selection?.focus.path)
+                  return true
+                },
+                actions: [
+                  () => {
+                    return [
+                      effect(() => {
+                        effects++
+                        throw new Error('effect')
+                      }),
+                    ]
+                  },
+                ],
+              }),
+              defineBehavior({on: 'insert.text', actions: []}),
+            ]}
+          />
+        </>
+      ),
+    })
+    const current = engine.current!
+    current.snapshot.context.value = []
+    current.snapshot.context.selection = {
+      anchor: {path: [], offset: 0},
+      focus: {path: [], offset: 0},
+      backward: false,
+    }
+    buildIndexMaps(current.snapshot.context, {indexMap: current.indexMap})
+    editor.send({type: 'insert.text', text: 'foo'})
+    expect(events).toEqual([])
+    expect(editor.getSnapshot().context.value).toEqual([])
+    expect(current.history).toEqual({undos: [], redos: []})
+    expect(effects).toEqual(1)
+    expect(editor.getSnapshot().context.selection).toEqual({
+      anchor: {path: [], offset: 0},
+      focus: {path: [], offset: 0},
+      backward: false,
+    })
+    editor.send({type: 'insert.text', text: 'bar'})
+    expect(keys).toEqual([
+      [{_key: 'k2'}, 'children', {_key: 'k3'}],
+      [{_key: 'k4'}, 'children', {_key: 'k5'}],
+    ])
+  })
+
+  test('Scenario: Reselecting the provisional span does not publish a paragraph', async () => {
+    const engine = createRef<PortableTextEditorEngine>()
+    const events: EditorEmittedEvent[] = []
+    const keys: unknown[] = []
+
+    const {editor} = await createTestEditor({
+      keyGenerator: createTestKeyGenerator(),
+      children: (
+        <>
+          <InternalEditorEngineRefPlugin ref={engine} />
+          <EventListenerPlugin
+            on={(event) => {
+              if (event.type === 'operation' || event.type === 'change') {
+                events.push(event)
+              }
+            }}
+          />
+          <BehaviorPlugin
+            behaviors={[
+              defineBehavior({
+                on: 'insert.text',
+                guard: ({snapshot}) => {
+                  keys.push(snapshot.context.selection?.focus.path)
+                  return true
+                },
+                actions: [
+                  ({snapshot}) => {
+                    return [
+                      raise({
+                        type: 'select',
+                        at: snapshot.context.selection,
+                      }),
+                    ]
+                  },
+                ],
+              }),
+              defineBehavior({on: 'insert.text', actions: []}),
+            ]}
+          />
+        </>
+      ),
+    })
+    const current = engine.current!
+    current.snapshot.context.value = []
+    current.snapshot.context.selection = {
+      anchor: {path: [], offset: 0},
+      focus: {path: [], offset: 0},
+      backward: false,
+    }
+    buildIndexMaps(current.snapshot.context, {indexMap: current.indexMap})
+    editor.send({type: 'insert.text', text: 'foo'})
+    expect(events).toEqual([])
+    expect(editor.getSnapshot().context.value).toEqual([])
+    expect(current.history).toEqual({undos: [], redos: []})
+
+    expect(editor.getSnapshot().context.selection).toEqual({
+      anchor: {path: [], offset: 0},
+      focus: {path: [], offset: 0},
+      backward: false,
+    })
+    editor.send({type: 'insert.text', text: 'bar'})
+    expect(keys).toEqual([
+      [{_key: 'k2'}, 'children', {_key: 'k3'}],
+      [{_key: 'k4'}, 'children', {_key: 'k5'}],
+    ])
+  })
+
+  test('Scenario: Clearing the selection does not publish a paragraph', async () => {
+    const engine = createRef<PortableTextEditorEngine>()
+    const events: EditorEmittedEvent[] = []
+    const keys: unknown[] = []
+
+    const {editor} = await createTestEditor({
+      keyGenerator: createTestKeyGenerator(),
+      children: (
+        <>
+          <InternalEditorEngineRefPlugin ref={engine} />
+          <EventListenerPlugin
+            on={(event) => {
+              if (event.type === 'operation' || event.type === 'change') {
+                events.push(event)
+              }
+            }}
+          />
+          <BehaviorPlugin
+            behaviors={[
+              defineBehavior({
+                on: 'insert.text',
+                guard: ({snapshot}) => {
+                  keys.push(snapshot.context.selection?.focus.path)
+                  return true
+                },
+                actions: [
+                  () => {
+                    return [
+                      raise({
+                        type: 'select',
+                        at: null,
+                      }),
+                    ]
+                  },
+                ],
+              }),
+              defineBehavior({on: 'insert.text', actions: []}),
+            ]}
+          />
+        </>
+      ),
+    })
+    const current = engine.current!
+    current.snapshot.context.value = []
+    current.snapshot.context.selection = {
+      anchor: {path: [], offset: 0},
+      focus: {path: [], offset: 0},
+      backward: false,
+    }
+    buildIndexMaps(current.snapshot.context, {indexMap: current.indexMap})
+    editor.send({type: 'insert.text', text: 'foo'})
+    expect(events).toEqual([])
+    expect(editor.getSnapshot().context.value).toEqual([])
+    expect(current.history).toEqual({undos: [], redos: []})
+
+    expect(editor.getSnapshot().context.selection).toEqual(null)
+    expect(keys).toEqual([[{_key: 'k2'}, 'children', {_key: 'k3'}]])
+  })
+
+  test('Scenario: raise shares the first paragraph and undo step', async () => {
+    const engine = createRef<PortableTextEditorEngine>()
+    const views: unknown[] = []
+    const {editor} = await createTestEditor({
+      keyGenerator: createTestKeyGenerator(),
+      children: (
+        <>
+          <InternalEditorEngineRefPlugin ref={engine} />
+          <BehaviorPlugin
+            behaviors={[
+              defineBehavior({
+                on: 'custom.foo',
+                actions: [
+                  ({snapshot}) => {
+                    views.push(snapshot.context.selection?.focus.path)
+                    const first = {type: 'insert.text', text: 'foo'} as const
+                    const second = {type: 'insert.text', text: 'bar'} as const
+                    return [raise(first), raise(second)]
+                  },
+                ],
+              }),
+              defineBehavior({
+                on: 'insert.text',
+                guard: ({snapshot, event}) => {
+                  if (event.text === 'foo') {
+                    views.push(snapshot.context.selection?.focus.path)
+                  }
+                  return false
+                },
+                actions: [],
+              }),
+            ]}
+          />
+        </>
+      ),
+    })
+    const current = engine.current!
+    current.snapshot.context.value = []
+    current.snapshot.context.selection = {
+      anchor: {path: [], offset: 0},
+      focus: {path: [], offset: 0},
+      backward: false,
+    }
+    buildIndexMaps(current.snapshot.context, {indexMap: current.indexMap})
+    editor.send({type: 'custom.foo'})
+    expect(editor.getSnapshot().context.value).toEqual([
+      {
+        _type: 'block',
+        _key: 'k2',
+        style: 'normal',
+        markDefs: [],
+        children: [{_type: 'span', _key: 'k3', text: 'foobar', marks: []}],
+      },
+    ])
+    expect(editor.getSnapshot().context.selection).toEqual({
+      anchor: {path: [{_key: 'k2'}, 'children', {_key: 'k3'}], offset: 6},
+      focus: {path: [{_key: 'k2'}, 'children', {_key: 'k3'}], offset: 6},
+      backward: false,
+    })
+    expect(current.history.undos.length).toEqual(1)
+    expect(views).toEqual([
+      [{_key: 'k2'}, 'children', {_key: 'k3'}],
+      [{_key: 'k2'}, 'children', {_key: 'k3'}],
+    ])
+  })
+
+  test('Scenario: execute shares the first paragraph and undo step', async () => {
+    const engine = createRef<PortableTextEditorEngine>()
+    const views: unknown[] = []
+    const {editor} = await createTestEditor({
+      keyGenerator: createTestKeyGenerator(),
+      children: (
+        <>
+          <InternalEditorEngineRefPlugin ref={engine} />
+          <BehaviorPlugin
+            behaviors={[
+              defineBehavior({
+                on: 'custom.foo',
+                actions: [
+                  ({snapshot}) => {
+                    views.push(snapshot.context.selection?.focus.path)
+                    const first = {type: 'insert.text', text: 'foo'} as const
+                    const second = {type: 'insert.text', text: 'bar'} as const
+                    return [execute(first), execute(second)]
+                  },
+                ],
+              }),
+            ]}
+          />
+        </>
+      ),
+    })
+    const current = engine.current!
+    current.snapshot.context.value = []
+    current.snapshot.context.selection = {
+      anchor: {path: [], offset: 0},
+      focus: {path: [], offset: 0},
+      backward: false,
+    }
+    buildIndexMaps(current.snapshot.context, {indexMap: current.indexMap})
+    editor.send({type: 'custom.foo'})
+    expect(editor.getSnapshot().context.value).toEqual([
+      {
+        _type: 'block',
+        _key: 'k2',
+        style: 'normal',
+        markDefs: [],
+        children: [{_type: 'span', _key: 'k3', text: 'foobar', marks: []}],
+      },
+    ])
+    expect(editor.getSnapshot().context.selection).toEqual({
+      anchor: {path: [{_key: 'k2'}, 'children', {_key: 'k3'}], offset: 6},
+      focus: {path: [{_key: 'k2'}, 'children', {_key: 'k3'}], offset: 6},
+      backward: false,
+    })
+    expect(current.history.undos.length).toEqual(1)
+    expect(views).toEqual([[{_key: 'k2'}, 'children', {_key: 'k3'}]])
+  })
+
+  test('Scenario: forward shares the first paragraph and undo step', async () => {
+    const engine = createRef<PortableTextEditorEngine>()
+    const views: unknown[] = []
+    const {editor} = await createTestEditor({
+      keyGenerator: createTestKeyGenerator(),
+      children: (
+        <>
+          <InternalEditorEngineRefPlugin ref={engine} />
+          <BehaviorPlugin
+            behaviors={[
+              defineBehavior({
+                on: 'custom.foo',
+                actions: [
+                  ({snapshot}) => {
+                    views.push(snapshot.context.selection?.focus.path)
+                    const first = {type: 'insert.text', text: 'foo'} as const
+                    const second = {type: 'insert.text', text: 'bar'} as const
+                    return [forward(first), forward(second)]
+                  },
+                ],
+              }),
+            ]}
+          />
+        </>
+      ),
+    })
+    const current = engine.current!
+    current.snapshot.context.value = []
+    current.snapshot.context.selection = {
+      anchor: {path: [], offset: 0},
+      focus: {path: [], offset: 0},
+      backward: false,
+    }
+    buildIndexMaps(current.snapshot.context, {indexMap: current.indexMap})
+    editor.send({type: 'custom.foo'})
+    expect(editor.getSnapshot().context.value).toEqual([
+      {
+        _type: 'block',
+        _key: 'k2',
+        style: 'normal',
+        markDefs: [],
+        children: [{_type: 'span', _key: 'k3', text: 'foobar', marks: []}],
+      },
+    ])
+    expect(editor.getSnapshot().context.selection).toEqual({
+      anchor: {path: [{_key: 'k2'}, 'children', {_key: 'k3'}], offset: 6},
+      focus: {path: [{_key: 'k2'}, 'children', {_key: 'k3'}], offset: 6},
+      backward: false,
+    })
+    expect(current.history.undos.length).toEqual(1)
+    expect(views).toEqual([[{_key: 'k2'}, 'children', {_key: 'k3'}]])
+  })
+
+  test('Scenario: Successive action sets share the first paragraph and undo step', async () => {
+    const engine = createRef<PortableTextEditorEngine>()
+    const views: unknown[] = []
+    const {editor} = await createTestEditor({
+      keyGenerator: createTestKeyGenerator(),
+      children: (
+        <>
+          <InternalEditorEngineRefPlugin ref={engine} />
+          <BehaviorPlugin
+            behaviors={[
+              defineBehavior({
+                on: 'custom.foo',
+                actions: [
+                  ({snapshot}) => {
+                    views.push(snapshot.context.selection?.focus.path)
+                    const first = {type: 'insert.text', text: 'foo'} as const
+                    return [execute(first)]
+                  },
+                  ({snapshot}) => {
+                    views.push(snapshot.context.value)
+                    return [execute({type: 'insert.text', text: 'bar'})]
+                  },
+                ],
+              }),
+            ]}
+          />
+        </>
+      ),
+    })
+    const current = engine.current!
+    current.snapshot.context.value = []
+    current.snapshot.context.selection = {
+      anchor: {path: [], offset: 0},
+      focus: {path: [], offset: 0},
+      backward: false,
+    }
+    buildIndexMaps(current.snapshot.context, {indexMap: current.indexMap})
+    editor.send({type: 'custom.foo'})
+    expect(editor.getSnapshot().context.value).toEqual([
+      {
+        _type: 'block',
+        _key: 'k2',
+        style: 'normal',
+        markDefs: [],
+        children: [{_type: 'span', _key: 'k3', text: 'foobar', marks: []}],
+      },
+    ])
+    expect(editor.getSnapshot().context.selection).toEqual({
+      anchor: {path: [{_key: 'k2'}, 'children', {_key: 'k3'}], offset: 6},
+      focus: {path: [{_key: 'k2'}, 'children', {_key: 'k3'}], offset: 6},
+      backward: false,
+    })
+    expect(current.history.undos.length).toEqual(1)
+    expect(views).toEqual([
+      [{_key: 'k2'}, 'children', {_key: 'k3'}],
+
+      [
+        {
+          _type: 'block',
+          _key: 'k2',
+          style: 'normal',
+          markDefs: [],
+          children: [{_type: 'span', _key: 'k3', text: 'foo', marks: []}],
+        },
+      ],
+    ])
+  })
+})
 
 describe('Behavior API', () => {
   test('Scenario: Suppressing raised events while executing', async () => {
