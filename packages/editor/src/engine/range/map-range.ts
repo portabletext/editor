@@ -69,9 +69,9 @@ export function mapRangeThroughSteps(
  * Map the selection through steps: both endpoints with forward affinity,
  * and an endpoint inside removed content moves to the removal's nearest
  * point. `null` when a removal has nowhere to put an endpoint. Returns the
- * same `selection` reference when no step moves either endpoint, and
- * otherwise recomputes `backward` against `root`, the document after the
- * steps.
+ * same `selection` reference when no step moves either endpoint or
+ * changes its direction, and otherwise recomputes `backward` against
+ * `root`, the document after the steps.
  */
 export function mapSelectionThroughSteps(
   selection: NonNullable<EditorSelection>,
@@ -90,7 +90,16 @@ export function mapSelectionThroughSteps(
   }
 
   if (anchor === selection.anchor && focus === selection.focus) {
-    return selection
+    // A node moved among its siblings keeps its keyed paths but can swap
+    // the order of the endpoints.
+    if (
+      !steps.some((step) => step.type === 'move') ||
+      isBackwardRange(selection, root) === selection.backward
+    ) {
+      return selection
+    }
+
+    return {...selection, backward: !selection.backward}
   }
 
   return {anchor, focus, backward: isBackwardRange({anchor, focus}, root)}

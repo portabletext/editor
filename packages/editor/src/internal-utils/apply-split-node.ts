@@ -1,11 +1,15 @@
-import {isSpan, isTextBlock} from '@portabletext/schema'
+import {
+  isSpan,
+  isTextBlock,
+  type PortableTextTextBlock,
+} from '@portabletext/schema'
 import {getNode, isKeyedSegment, pathEquals} from '@portabletext/traversal'
 import {withoutStepDelivery} from '../engine/core/step-channel'
 import {withoutNormalizing} from '../engine/editor/normalize'
 import type {Node} from '../engine/interfaces/node'
+import type {InsertOperation} from '../engine/interfaces/operation'
 import type {Path} from '../engine/interfaces/path'
 import type {Point} from '../engine/interfaces/point'
-import {isAncestorPath} from '../engine/path/is-ancestor-path'
 import {isBackwardRange} from '../engine/range/is-backward-range'
 import {resolveRangeAffinities} from '../engine/range/resolve-range-affinities'
 import type {PortableTextEditorEngine} from '../types/editor-engine'
@@ -13,12 +17,13 @@ import {applySelect} from './apply-selection'
 
 /**
  * Split a node at the given path and position using only patch-compliant
- * operations (remove.text/unset + insert).
+ * operations.
  *
- * Because the decomposed operations would produce different ref-transform
- * semantics than a single split, we pre-transform all active refs with
- * the split semantics directly and apply the low-level operations without
- * mapping refs through their steps.
+ * A text block splits by moving its trailing children into a new block. A
+ * span splits as text (remove.text + insert), and because those pieces
+ * would map refs as a removal, all active refs are pre-transformed with
+ * split semantics and the pieces are applied without mapping refs through
+ * their steps.
  */
 export function applySplitNode(
   editor: PortableTextEditorEngine,
@@ -33,17 +38,16 @@ export function applySplitNode(
 
   const node = nodeEntry.node
 
-  const newKey = editor.snapshot.context.keyGenerator()
-
-  // Collect the keys of children that will move to the new node.
-  // For block splits, children at index >= position move.
-  // For span splits, this is empty (text splits don't move child nodes).
-  const movedChildKeys = new Set<string>()
   if (isTextBlock({schema: editor.snapshot.context.schema}, node)) {
-    for (let i = position; i < node.children.length; i++) {
-      movedChildKeys.add(node.children[i]!._key)
-    }
+    splitBlock(editor, path, node, position)
+    return
   }
+
+  if (!isSpan({schema: editor.snapshot.context.schema}, node)) {
+    return
+  }
+
+  const newKey = editor.snapshot.context.keyGenerator()
 
   // Pre-transform all refs with split semantics
   for (const ref of editor.pathRefs) {
@@ -53,7 +57,6 @@ export function applySplitNode(
         current,
         path,
         newKey,
-        movedChildKeys,
         ref.affinity ?? 'forward',
       )
     }
@@ -66,7 +69,6 @@ export function applySplitNode(
         path,
         position,
         newKey,
-        movedChildKeys,
         ref.affinity ?? 'forward',
       )
     }
@@ -84,7 +86,6 @@ export function applySplitNode(
         path,
         position,
         newKey,
-        movedChildKeys,
         anchorAffinity ?? 'forward',
       )
       const focus = transformPointForSplit(
@@ -92,7 +93,6 @@ export function applySplitNode(
         path,
         position,
         newKey,
-        movedChildKeys,
         focusAffinity ?? 'forward',
       )
       if (anchor && focus) {
@@ -111,7 +111,6 @@ export function applySplitNode(
       path,
       position,
       newKey,
-      movedChildKeys,
       'forward',
     )
     const focus = transformPointForSplit(
@@ -119,7 +118,6 @@ export function applySplitNode(
       path,
       position,
       newKey,
-      movedChildKeys,
       'forward',
     )
     if (anchor && focus) {
@@ -132,48 +130,25 @@ export function applySplitNode(
   }
 
   withoutNormalizing(editor, () => {
+    // Text moving between spans has no step that maps its offsets yet.
     withoutStepDelivery(editor, () => {
-      if (isSpan({schema: editor.snapshot.context.schema}, node)) {
-        const {text: _text, ...properties} = node
-        const afterText = node.text.slice(position)
-        const newNode = {...properties, _key: newKey, text: afterText} as Node
-        if (afterText.length > 0) {
-          editor.apply({
-            type: 'remove.text',
-            path,
-            offset: position,
-            text: afterText,
-          })
-        }
+      const {text: _text, ...properties} = node
+      const afterText = node.text.slice(position)
+      const newNode = {...properties, _key: newKey, text: afterText} as Node
+      if (afterText.length > 0) {
         editor.apply({
-          type: 'insert',
+          type: 'remove.text',
           path,
-          node: newNode,
-          position: 'after',
-        })
-      } else if (isTextBlock({schema: editor.snapshot.context.schema}, node)) {
-        const {children: _children, ...properties} = node
-        const children = node.children
-        const afterChildren = children.slice(position)
-        const newNode = {
-          ...properties,
-          _key: newKey,
-          children: afterChildren,
-        } as Node
-
-        for (let i = children.length - 1; i >= position; i--) {
-          editor.apply({
-            type: 'unset',
-            path: [...path, 'children', {_key: children[i]!._key}],
-          })
-        }
-        editor.apply({
-          type: 'insert',
-          path,
-          node: newNode,
-          position: 'after',
+          offset: position,
+          text: afterText,
         })
       }
+      editor.apply({
+        type: 'insert',
+        path,
+        node: newNode,
+        position: 'after',
+      })
     })
   })
 
@@ -185,53 +160,69 @@ export function applySplitNode(
 }
 
 /**
- * Transform a path for a split_node operation with keyed paths.
- *
- * When a node at splitPath is split:
- * - If the path equals the split path and affinity is 'forward', the path
- *   moves to the new node (key substitution).
- * - If the path is a descendant of the split node and the child at the
- *   boundary moved to the new node, the split node's key is substituted.
+ * Split a text block before child `position`: insert a copy of the block
+ * with no children after it, then move the children from `position` on
+ * into the copy, in order. Positions in the moved children follow them.
+ */
+function splitBlock(
+  editor: PortableTextEditorEngine,
+  path: Path,
+  block: PortableTextTextBlock,
+  position: number,
+): void {
+  const {children, ...properties} = block
+  const insert: InsertOperation = {
+    type: 'insert',
+    path,
+    node: {
+      ...properties,
+      _key: editor.snapshot.context.keyGenerator(),
+      children: [],
+    } as Node,
+    position: 'after',
+  }
+
+  withoutNormalizing(editor, () => {
+    editor.apply(insert)
+
+    // Each move takes the child at `position`, so the next one slides
+    // into its place.
+    for (let index = position; index < children.length; index++) {
+      const movedCount = index - position
+      const newChildrenPath = [
+        ...path.slice(0, -1),
+        {_key: insert.node._key},
+        'children',
+      ]
+
+      editor.apply({
+        type: 'move',
+        from: [...path, 'children', position],
+        position: movedCount === 0 ? 'before' : 'after',
+        path: [...newChildrenPath, Math.max(movedCount - 1, 0)],
+      })
+    }
+  })
+}
+
+/**
+ * Transform a path for a span split with keyed paths: the split span's own
+ * path moves to the new span under forward affinity.
  */
 function transformPathForSplit(
   path: Path,
   splitPath: Path,
   newKey: string,
-  movedChildKeys: Set<string>,
   affinity: 'forward' | 'backward' = 'forward',
 ): Path | null {
-  const p = [...path]
+  if (!pathEquals(splitPath, path) || affinity !== 'forward') {
+    return path
+  }
 
-  if (pathEquals(splitPath, p)) {
-    if (affinity === 'forward') {
-      for (let i = p.length - 1; i >= 0; i--) {
-        if (isKeyedSegment(p[i])) {
-          p[i] = {_key: newKey}
-          break
-        }
-      }
-    }
-    // backward: no change
-  } else if (isAncestorPath(splitPath, p)) {
-    // Descendant of the split node. Check if the immediate child
-    // referenced by this path moved to the new node.
-    // Walk past the splitPath prefix and any field name strings to find
-    // the first keyed segment that identifies the child.
-    for (let i = splitPath.length; i < p.length; i++) {
-      const segment = p[i]
-      if (typeof segment === 'string') {
-        continue
-      }
-      if (isKeyedSegment(segment) && movedChildKeys.has(segment._key)) {
-        // This child moved to the new node. Replace the split node's
-        // key segment with the new key.
-        for (let j = splitPath.length - 1; j >= 0; j--) {
-          if (isKeyedSegment(p[j])) {
-            p[j] = {_key: newKey}
-            break
-          }
-        }
-      }
+  const p = [...path]
+  for (let i = p.length - 1; i >= 0; i--) {
+    if (isKeyedSegment(p[i])) {
+      p[i] = {_key: newKey}
       break
     }
   }
@@ -240,41 +231,29 @@ function transformPathForSplit(
 }
 
 /**
- * Transform a point for a split_node operation with keyed paths.
+ * Transform a point for a span split with keyed paths.
  *
- * If the point is inside the split node and at or after the split position,
- * it moves into the new node with an adjusted offset.
+ * If the point is in the split span at or after the split position, it
+ * moves into the new span with an adjusted offset.
  */
 function transformPointForSplit(
   point: Point,
   splitPath: Path,
   position: number,
   newKey: string,
-  movedChildKeys: Set<string>,
   affinity: 'forward' | 'backward' = 'forward',
 ): Point | null {
-  let {path, offset} = point
+  const {path, offset} = point
 
-  if (pathEquals(splitPath, path)) {
-    if (position < offset || (position === offset && affinity === 'forward')) {
-      offset -= position
-      path = transformPathForSplit(
-        path,
-        splitPath,
-        newKey,
-        movedChildKeys,
-        'forward',
-      )!
+  if (
+    pathEquals(splitPath, path) &&
+    (position < offset || (position === offset && affinity === 'forward'))
+  ) {
+    return {
+      path: transformPathForSplit(path, splitPath, newKey, 'forward')!,
+      offset: offset - position,
     }
-  } else {
-    path = transformPathForSplit(
-      path,
-      splitPath,
-      newKey,
-      movedChildKeys,
-      affinity,
-    )!
   }
 
-  return {path, offset}
+  return point
 }

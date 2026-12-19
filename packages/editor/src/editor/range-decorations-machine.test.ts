@@ -1848,4 +1848,139 @@ describe(rangeDecorationsMachine.id, () => {
         })),
     ).toEqual([movedSelectionA])
   })
+
+  describe('an `insert` beside the first or last span of a range', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const fooKey = keyGenerator()
+    const barKey = keyGenerator()
+    const bazKey = keyGenerator()
+    const fooPath = [{_key: blockKey}, 'children', {_key: fooKey}]
+    const bazPath = [{_key: blockKey}, 'children', {_key: bazKey}]
+    const range = {
+      anchor: {path: fooPath, offset: 1},
+      focus: {path: bazPath, offset: 2},
+    }
+
+    function insertBeside(
+      path: Array<string | number | {_key: string}>,
+      position: 'before' | 'after',
+    ) {
+      const editorEngine = createEditorEngineStub(blockKey, fooKey)
+      editorEngine.snapshot.context.value = [
+        {
+          _type: 'block',
+          _key: blockKey,
+          children: [
+            {_type: 'span', _key: fooKey, text: 'foo', marks: []},
+            {_type: 'span', _key: barKey, text: 'bar', marks: []},
+            {_type: 'span', _key: bazKey, text: 'baz', marks: []},
+          ],
+        },
+      ]
+      const actor = createActor(rangeDecorationsMachine, {
+        input: {schema: {} as EditorSchema, editorEngine},
+      })
+      actor.start()
+      actor.send({type: 'ready'})
+
+      const on = vi.fn()
+      const registration: Decoration = {
+        id: 'a',
+        type: 'range',
+        render: () => null as never,
+        range,
+      }
+
+      actor.send({
+        type: 'source updated',
+        sourceKey: 'registered',
+        kind: 'registered',
+        rangeDecorations: [registration],
+        on,
+      })
+      actor.send({
+        type: 'engine operation',
+        operation: {
+          type: 'insert',
+          path,
+          position,
+          node: {_type: 'span', _key: 'qux', text: 'qux', marks: []},
+        },
+        steps: [],
+        beforeSnapshot: actor.getSnapshot().context.editorEngine.snapshot,
+        origin: 'local',
+      })
+
+      return on.mock.calls
+    }
+
+    test.each([
+      {
+        name: 'before the first span, numeric',
+        path: [0, 'children', 0],
+        position: 'before' as const,
+      },
+      {
+        name: 'before the first span, keyed',
+        path: fooPath,
+        position: 'before' as const,
+      },
+      {
+        name: 'after the last span, numeric',
+        path: [0, 'children', 2],
+        position: 'after' as const,
+      },
+      {
+        name: 'after the last span, keyed',
+        path: bazPath,
+        position: 'after' as const,
+      },
+    ])(
+      'lands outside the range and delivers no mapping: $name',
+      ({path, position}) => {
+        expect(insertBeside(path, position)).toEqual([])
+      },
+    )
+
+    test.each([
+      {
+        name: 'after the first span, numeric',
+        path: [0, 'children', 0],
+        position: 'after' as const,
+      },
+      {
+        name: 'after the first span, keyed',
+        path: fooPath,
+        position: 'after' as const,
+      },
+      {
+        name: 'before the last span, numeric',
+        path: [0, 'children', 2],
+        position: 'before' as const,
+      },
+      {
+        name: 'before the last span, keyed',
+        path: bazPath,
+        position: 'before' as const,
+      },
+    ])(
+      'lands between the edges and delivers `contentTouched: true`: $name',
+      ({path, position}) => {
+        expect(insertBeside(path, position)).toEqual([
+          [
+            [
+              {
+                id: 'a',
+                previousRange: range,
+                newRange: range,
+                contentTouched: true,
+                origin: 'local',
+              },
+            ],
+          ],
+        ])
+      },
+    )
+  })
 })

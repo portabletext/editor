@@ -4,6 +4,7 @@ import {
   getEnclosingBlock,
   isBlock,
   isKeyedSegment,
+  pathContains,
   rangeIntersects,
   type TraversalSnapshot,
   walkPath,
@@ -20,6 +21,7 @@ import {hasRemoteFrame} from '../engine/core/apply-context'
 import {subscribeToSteps} from '../engine/core/step-channel'
 import type {Node, NodeEntry} from '../engine/interfaces/node'
 import type {EngineOperation} from '../engine/interfaces/operation'
+import type {Path} from '../engine/interfaces/path'
 import type {Range} from '../engine/interfaces/range'
 import {isAfterPoint} from '../engine/point/is-after-point'
 import {isBeforePoint} from '../engine/point/is-before-point'
@@ -465,7 +467,9 @@ function movePropDecoratedRanges(
 
 /**
  * A `set`/`unset`/`insert` touches `range` when it targets a node inside
- * it. `insert.text`/`remove.text` touch when the affected span overlaps
+ * it. A `move` touches `range` when the node leaves or joins the content
+ * between its edges, and not when the range sits wholly inside the moved
+ * node, whose content is unchanged. `insert.text`/`remove.text` touch when the affected span overlaps
  * `range`'s content: an insertion exactly at `range`'s own start/end
  * offset doesn't touch it (matching `mapRangeThroughSteps`'s affinity), but a
  * removal reaching into `range` from either side does. A collapsed
@@ -503,6 +507,12 @@ function operationTouchesRange(
     case 'insert': {
       const walk = walkPath(snapshot, operation.path)
 
+      if (operation.type === 'insert' && walk.status === 'found') {
+        // The new node lands beside the one at `path`, so it touches the
+        // range only when it lands between the range's edges.
+        return landsInside(snapshot, range, operation)
+      }
+
       if (walk.status !== 'found' || walk.rest.length === 0) {
         return rangeIntersects(snapshot, range, operation.path)
       }
@@ -523,9 +533,59 @@ function operationTouchesRange(
         rangeIntersects(snapshot, range, owner.path)
       )
     }
+    case 'move': {
+      if (
+        pathContains(operation.from, range.anchor.path) &&
+        pathContains(operation.from, range.focus.path)
+      ) {
+        return false
+      }
+
+      return (
+        rangeIntersects(snapshot, range, operation.from) ||
+        landsInside(snapshot, range, operation)
+      )
+    }
     default:
       return false
   }
+}
+
+/**
+ * Whether a `move` or `insert` puts its node between `range`'s edges: after the
+ * sibling it lands after, or before the one it lands before, with that
+ * sibling inside the range on the side the node lands on. An `insert` keeps
+ * the numeric anchor its caller gave, so the anchor is keyed here, on the
+ * document before the operation, before it is compared with the range's
+ * keyed edges.
+ */
+function landsInside(
+  snapshot: TraversalSnapshot,
+  range: NonNullable<EditorSelection>,
+  operation: {position: 'before' | 'after'; path: Path},
+): boolean {
+  const [start, end] = rangeEdges(range, snapshot.context)
+  const edge = operation.position === 'after' ? end : start
+  const anchor = keyedPath(snapshot, operation.path)
+
+  return (
+    rangeIntersects(snapshot, range, anchor) && !pathContains(anchor, edge.path)
+  )
+}
+
+/**
+ * `path` with numeric segments replaced by the keys of the nodes they
+ * address in `snapshot`, so it compares against the keyed paths that
+ * ranges carry. A path that doesn't resolve is returned as it is.
+ */
+function keyedPath(snapshot: TraversalSnapshot, path: Path): Path {
+  const walk = walkPath(snapshot, path)
+
+  if (walk.status !== 'found' || walk.rest.length > 0) {
+    return path
+  }
+
+  return walk.nodes.at(-1)?.path ?? path
 }
 
 /**

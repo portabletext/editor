@@ -1,4 +1,8 @@
-import {isSpan, isTextBlock} from '@portabletext/schema'
+import {
+  isSpan,
+  isTextBlock,
+  type PortableTextTextBlock,
+} from '@portabletext/schema'
 import {
   getNode,
   getSibling,
@@ -7,27 +11,22 @@ import {
 } from '@portabletext/traversal'
 import {withoutStepDelivery} from '../engine/core/step-channel'
 import {withoutNormalizing} from '../engine/editor/normalize'
-import type {Node} from '../engine/interfaces/node'
-import type {InsertOperation} from '../engine/interfaces/operation'
 import type {Path} from '../engine/interfaces/path'
 import type {Point} from '../engine/interfaces/point'
 import type {Range} from '../engine/interfaces/range'
-import {isAncestorPath} from '../engine/path/is-ancestor-path'
 import {isBackwardRange} from '../engine/range/is-backward-range'
 import {isRange} from '../engine/range/is-range'
 import type {PortableTextEditorEngine} from '../types/editor-engine'
 
 /**
  * Merge a node at the given path into its previous sibling using only
- * patch-compliant operations (insert.text/insert + unset).
+ * patch-compliant operations.
  *
- * Because the decomposed operations would produce different ref-transform
- * semantics than a single merge, we pre-transform all active refs with
- * the merge semantics directly and apply the low-level operations without
+ * A text block merges by moving its children into the previous block and
+ * removing it. A span merges as text (insert.text + unset), and because
+ * those pieces would map refs as a removal, all active refs are
+ * pre-transformed with merge semantics and the pieces are applied without
  * mapping refs through their steps.
- *
- * For text nodes: appends the text to the previous sibling, then removes the node.
- * For element nodes: moves children into the previous sibling, then removes the node.
  */
 export function applyMergeNode(
   editor: PortableTextEditorEngine,
@@ -48,6 +47,16 @@ export function applyMergeNode(
   }
 
   const prevPath = prevSibling.path
+
+  if (isTextBlock({schema: editor.snapshot.context.schema}, node)) {
+    mergeBlock(editor, node, path, prevPath)
+    return
+  }
+
+  if (!isSpan({schema: editor.snapshot.context.schema}, node)) {
+    return
+  }
+
   const prevKey = prevSibling.node._key ?? ''
 
   // Pre-transform all refs with merge semantics
@@ -188,9 +197,18 @@ export function applyMergeNode(
 
   try {
     withoutNormalizing(editor, () => {
-      withoutStepDelivery(editor, () =>
-        applyMergePieces(editor, node, path, prevPath, position),
-      )
+      // Text moving between spans has no step that maps its offsets yet.
+      withoutStepDelivery(editor, () => {
+        if (node.text.length > 0) {
+          editor.apply({
+            type: 'insert.text',
+            path: prevPath,
+            offset: position,
+            text: node.text,
+          })
+        }
+        editor.apply({type: 'unset', path})
+      })
     })
   } finally {
     // Restore pre-transformed selection
@@ -203,71 +221,44 @@ export function applyMergeNode(
   }
 }
 
-function applyMergePieces(
+/**
+ * Merge a text block into its previous sibling: move each child to the end
+ * of the previous block, in order, then remove the emptied block. Positions
+ * in the moved children follow them.
+ */
+function mergeBlock(
   editor: PortableTextEditorEngine,
-  node: Node,
+  block: PortableTextTextBlock,
   path: Path,
   prevPath: Path,
-  position: number,
 ): void {
-  if (isSpan({schema: editor.snapshot.context.schema}, node)) {
-    // Merge text: insert the text into the previous sibling at the position
-    if (node.text.length > 0) {
+  const previous = getNode(editor.snapshot, prevPath)
+
+  if (
+    !previous ||
+    !isTextBlock({schema: editor.snapshot.context.schema}, previous.node)
+  ) {
+    return
+  }
+
+  const previousChildCount = previous.node.children.length
+
+  withoutNormalizing(editor, () => {
+    // Each move takes the first child, so the next one slides into its
+    // place.
+    for (let index = 0; index < block.children.length; index++) {
+      const previousCount = previousChildCount + index
+
       editor.apply({
-        type: 'insert.text',
-        path: prevPath,
-        offset: position,
-        text: node.text,
+        type: 'move',
+        from: [...path, 'children', 0],
+        position: previousCount === 0 ? 'before' : 'after',
+        path: [...prevPath, 'children', Math.max(previousCount - 1, 0)],
       })
     }
-    // Remove the now-redundant text node
-    editor.apply({
-      type: 'unset',
-      path,
-    })
-  } else if (isTextBlock({schema: editor.snapshot.context.schema}, node)) {
-    // Merge element: move all children into the previous sibling
-    const prevEntry = getNode(editor.snapshot, prevPath)
-    if (
-      !prevEntry ||
-      !isTextBlock({schema: editor.snapshot.context.schema}, prevEntry.node)
-    ) {
-      return
-    }
-    const prevChildren = prevEntry.node.children
-    let lastInsertedKey: string | undefined =
-      prevChildren.length > 0
-        ? prevChildren[prevChildren.length - 1]!._key
-        : undefined
 
-    for (let i = 0; i < node.children.length; i++) {
-      const child = node.children[i]!
-      const operation: InsertOperation =
-        lastInsertedKey !== undefined
-          ? {
-              type: 'insert',
-              path: [...prevPath, 'children', {_key: lastInsertedKey}],
-              node: child,
-              position: 'after',
-            }
-          : {
-              type: 'insert',
-              path: [...prevPath, 'children', 0],
-              node: child,
-              position: 'before',
-            }
-      editor.apply(operation)
-      // The engine's collision backstop re-mints `operation.node._key`
-      // in place when it collides with an existing sibling, so the next
-      // anchor has to read the post-apply key, not `child._key`.
-      lastInsertedKey = operation.node._key
-    }
-    // Remove the now-empty element
-    editor.apply({
-      type: 'unset',
-      path,
-    })
-  }
+    editor.apply({type: 'unset', path})
+  })
 }
 
 /**
@@ -309,13 +300,8 @@ function transformTextDiffForMerge(
 }
 
 /**
- * Transform a path for a merge_node operation with keyed paths.
- *
- * When a node at `mergePath` is merged into its previous sibling:
- * - The merged node disappears
- * - Children of the merged node move into the previous sibling
- * - Paths referencing the merged node or its descendants get the
- *   previous sibling's key substituted
+ * Transform a path for a span merge with keyed paths: the merged span's
+ * path gets the previous sibling's key.
  */
 function transformPathForMerge(
   path: Path,
@@ -327,13 +313,6 @@ function transformPathForMerge(
 
   if (pathEquals(mergePath, p)) {
     for (let i = p.length - 1; i >= 0; i--) {
-      if (isKeyedSegment(p[i])) {
-        p[i] = {_key: prevKey}
-        break
-      }
-    }
-  } else if (isAncestorPath(mergePath, p)) {
-    for (let i = mergePath.length - 1; i >= 0; i--) {
       if (isKeyedSegment(p[i])) {
         p[i] = {_key: prevKey}
         break

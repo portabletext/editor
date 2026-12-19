@@ -1181,6 +1181,11 @@ describe('Feature: range delete renames colliding keys before merging sibling bl
         origin: 'local',
       },
       {
+        type: 'unset',
+        path: [{_key: 'kB'}, 'children', {_key: 'k2'}],
+        origin: 'local',
+      },
+      {
         type: 'setIfMissing',
         path: [{_key: 'kA'}, 'children'],
         value: [],
@@ -1193,6 +1198,11 @@ describe('Feature: range delete renames colliding keys before merging sibling bl
         items: [
           {_type: 'span', _key: 'k2', text: 'bar', marks: ['strong', 'link1']},
         ],
+        origin: 'local',
+      },
+      {
+        type: 'unset',
+        path: [{_key: 'kB'}, 'children', {_key: 'k3'}],
         origin: 'local',
       },
       {

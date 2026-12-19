@@ -58,7 +58,9 @@
               "_type": "span",
               "_key": "e0-k2",
               "text": "bar",
-              "marks": ["strong"]
+              "marks": [
+                "strong"
+              ]
             }
           ],
           "markDefs": [],
@@ -78,7 +80,9 @@
               "_type": "span",
               "_key": "e0-k2",
               "text": "bar",
-              "marks": ["strong"]
+              "marks": [
+                "strong"
+              ]
             }
           ],
           "markDefs": [],
@@ -168,6 +172,23 @@
       "origin": "local"
     },
     {
+      "type": "unset",
+      "path": [
+        {
+          "_key": "c0"
+        },
+        "content",
+        {
+          "_key": "kB"
+        },
+        "children",
+        {
+          "_key": "k2"
+        }
+      ],
+      "origin": "local"
+    },
+    {
       "type": "setIfMissing",
       "path": [
         {
@@ -209,6 +230,23 @@
       "origin": "local"
     },
     {
+      "type": "unset",
+      "path": [
+        {
+          "_key": "c0"
+        },
+        "content",
+        {
+          "_key": "kB"
+        },
+        "children",
+        {
+          "_key": "k3"
+        }
+      ],
+      "origin": "local"
+    },
+    {
       "type": "setIfMissing",
       "path": [
         {
@@ -244,7 +282,9 @@
           "_type": "span",
           "_key": "k3",
           "text": "bar",
-          "marks": ["strong"]
+          "marks": [
+            "strong"
+          ]
         }
       ],
       "origin": "local"
@@ -316,7 +356,6 @@
       "origin": "local"
     }
   ],
-  "mutationSizes": [12],
   "result": "CALLOUT:\n  B: foo | [strong:bar]",
   "resultValue": [
     {
@@ -337,7 +376,9 @@
               "_type": "span",
               "_key": "k3",
               "text": "bar",
-              "marks": ["strong"]
+              "marks": [
+                "strong"
+              ]
             }
           ],
           "markDefs": [],
@@ -899,5 +940,8 @@
         "offset": 3
       }
     }
+  ],
+  "mutationSizes": [
+    12
   ]
 }

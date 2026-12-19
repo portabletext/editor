@@ -2,6 +2,7 @@ import type {
   EngineOperation,
   InsertOperation,
   InsertTextOperation,
+  MoveOperation,
   RemoveTextOperation,
   SetOperation,
   UnsetOperation,
@@ -11,9 +12,9 @@ import type {
  * The document-changing operations emitted through
  * `editor.on('operation', ...)`. Every change to the editor (local edits,
  * remote patches, load, normalization fixes, undo/redo) is expressed
- * as a sequence of these five operations.
+ * as a sequence of these six operations.
  *
- * The vocabulary is closed: there are exactly five, listed explicitly so
+ * The vocabulary is closed: there are exactly six, listed explicitly so
  * that a new engine operation never becomes public surface by default, and
  * the dot-named ones (`insert.text`, `remove.text`) are not namespaces that
  * grow members.
@@ -42,6 +43,7 @@ import type {
 export type Operation =
   | InsertOperation
   | InsertTextOperation
+  | MoveOperation
   | RemoveTextOperation
   | SetOperation
   | UnsetOperation
@@ -53,6 +55,7 @@ export type Operation =
 const publicOperationTypeRecord: Record<Operation['type'], true> = {
   'insert': true,
   'insert.text': true,
+  'move': true,
   'remove.text': true,
   'set': true,
   'unset': true,

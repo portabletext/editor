@@ -1,5 +1,9 @@
 import type {PortableTextBlock} from '@portabletext/schema'
-import {getTersePt, toTextspec} from '@portabletext/test'
+import {
+  createTestKeyGenerator,
+  getTersePt,
+  toTextspec,
+} from '@portabletext/test'
 import {describe, expect, test, vi} from 'vitest'
 import {userEvent} from 'vitest/browser'
 import {createTestEditors} from '../src/test/vitest'
@@ -102,6 +106,142 @@ describe('Undo/Redo Collaboration (hand-coded)', () => {
         ),
       )
     })
+  })
+
+  test('Scenario: Undoing a block move after another editor removed the block it would go back next to leaves the document as it is', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const fooBlockKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const barBlockKey = keyGenerator()
+    const barSpanKey = keyGenerator()
+    const bazBlockKey = keyGenerator()
+    const bazSpanKey = keyGenerator()
+    const {editor, editorB} = await createTestEditors({
+      initialValue: [
+        {
+          _type: 'block',
+          _key: fooBlockKey,
+          style: 'normal',
+          markDefs: [],
+          children: [{_type: 'span', _key: fooSpanKey, marks: [], text: 'foo'}],
+        },
+        {
+          _type: 'block',
+          _key: barBlockKey,
+          style: 'normal',
+          markDefs: [],
+          children: [{_type: 'span', _key: barSpanKey, marks: [], text: 'bar'}],
+        },
+        {
+          _type: 'block',
+          _key: bazBlockKey,
+          style: 'normal',
+          markDefs: [],
+          children: [{_type: 'span', _key: bazSpanKey, marks: [], text: 'baz'}],
+        },
+      ],
+    })
+
+    editor.send({
+      type: 'move.block',
+      at: [{_key: fooBlockKey}],
+      to: [{_key: bazBlockKey}],
+    })
+
+    await vi.waitFor(
+      () => {
+        expect(toTextspec(editorB.getSnapshot().context)).toBe(
+          'B: bar\nB: baz\nB: foo',
+        )
+      },
+      {timeout: remoteSyncTimeout},
+    )
+
+    editorB.send({type: 'delete.block', at: [{_key: barBlockKey}]})
+
+    await vi.waitFor(
+      () => {
+        expect(toTextspec(editor.getSnapshot().context)).toBe('B: baz\nB: foo')
+      },
+      {timeout: remoteSyncTimeout},
+    )
+
+    editor.send({type: 'history.undo'})
+
+    await vi.waitFor(
+      () => {
+        expect([
+          toTextspec(editor.getSnapshot().context),
+          toTextspec(editorB.getSnapshot().context),
+        ]).toEqual(['B: baz\nB: foo', 'B: baz\nB: foo'])
+      },
+      {timeout: remoteSyncTimeout},
+    )
+  })
+
+  test('Scenario: Undoing a block move after another editor edited text in the moved block moves it back with the edit', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const fooBlockKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const barBlockKey = keyGenerator()
+    const barSpanKey = keyGenerator()
+    const {editor, editorB} = await createTestEditors({
+      initialValue: [
+        {
+          _type: 'block',
+          _key: fooBlockKey,
+          style: 'normal',
+          markDefs: [],
+          children: [{_type: 'span', _key: fooSpanKey, marks: [], text: 'foo'}],
+        },
+        {
+          _type: 'block',
+          _key: barBlockKey,
+          style: 'normal',
+          markDefs: [],
+          children: [{_type: 'span', _key: barSpanKey, marks: [], text: 'bar'}],
+        },
+      ],
+    })
+
+    editor.send({
+      type: 'move.block',
+      at: [{_key: fooBlockKey}],
+      to: [{_key: barBlockKey}],
+    })
+
+    await vi.waitFor(
+      () => {
+        expect(toTextspec(editorB.getSnapshot().context)).toBe('B: bar\nB: foo')
+      },
+      {timeout: remoteSyncTimeout},
+    )
+
+    editorB.send({
+      type: 'insert.text',
+      at: [{_key: fooBlockKey}, 'children', {_key: fooSpanKey}],
+      offset: 3,
+      text: 'x',
+    })
+
+    await vi.waitFor(
+      () => {
+        expect(toTextspec(editor.getSnapshot().context)).toBe('B: bar\nB: foox')
+      },
+      {timeout: remoteSyncTimeout},
+    )
+
+    editor.send({type: 'history.undo'})
+
+    await vi.waitFor(
+      () => {
+        expect([
+          toTextspec(editor.getSnapshot().context),
+          toTextspec(editorB.getSnapshot().context),
+        ]).toEqual(['B: foox\nB: bar', 'B: foox\nB: bar'])
+      },
+      {timeout: remoteSyncTimeout},
+    )
   })
 
   test('Scenario: Undoing in reverse order as applied restores the initial value', async () => {

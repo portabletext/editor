@@ -500,6 +500,288 @@ describe(transformIndexMap.name, () => {
     })
   })
 
+  test('move a root block into a container addressed by a numeric owner that shifts', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const imageKey = keyGenerator()
+    const cellKey = keyGenerator()
+    const makeValue = (cellContent: Array<unknown>, leading: Array<unknown>) =>
+      [
+        ...leading,
+        {_key: cellKey, _type: 'cell', content: cellContent},
+      ] as unknown as Array<PortableTextBlock>
+    const image = {_key: imageKey, _type: 'image'}
+    const cellSchema = compileSchema(
+      defineSchema({
+        blockObjects: [
+          {name: 'image'},
+          {
+            name: 'cell',
+            fields: [{name: 'content', type: 'array', of: [{type: 'image'}]}],
+          },
+        ],
+      }),
+    )
+    const cellContainers = resolveContainers(cellSchema, [
+      defineContainer({type: 'cell', arrayField: 'content'}),
+    ])
+    assertEquivalent({
+      schema: cellSchema,
+      containers: cellContainers,
+      beforeValue: makeValue([], [image]),
+      afterValue: makeValue([image], []),
+      op: {
+        type: 'move',
+        from: [{_key: imageKey}],
+        position: 'before',
+        path: [{_key: cellKey}, 'content', 0],
+      },
+    })
+  })
+
+  test('move a root block into a nested container whose ancestor index shifts', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const imageKey = keyGenerator()
+    const tableKey = keyGenerator()
+    const rowKey = keyGenerator()
+    const cellKey = keyGenerator()
+    const image = {_key: imageKey, _type: 'image'}
+    const makeValue = (cellContent: Array<unknown>, leading: Array<unknown>) =>
+      [
+        ...leading,
+        {
+          _key: tableKey,
+          _type: 'table',
+          rows: [
+            {
+              _key: rowKey,
+              _type: 'row',
+              cells: [{_key: cellKey, _type: 'cell', content: cellContent}],
+            },
+          ],
+        },
+      ] as unknown as Array<PortableTextBlock>
+    const imageTableSchema = compileSchema(
+      defineSchema({
+        blockObjects: [
+          {name: 'image'},
+          {
+            name: 'table',
+            fields: [
+              {
+                name: 'rows',
+                type: 'array',
+                of: [
+                  {
+                    type: 'object',
+                    name: 'row',
+                    fields: [
+                      {
+                        name: 'cells',
+                        type: 'array',
+                        of: [
+                          {
+                            type: 'object',
+                            name: 'cell',
+                            fields: [
+                              {
+                                name: 'content',
+                                type: 'array',
+                                of: [{type: 'image'}],
+                              },
+                            ],
+                          },
+                        ],
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+    )
+    assertEquivalent({
+      schema: imageTableSchema,
+      containers: resolveContainers(imageTableSchema, [
+        defineContainer({
+          type: 'table',
+          arrayField: 'rows',
+          of: [
+            defineContainer({
+              type: 'row',
+              arrayField: 'cells',
+              of: [defineContainer({type: 'cell', arrayField: 'content'})],
+            }),
+          ],
+        }),
+      ]),
+      beforeValue: makeValue([], [image]),
+      afterValue: makeValue([image], []),
+      op: {
+        type: 'move',
+        from: [{_key: imageKey}],
+        position: 'before',
+        path: [
+          {_key: tableKey},
+          'rows',
+          {_key: rowKey},
+          'cells',
+          {_key: cellKey},
+          'content',
+          0,
+        ],
+      },
+    })
+  })
+
+  test('move a container child out to the root while the container shifts', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const rootImageKey = keyGenerator()
+    const calloutKey = keyGenerator()
+    const firstKey = keyGenerator()
+    const secondKey = keyGenerator()
+    const rootImage = {_key: rootImageKey, _type: 'image'}
+    const first = {_key: firstKey, _type: 'image'}
+    const second = {_key: secondKey, _type: 'image'}
+    const calloutSchema = compileSchema(
+      defineSchema({
+        blockObjects: [
+          {name: 'image'},
+          {
+            name: 'callout',
+            fields: [{name: 'content', type: 'array', of: [{type: 'image'}]}],
+          },
+        ],
+      }),
+    )
+    assertEquivalent({
+      schema: calloutSchema,
+      containers: resolveContainers(calloutSchema, [
+        defineContainer({type: 'callout', arrayField: 'content'}),
+      ]),
+      beforeValue: [
+        rootImage,
+        {_key: calloutKey, _type: 'callout', content: [first, second]},
+      ] as unknown as Array<PortableTextBlock>,
+      afterValue: [
+        first,
+        rootImage,
+        {_key: calloutKey, _type: 'callout', content: [second]},
+      ] as unknown as Array<PortableTextBlock>,
+      op: {
+        type: 'move',
+        from: [{_key: calloutKey}, 'content', {_key: firstKey}],
+        position: 'before',
+        path: [{_key: rootImageKey}],
+      },
+    })
+  })
+
+  test('move a nested container child out to the root while a nested ancestor shifts', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const rootImageKey = keyGenerator()
+    const tableKey = keyGenerator()
+    const rowKey = keyGenerator()
+    const cellKey = keyGenerator()
+    const firstKey = keyGenerator()
+    const secondKey = keyGenerator()
+    const rootImage = {_key: rootImageKey, _type: 'image'}
+    const first = {_key: firstKey, _type: 'image'}
+    const second = {_key: secondKey, _type: 'image'}
+    const makeTable = (cellContent: Array<unknown>) => ({
+      _key: tableKey,
+      _type: 'table',
+      rows: [
+        {
+          _key: rowKey,
+          _type: 'row',
+          cells: [{_key: cellKey, _type: 'cell', content: cellContent}],
+        },
+      ],
+    })
+    const imageTableSchema = compileSchema(
+      defineSchema({
+        blockObjects: [
+          {name: 'image'},
+          {
+            name: 'table',
+            fields: [
+              {
+                name: 'rows',
+                type: 'array',
+                of: [
+                  {
+                    type: 'object',
+                    name: 'row',
+                    fields: [
+                      {
+                        name: 'cells',
+                        type: 'array',
+                        of: [
+                          {
+                            type: 'object',
+                            name: 'cell',
+                            fields: [
+                              {
+                                name: 'content',
+                                type: 'array',
+                                of: [{type: 'image'}],
+                              },
+                            ],
+                          },
+                        ],
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+    )
+    assertEquivalent({
+      schema: imageTableSchema,
+      containers: resolveContainers(imageTableSchema, [
+        defineContainer({
+          type: 'table',
+          arrayField: 'rows',
+          of: [
+            defineContainer({
+              type: 'row',
+              arrayField: 'cells',
+              of: [defineContainer({type: 'cell', arrayField: 'content'})],
+            }),
+          ],
+        }),
+      ]),
+      beforeValue: [
+        rootImage,
+        makeTable([first, second]),
+      ] as unknown as Array<PortableTextBlock>,
+      afterValue: [
+        first,
+        rootImage,
+        makeTable([second]),
+      ] as unknown as Array<PortableTextBlock>,
+      op: {
+        type: 'move',
+        from: [
+          {_key: tableKey},
+          'rows',
+          {_key: rowKey},
+          'cells',
+          {_key: cellKey},
+          'content',
+          {_key: firstKey},
+        ],
+        position: 'before',
+        path: [{_key: rootImageKey}],
+      },
+    })
+  })
+
   test('remove nested row by numeric path', () => {
     const r0 = {_key: 'r0', _type: 'row', cells: [{_key: 'c0', _type: 'cell'}]}
     const r1 = {_key: 'r1', _type: 'row', cells: [{_key: 'c1', _type: 'cell'}]}

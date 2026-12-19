@@ -15,6 +15,21 @@ export function inverseOperation(op: EngineOperation): EngineOperation {
       }
     }
 
+    case 'move': {
+      if (!op.inverse) {
+        throw new Error(
+          'Cannot invert move operation without inverse data. Remote operations should not reach the history plugin.',
+        )
+      }
+
+      return {
+        type: 'move',
+        from: op.inverse.from,
+        position: op.inverse.position,
+        path: op.inverse.path,
+      }
+    }
+
     case 'insert.text': {
       return {...op, type: 'remove.text'}
     }

@@ -59,12 +59,6 @@ export function invalidateVerifiedGroups(
     return
   }
 
-  // Whole-value replacement (`set []`/`unset []`): every group is rebuilt.
-  if (operation.path.length === 0) {
-    groups.clear()
-    return
-  }
-
   const drop = (prefix: Path): boolean => {
     const id = groupId(prefix)
     if (id === null) {
@@ -73,6 +67,21 @@ export function invalidateVerifiedGroups(
     }
     groups.delete(id)
     return true
+  }
+
+  if (operation.type === 'move') {
+    // The node leaves its group and joins the destination's. It keeps its
+    // key, and no group inside it changes.
+    if (drop(operation.from.slice(0, -1))) {
+      drop(operation.path.slice(0, -1))
+    }
+    return
+  }
+
+  // Whole-value replacement (`set []`/`unset []`): every group is rebuilt.
+  if (operation.path.length === 0) {
+    groups.clear()
+    return
   }
 
   const dropSubtreeGroups = (node: Node, nodePath: Path): void => {

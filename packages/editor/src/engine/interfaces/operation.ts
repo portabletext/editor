@@ -106,6 +106,40 @@ export type UnsetOperation = {
   inverse?: SetOperationData | InsertOperationData
 }
 
+/**
+ * Data for a `move` inverse (no nested inverse field).
+ *
+ * @beta
+ */
+export type MoveOperationData = {
+  type: 'move'
+  from: Path
+  position: 'before' | 'after'
+  path: Path
+}
+
+/**
+ * Move the node at `from` before or after the sibling at `path`. Index `0`
+ * of an empty array is a valid `'before'` anchor, the same as for
+ * `insert`.
+ *
+ * Both paths address the document before the move. The node keeps its
+ * key and content. A move into the node itself or into an array where a
+ * sibling has the node's key changes nothing, and so does a move that
+ * leaves the order unchanged.
+ *
+ * `inverse` moves the node back to where it was.
+ *
+ * @beta
+ */
+export type MoveOperation = {
+  type: 'move'
+  from: Path
+  position: 'before' | 'after'
+  path: Path
+  inverse?: MoveOperationData
+}
+
 type SetSelectionOperation =
   | {
       type: 'set.selection'
@@ -139,6 +173,7 @@ type SetSelectionOperation =
  */
 export type EngineOperation =
   | InsertOperation
+  | MoveOperation
   | SetOperation
   | UnsetOperation
   | SetSelectionOperation
