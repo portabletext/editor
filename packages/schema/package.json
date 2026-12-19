@@ -1,6 +1,6 @@
 {
   "name": "@portabletext/schema",
-  "version": "3.1.2",
+  "version": "3.2.0-next.0",
   "description": "Portable Text Schema",
   "keywords": [
     "portable-text",
