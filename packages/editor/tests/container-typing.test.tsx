@@ -1742,6 +1742,121 @@ describe('moving the caret in a container that renames its text block', () => {
       ])
     })
   })
+
+  test('Scenario: Backspace over a selection across two renamed text blocks merges them', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const containerKey = keyGenerator()
+    const firstBlockKey = keyGenerator()
+    const firstSpanKey = keyGenerator()
+    const secondBlockKey = keyGenerator()
+    const secondSpanKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: renamedSchemaDefinition,
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: containerKey,
+          content: [
+            {
+              _type: 'paragraph',
+              _key: firstBlockKey,
+              children: [
+                {_type: 'span', _key: firstSpanKey, text: 'foo', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+            {
+              _type: 'paragraph',
+              _key: secondBlockKey,
+              children: [
+                {_type: 'span', _key: secondSpanKey, text: 'bar', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ],
+      children: <NodePlugin nodes={[renamedCalloutContainer]} />,
+    })
+
+    const calloutElement = await vi.waitFor(() => {
+      const element = document.querySelector('[data-testid="callout"]')
+      expect(element).not.toEqual(null)
+      return element!
+    })
+
+    await userEvent.click(calloutElement)
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {
+          path: [
+            {_key: containerKey},
+            'content',
+            {_key: firstBlockKey},
+            'children',
+            {_key: firstSpanKey},
+          ],
+          offset: 1,
+        },
+        focus: {
+          path: [
+            {_key: containerKey},
+            'content',
+            {_key: secondBlockKey},
+            'children',
+            {_key: secondSpanKey},
+          ],
+          offset: 1,
+        },
+      },
+    })
+    await userEvent.keyboard('{Backspace}')
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: 'k0',
+          content: [
+            {
+              _type: 'paragraph',
+              _key: 'k1',
+              children: [{_type: 'span', _key: 'k2', text: 'far', marks: []}],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ])
+      expect(editor.getSnapshot().context.selection).toEqual({
+        anchor: {
+          path: [
+            {_key: 'k0'},
+            'content',
+            {_key: 'k1'},
+            'children',
+            {_key: 'k2'},
+          ],
+          offset: 1,
+        },
+        focus: {
+          path: [
+            {_key: 'k0'},
+            'content',
+            {_key: 'k1'},
+            'children',
+            {_key: 'k2'},
+          ],
+          offset: 1,
+        },
+        backward: false,
+      })
+    })
+  })
 })
 
 function textBlock(blockKey: string, spanKey: string, text: string) {
