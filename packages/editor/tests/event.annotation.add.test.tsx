@@ -837,19 +837,19 @@ describe('event.annotation.add', () => {
         blockZ,
         {
           ...blockA,
-          children: [{...spanA, marks: ['k10']}],
-          markDefs: [{_key: 'k10', _type: 'link', href: 'https://sanity.io'}],
-        },
-        {
-          ...blockB,
-          _key: 'k13',
-          children: [{...spanB, marks: ['k11']}],
+          children: [{...spanA, marks: ['k11']}],
           markDefs: [{_key: 'k11', _type: 'link', href: 'https://sanity.io'}],
         },
         {
-          ...blockC,
-          children: [{...spanC, marks: ['k12']}],
+          ...blockB,
+          _key: 'k10',
+          children: [{...spanB, marks: ['k12']}],
           markDefs: [{_key: 'k12', _type: 'link', href: 'https://sanity.io'}],
+        },
+        {
+          ...blockC,
+          children: [{...spanC, marks: ['k13']}],
+          markDefs: [{_key: 'k13', _type: 'link', href: 'https://sanity.io'}],
         },
       ])
     })

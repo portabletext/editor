@@ -1,19 +1,14 @@
 import {isKeyedSegment} from '@portabletext/traversal'
-import {isInNormalization} from '../engine/core/apply-context'
-import {subscribeToOperations} from '../engine/core/operation-channel'
-import type {Node} from '../engine/interfaces/node'
-import type {EngineOperation} from '../engine/interfaces/operation'
-import type {Path} from '../engine/interfaces/path'
-import {debug} from '../internal-utils/debug'
-import {safeStringify} from '../internal-utils/safe-json'
 import {
   transformIndexMap,
   walkKeyedChildrenInValue,
-} from '../internal-utils/transform-index-map'
-import {serializePath} from '../paths/serialize-path'
-import type {PortableTextEditorEngine} from '../types/editor-engine'
-import {isNonArrayObject} from '../utils/is-non-array-object'
-import type {EditorContext} from './editor-snapshot'
+} from '../../internal-utils/transform-index-map'
+import {serializePath} from '../../paths/serialize-path'
+import {isNonArrayObject} from '../../utils/is-non-array-object'
+import type {Editor} from '../interfaces/editor'
+import type {Node} from '../interfaces/node'
+import type {EngineOperation} from '../interfaces/operation'
+import type {Path} from '../interfaces/path'
 
 /**
  * Serialize a sibling-group path to the id `normalizeNode` caches it under,
@@ -162,64 +157,37 @@ export function invalidateVerifiedGroups(
 }
 
 /**
- * Keeps `indexMap` in sync with the value, transforming it
- * incrementally per operation so the operation pipeline (which resolves
- * keyed paths through it) never observes a stale map.
+ * Brings `indexMap` and `verifiedUniqueChildGroups` up to date with an
+ * operation that has just written the document, so that everything that
+ * reads them from here on (step listeners, normalization, nested repairs)
+ * sees the document the operation produced.
  *
- * `verifiedUniqueChildGroups` is invalidated per structural op so per-node
- * duplicate-key normalization can skip groups whose membership is unchanged
- * (see `invalidateVerifiedGroups`).
+ * `beforeValue` is the document before the operation, which
+ * `transformIndexMap` needs to find the nodes the operation moved.
  */
-export function subscribeIndexMaps(
-  context: Pick<EditorContext, 'keyGenerator' | 'schema'>,
-  editor: PortableTextEditorEngine,
-): () => void {
-  // Only subscribed when normalization debugging is on (resolved once at
-  // module init), keeping the per-operation `before` phase free of
-  // debug-only listeners in production.
-  const unsubscribeNormalizationLog = debug.normalization.enabled
-    ? subscribeToOperations(
-        editor,
-        (event) => {
-          if (isInNormalization(event.context)) {
-            debug.normalization(
-              `((engine operation))\n${safeStringify(event.operation, 2)}`,
-            )
-          }
-        },
-        {phase: 'before'},
-      )
-    : undefined
-
-  const unsubscribeIndexMaps = subscribeToOperations(editor, (event) => {
-    const operation = event.operation
-
-    if (operation.type === 'set.selection') {
-      return
-    }
-
-    if (operation.type === 'insert.text' || operation.type === 'remove.text') {
-      // Inserting and removing text has no effect on index maps so there is
-      // no need to rebuild those.
-      return
-    }
-
-    transformIndexMap(
-      editor.indexMap,
-      operation,
-      event.beforeValue,
-      editor.snapshot.context.value,
-      {
-        schema: context.schema,
-        containers: editor.snapshot.context.containers,
-      },
-    )
-
-    invalidateVerifiedGroups(editor.verifiedUniqueChildGroups, operation)
-  })
-
-  return () => {
-    unsubscribeNormalizationLog?.()
-    unsubscribeIndexMaps()
+export function maintainIndexMaps(
+  editor: Editor,
+  operation: EngineOperation,
+  beforeValue: Editor['snapshot']['context']['value'],
+): void {
+  if (
+    operation.type === 'set.selection' ||
+    operation.type === 'insert.text' ||
+    operation.type === 'remove.text'
+  ) {
+    return
   }
+
+  transformIndexMap(
+    editor.indexMap,
+    operation,
+    beforeValue,
+    editor.snapshot.context.value,
+    {
+      schema: editor.snapshot.context.schema,
+      containers: editor.snapshot.context.containers,
+    },
+  )
+
+  invalidateVerifiedGroups(editor.verifiedUniqueChildGroups, operation)
 }

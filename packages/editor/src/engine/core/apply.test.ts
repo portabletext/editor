@@ -13,6 +13,7 @@ import {IndexMap} from '../../internal-utils/index-map'
 import {resolveContainersRich} from '../../schema/resolve-containers-batch'
 import type {PortableTextEditorEngine} from '../../types/editor-engine'
 import {createEditor} from '../create-editor'
+import {normalize} from '../editor/normalize'
 import {pathRef} from '../editor/path-ref'
 import {pointRef} from '../editor/point-ref'
 import {rangeRef} from '../editor/range-ref'
@@ -2010,6 +2011,33 @@ describe(`${apply.name} replacing an array with duplicate and keyless items`, ()
         path: [{_key: blockKey}, 'children', {_key: oldKey}],
         nearest: {path: [{_key: blockKey}, 'children', 0], offset: 0},
       },
+    ])
+  })
+})
+
+describe(`${apply.name} repairing a duplicate key in a sibling group verified as unique`, () => {
+  test('a `_key` change that collides with a sibling is repaired before `apply` returns', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const fooKey = keyGenerator()
+    const barKey = keyGenerator()
+    const editor = createBareEditor([
+      {_type: 'image', _key: fooKey},
+      {_type: 'image', _key: barKey},
+    ])
+    inTestChange(editor, () => normalize(editor, {force: true}))
+    expect([...editor.verifiedUniqueChildGroups]).toEqual([''])
+
+    inTestChange(editor, () =>
+      apply(editor, {
+        type: 'set',
+        path: [{_key: barKey}, '_key'],
+        value: fooKey,
+      }),
+    )
+
+    expect(editor.snapshot.context.value).toEqual([
+      {_type: 'image', _key: fooKey},
+      {_type: 'image', _key: 'generated-k0'},
     ])
   })
 })

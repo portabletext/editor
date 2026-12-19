@@ -8,8 +8,10 @@ import {isCollapsedRange} from '../range/is-collapsed-range'
 import type {WithEditorFirstArg} from '../utils/types'
 import {applyOperation} from './apply-operation'
 import {assertChangeOpen, getChangePosition, recordApply} from './change'
+import {maintainIndexMaps} from './maintain-index-maps'
 import {createOperationEvent, emitOperationEvent} from './operation-channel'
 import {resolveOperationTarget} from './operation-target'
+import {repairValidity} from './repair-validity'
 import {deliverSteps} from './step-channel'
 import {updateDirtyPaths} from './update-dirty-paths'
 
@@ -34,13 +36,20 @@ export const apply: WithEditorFirstArg<Editor['apply']> = (editor, op) => {
   // resolve duplicate keys, mutating op.node in place).
   const steps = applyOperation(editor, op, target)
 
+  // Before step listeners and normalization read them, so a lookup or a
+  // duplicate-key check made from either sees the document this operation
+  // wrote.
+  maintainIndexMaps(editor, op, operationEvent.beforeValue)
+
   // Before normalization, so repair operations map positions that already
   // followed this operation.
   deliverSteps(editor, op, steps, operationEvent.beforeValue)
 
-  updateDirtyPaths(editor, getDirtyPaths(editor.snapshot.context, op))
+  const dirtyPaths = getDirtyPaths(editor.snapshot.context, op)
+  updateDirtyPaths(editor, dirtyPaths)
 
   editor.operations.push(op)
+
   normalize(editor, {
     operation: op,
   })
@@ -143,6 +152,12 @@ export const apply: WithEditorFirstArg<Editor['apply']> = (editor, op) => {
   // Emitted last so that, when normalization fixes re-enter `apply`, a fix
   // operation's `after` listeners run before the triggering operation's.
   emitOperationEvent(editor.operationListeners.after, operationEvent)
+
+  // After this operation's listeners, so that history and patch generation
+  // record it ahead of its repairs, in the order a deferred normalization
+  // produces them. Before the next operation of a Behavior group, which runs
+  // with normalization off.
+  repairValidity(editor, {operation: op, target, dirtyPaths})
 
   return true
 }

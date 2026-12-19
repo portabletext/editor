@@ -3,7 +3,10 @@ import {makeDiff, makePatches, stringifyPatches} from '@sanity/diff-match-patch'
 import {describe, expect, test, vi} from 'vitest'
 import {userEvent} from 'vitest/browser'
 import {defineSchema, type Patch} from '../src'
+import {execute} from '../src/behaviors/behavior.types.action'
+import {defineBehavior} from '../src/behaviors/behavior.types.behavior'
 import {EventListenerPlugin} from '../src/plugins'
+import {BehaviorPlugin} from '../src/plugins/plugin.behavior'
 import {NodePlugin} from '../src/plugins/plugin.node'
 import {defineContainer} from '../src/renderers/renderer.types'
 import {createTestEditor} from '../src/test/vitest'
@@ -368,17 +371,17 @@ describe('event.child.unset', () => {
           type: 'unset',
           path: [{_key: blockKey}, 'children', {_key: 'k4'}, 'text'],
         },
-        {
-          origin: 'local',
-          type: 'unset',
-          path: [{_key: blockKey}, 'children', {_key: 'k4'}, 'marks'],
-        },
-        // Normalization restores text to ''
+        // The repair restores text to '' before the next unset runs
         {
           origin: 'local',
           type: 'set',
           path: [{_key: blockKey}, 'children', {_key: 'k4'}, 'text'],
           value: '',
+        },
+        {
+          origin: 'local',
+          type: 'unset',
+          path: [{_key: blockKey}, 'children', {_key: 'k4'}, 'marks'],
         },
         // Unsetting the entire editor since it was made empty
         {
@@ -426,6 +429,68 @@ describe('event.child.unset', () => {
           type: 'diffMatchPatch',
           path: [{_key: blockKey}, 'children', {_key: 'k4'}, 'text'],
           value: stringifyPatches(makePatches(makeDiff('', 'f'))),
+        },
+      ])
+    })
+  })
+
+  test('Scenario: A Behavior group unsetting span text and then span marks', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const initialValue = [
+      {
+        _type: 'block',
+        _key: blockKey,
+        children: [
+          {_type: 'span', _key: spanKey, text: 'foo', marks: ['strong']},
+        ],
+        style: 'normal',
+        markDefs: [],
+      },
+    ]
+
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      initialValue,
+      schemaDefinition: defineSchema({
+        decorators: [{name: 'strong'}],
+      }),
+      children: (
+        <BehaviorPlugin
+          behaviors={[
+            defineBehavior({
+              on: 'custom.unset-text-and-marks',
+              actions: [
+                () => [
+                  execute({
+                    type: 'child.unset',
+                    at: [{_key: blockKey}, 'children', {_key: spanKey}],
+                    props: ['text'],
+                  }),
+                  execute({
+                    type: 'child.unset',
+                    at: [{_key: blockKey}, 'children', {_key: spanKey}],
+                    props: ['marks'],
+                  }),
+                ],
+              ],
+            }),
+          ]}
+        />
+      ),
+    })
+
+    editor.send({type: 'custom.unset-text-and-marks'})
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'block',
+          _key: blockKey,
+          children: [{_type: 'span', _key: spanKey, text: '', marks: []}],
+          style: 'normal',
+          markDefs: [],
         },
       ])
     })

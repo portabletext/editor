@@ -30,8 +30,8 @@ type PureTransformContext = Pick<EditorContext, 'schema' | 'containers'>
  * Pure function. Given a map built from `beforeValue` and an operation
  * that produced `afterValue`, mutates the map so it equals one built
  * fresh from `afterValue`. The oracle invariant is exercised in
- * `transform-index-map.test.ts`. Called once per operation by the
- * index-map subscriber (`subscribeIndexMaps`), after the value tree has settled.
+ * `transform-index-map.test.ts`. Called once per operation by `apply`
+ * (`maintainIndexMaps`), right after the operation writes the value tree.
  *
  * Text and selection ops have no structural effect. Insert/unset/set
  * shift, remove, and add entries scoped to the affected siblings and
