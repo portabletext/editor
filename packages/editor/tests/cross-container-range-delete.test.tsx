@@ -1774,3 +1774,194 @@ describe('cross-container range delete in a field that renames its text block', 
     })
   })
 })
+
+describe('cross-container range delete in containers registered only positionally', () => {
+  test('Scenario: Delete over a range covering exactly the content of a positionally registered callout clears the callout', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const panelKey = keyGenerator()
+    const calloutKey = keyGenerator()
+    const fooKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const factKey = keyGenerator()
+    const barKey = keyGenerator()
+    const barSpanKey = keyGenerator()
+
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: defineSchema({
+        blockObjects: [
+          {
+            name: 'panel',
+            fields: [
+              {
+                name: 'content',
+                type: 'array',
+                of: [
+                  {type: 'block'},
+                  {
+                    type: 'object',
+                    name: 'callout',
+                    fields: [
+                      {
+                        name: 'content',
+                        type: 'array',
+                        of: [
+                          {type: 'block'},
+                          {
+                            type: 'object',
+                            name: 'fact',
+                            fields: [
+                              {
+                                name: 'content',
+                                type: 'array',
+                                of: [{type: 'block'}],
+                              },
+                            ],
+                          },
+                        ],
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+      initialValue: [
+        {
+          _type: 'panel',
+          _key: panelKey,
+          content: [
+            {
+              _type: 'callout',
+              _key: calloutKey,
+              content: [
+                {
+                  _type: 'block',
+                  _key: fooKey,
+                  style: 'normal',
+                  markDefs: [],
+                  children: [
+                    {_type: 'span', _key: fooSpanKey, text: 'foo', marks: []},
+                  ],
+                },
+                {
+                  _type: 'fact',
+                  _key: factKey,
+                  content: [
+                    {
+                      _type: 'block',
+                      _key: barKey,
+                      style: 'normal',
+                      markDefs: [],
+                      children: [
+                        {
+                          _type: 'span',
+                          _key: barSpanKey,
+                          text: 'bar',
+                          marks: [],
+                        },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+      children: (
+        <NodePlugin
+          nodes={[
+            defineContainer({
+              type: 'panel',
+              arrayField: 'content',
+              render: ({attributes, children}) => (
+                <div {...attributes}>{children}</div>
+              ),
+              of: [
+                defineContainer({
+                  type: 'callout',
+                  arrayField: 'content',
+                  render: ({attributes, children}) => (
+                    <div {...attributes}>{children}</div>
+                  ),
+                  of: [
+                    defineContainer({
+                      type: 'fact',
+                      arrayField: 'content',
+                      render: ({attributes, children}) => (
+                        <div {...attributes}>{children}</div>
+                      ),
+                    }),
+                  ],
+                }),
+              ],
+            }),
+          ]}
+        />
+      ),
+    })
+
+    editor.send({type: 'focus'})
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {
+          path: [
+            {_key: panelKey},
+            'content',
+            {_key: calloutKey},
+            'content',
+            {_key: fooKey},
+            'children',
+            {_key: fooSpanKey},
+          ],
+          offset: 0,
+        },
+        focus: {
+          path: [
+            {_key: panelKey},
+            'content',
+            {_key: calloutKey},
+            'content',
+            {_key: factKey},
+            'content',
+            {_key: barKey},
+            'children',
+            {_key: barSpanKey},
+          ],
+          offset: 3,
+        },
+      },
+    })
+    await userEvent.keyboard('{Delete}')
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'panel',
+          _key: panelKey,
+          content: [
+            {
+              _type: 'callout',
+              _key: calloutKey,
+              content: [
+                {
+                  _type: 'block',
+                  _key: fooKey,
+                  style: 'normal',
+                  markDefs: [],
+                  children: [
+                    {_type: 'span', _key: fooSpanKey, text: '', marks: []},
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ])
+    })
+  })
+})
