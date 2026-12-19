@@ -1,209 +1,136 @@
-import type {KeyedSegment, Path} from '@portabletext/patches'
-import {pathContains, pathEquals} from '@portabletext/traversal'
+import type {Path as PatchPath} from '@portabletext/patches'
+import {pathEquals as traversalPathEquals} from '@portabletext/traversal'
 
 /**
- * A node address uses `{_key}` when the item has a non-empty string `_key`
- * that no earlier sibling has, otherwise its index among siblings.
+ * An address in a Portable Text document: field names and `{_key}` segments.
+ * @public
  */
-export type StepPath = Array<string | number | KeyedSegment>
+export type Path = ReadonlyArray<string | {_key: string}>
 
 /**
- * A position in a Portable Text document: a path plus a UTF-16 offset.
- * `path` addresses nodes the way steps do: `{_key}` when the item has a
- * non-empty string `_key` that no earlier sibling has, otherwise its index.
- * Field names address object fields.
+ * A position in a Portable Text document: a span's path plus a UTF-16 offset
+ * into its text.
  * @public
  */
 export type Point = {path: Path; offset: number}
 
 /**
- * A span of a Portable Text document, marked by an `anchor` and a
- * `focus` point. `backward: true` means the focus comes before the anchor in
- * the document. Omit it or pass `false` when the anchor comes first.
+ * Which way a point at the exact spot of an insertion or split goes:
+ * `'forward'` moves with the inserted text or the split's second half,
+ * `'backward'` stays where it was.
  * @public
  */
-export type Range = {anchor: Point; focus: Point; backward?: boolean}
+export type Affinity = 'forward' | 'backward'
 
 /**
- * Text was inserted into a span, `length` UTF-16 units of it starting at
- * `offset`.
+ * What a point inside removed content becomes: `'none'` makes it `null`,
+ * `'nearest'` moves it to the removal's `nearest` point.
  * @public
  */
-type InsertTextStep = {
-  type: 'insert.text'
-  path: StepPath
-  offset: number
-  length: number
-}
+export type Fallback = 'none' | 'nearest'
 
 /**
- * Text was removed from a span, `length` UTF-16 units of it starting at
- * `offset`.
- * @public
- */
-type RemoveTextStep = {
-  type: 'remove.text'
-  path: StepPath
-  offset: number
-  length: number
-}
-
-/**
- * A point strictly inside `from` always follows the moved text. At the
- * boundaries, the start follows with forward affinity and the end follows
- * with backward affinity: each affinity attaches the point to the moved
- * character on its side.
- * @public
- */
-type MoveTextStep = {
-  type: 'move.text'
-  from: {path: StepPath; offset: number; length: number}
-  to: {path: StepPath; offset: number}
-}
-
-/**
- * A subtree was removed. `nearest` is where a caret inside the removed node
- * goes, picked from the document just before the removal, or `null` when no
- * span remains. A numeric final path segment shifts later numeric siblings.
- * @public
- */
-type RemoveNodeStep = {
-  type: 'remove.node'
-  nearest: Point | null
-  path: StepPath
-}
-
-/**
- * A subtree changed address. `from` and `to` may use keys or indices,
- * including a key-to-index change when a sibling makes the key ambiguous.
- * A point inside `from` follows the subtree to `to`. Other points stay put.
- * @public
- */
-type MoveNodeStep = {
-  type: 'move.node'
-  from: StepPath
-  to: StepPath
-}
-
-/**
- * `path` is the node's address before the rename. Only points under that exact
- * address get the new key.
- * @public
- */
-type SetKeyStep = {
-  type: 'set.key'
-  path: StepPath
-  newKey: string
-}
-
-/**
- * The union of every step kind a change can produce.
+ * Where positions went in one change. Steps carry no content.
+ *
+ * - `insert.text` and `remove.text`: `length` UTF-16 units at `offset` in the span at `path`.
+ * - `unset`: the node at `path` is gone; `nearest` is the point a caret inside it moves to, or `null` when no span is left.
+ * - `split`: the span text after `at` now lives at the start of the span at `to`.
+ * - `merge`: the span at `from` was appended to the span at `at.path`, starting at `at.offset`.
+ * - `move`: the node at `from` now lives at `to`, including a `_key` change.
  * @public
  */
 export type Step =
-  | InsertTextStep
-  | RemoveTextStep
-  | MoveTextStep
-  | RemoveNodeStep
-  | MoveNodeStep
-  | SetKeyStep
+  | {
+      type: 'insert.text' | 'remove.text'
+      path: Path
+      offset: number
+      length: number
+    }
+  | {type: 'unset'; path: Path; nearest: Point | null}
+  | {type: 'split'; at: Point; to: Path}
+  | {type: 'merge'; from: Path; at: Point}
+  | {type: 'move'; from: Path; to: Path}
 
-/**
- * Map a point through one step.
- */
+// Traversal takes the mutable patch path; steps only reads, so the readonly
+// path is passed as is.
+export function pathEquals(a: Path, b: Path): boolean {
+  return traversalPathEquals(a as PatchPath, b as PatchPath)
+}
+
+function isUnder(prefix: Path, path: Path): boolean {
+  return (
+    path.length >= prefix.length &&
+    pathEquals(path.slice(0, prefix.length), prefix)
+  )
+}
+
+function replacePrefix(prefix: Path, replacement: Path, path: Path): Path {
+  return [...replacement, ...path.slice(prefix.length)]
+}
+
 export function mapPointThroughStep(
   step: Step,
-  point: Point | null,
-  options?: {affinity?: 'forward' | 'backward'},
+  point: Point,
+  options: {affinity: Affinity; fallback: Fallback},
 ): Point | null {
-  if (point === null) {
-    return null
-  }
-
-  const {affinity = 'forward'} = options ?? {}
-
   switch (step.type) {
     case 'insert.text': {
       if (
         pathEquals(step.path, point.path) &&
         (step.offset < point.offset ||
-          (step.offset === point.offset && affinity !== 'backward'))
+          (step.offset === point.offset && options.affinity === 'forward'))
       ) {
         return {path: point.path, offset: point.offset + step.length}
       }
-
       return point
     }
 
     case 'remove.text': {
-      if (pathEquals(step.path, point.path) && step.offset <= point.offset) {
+      if (pathEquals(step.path, point.path) && step.offset < point.offset) {
         return {
           path: point.path,
           offset:
             point.offset - Math.min(point.offset - step.offset, step.length),
         }
       }
-
       return point
     }
 
-    case 'set.key': {
+    case 'unset': {
+      if (!isUnder(step.path, point.path)) {
+        return point
+      }
+      return options.fallback === 'nearest' ? step.nearest : null
+    }
+
+    case 'split': {
       if (
-        point.path.length < step.path.length ||
-        !pathEquals(point.path.slice(0, step.path.length), step.path)
+        pathEquals(step.at.path, point.path) &&
+        (step.at.offset < point.offset ||
+          (step.at.offset === point.offset && options.affinity === 'forward'))
       ) {
-        return point
+        return {path: step.to, offset: point.offset - step.at.offset}
       }
-
-      return {
-        path: [
-          ...step.path.slice(0, -1),
-          {_key: step.newKey},
-          ...point.path.slice(step.path.length),
-        ],
-        offset: point.offset,
-      }
+      return point
     }
 
-    case 'remove.node': {
-      if (pathContains(step.path, point.path)) {
-        return step.nearest === null
-          ? null
-          : shiftIndex(step.nearest, step.path, -1)
+    case 'merge': {
+      if (pathEquals(step.from, point.path)) {
+        return {path: step.at.path, offset: step.at.offset + point.offset}
       }
-
-      return shiftIndex(point, step.path, -1)
-    }
-
-    case 'move.text': {
-      if (!pathEquals(step.from.path, point.path)) {
-        return point
-      }
-
-      const atStart = point.offset === step.from.offset
-      const atEnd = point.offset === step.from.offset + step.from.length
-      const insideRange =
-        step.from.offset < point.offset &&
-        point.offset < step.from.offset + step.from.length
-      const rides =
-        insideRange ||
-        (atStart && affinity !== 'backward') ||
-        (atEnd && affinity !== 'forward')
-
-      if (!rides) {
-        return point
-      }
-
-      return {
-        path: step.to.path,
-        offset: step.to.offset + (point.offset - step.from.offset),
-      }
-    }
-
-    case 'move.node': {
-      if (pathContains(step.from, point.path)) {
+      if (isUnder(step.from, point.path)) {
         return {
-          path: [...step.to, ...point.path.slice(step.from.length)],
+          path: replacePrefix(step.from, step.at.path, point.path),
+          offset: point.offset,
+        }
+      }
+      return point
+    }
+
+    case 'move': {
+      if (isUnder(step.from, point.path)) {
+        return {
+          path: replacePrefix(step.from, step.to, point.path),
           offset: point.offset,
         }
       }
@@ -213,23 +140,22 @@ export function mapPointThroughStep(
 }
 
 /**
- * Map a point through steps. A removed point follows the removal's `nearest`
- * through the remaining steps. Returns `null` when no span remains or the
- * steps are `undefined`.
- * Affinity defaults to forward. Backward affinity stays before insertions.
+ * Map a point through steps, in order. Affinity defaults to `'forward'` and
+ * fallback to `'none'`. Once a point is `null` it stays `null`.
  * @public
  */
 export function mapPoint(
-  steps: ReadonlyArray<Step> | undefined,
+  steps: ReadonlyArray<Step>,
   point: Point,
-  options?: {affinity?: 'forward' | 'backward'},
+  options?: {affinity?: Affinity; fallback?: Fallback},
 ): Point | null {
-  if (steps === undefined) {
-    return null
+  const resolved = {
+    affinity: options?.affinity ?? 'forward',
+    fallback: options?.fallback ?? 'none',
   }
   let current: Point | null = point
   for (const step of steps) {
-    current = mapPointThroughStep(step, current, options)
+    current = mapPointThroughStep(step, current, resolved)
     if (current === null) {
       return null
     }
@@ -237,21 +163,35 @@ export function mapPoint(
   return current
 }
 
-function shiftIndex(point: Point, path: StepPath, count: number): Point {
-  const depth = path.length - 1
-  const index = path[depth]
-  const pointIndex = point.path[depth]
-  if (
-    count === 0 ||
-    typeof index !== 'number' ||
-    typeof pointIndex !== 'number' ||
-    !pathEquals(path.slice(0, depth), point.path.slice(0, depth)) ||
-    pointIndex < index ||
-    (count < 0 && pointIndex === index)
-  ) {
-    return point
+/**
+ * Map a node's path through steps. A path never follows a split, and is
+ * `null` once the node is unset.
+ * @public
+ */
+export function mapPath(steps: ReadonlyArray<Step>, path: Path): Path | null {
+  let current = path
+  for (const step of steps) {
+    switch (step.type) {
+      case 'unset':
+        if (isUnder(step.path, current)) {
+          return null
+        }
+        break
+      case 'merge':
+        if (isUnder(step.from, current)) {
+          current = replacePrefix(step.from, step.at.path, current)
+        }
+        break
+      case 'move':
+        if (isUnder(step.from, current)) {
+          current = replacePrefix(step.from, step.to, current)
+        }
+        break
+      case 'insert.text':
+      case 'remove.text':
+      case 'split':
+        break
+    }
   }
-  const nextPath = [...point.path]
-  nextPath[depth] = pointIndex + count
-  return {path: nextPath, offset: point.offset}
+  return current
 }
