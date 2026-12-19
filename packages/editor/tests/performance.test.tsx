@@ -608,6 +608,63 @@ describe('Performance', () => {
     }, 60_000)
   })
 
+  describe('Pasting', () => {
+    test('Pasting 1000 HTML paragraphs with links in an empty editor', async () => {
+      const {editor} = await createTestEditor({
+        initialValue: [
+          {
+            _type: 'block',
+            _key: 'b0',
+            children: [{_type: 'span', _key: 's0', text: '', marks: []}],
+            markDefs: [],
+            style: 'normal',
+          },
+        ],
+        schemaDefinition: defineSchema({
+          decorators: [{name: 'strong'}, {name: 'em'}],
+          annotations: [
+            {name: 'link', fields: [{name: 'href', type: 'string'}]},
+          ],
+        }),
+      })
+
+      const html = Array.from(
+        {length: 1000},
+        (_, i) =>
+          `<p><strong>Paragraph ${i}</strong> with <a href="https://example.com/${i}">a link</a> and <em>some emphasis</em>.</p>`,
+      ).join('')
+
+      const selection = {
+        anchor: {path: [{_key: 'b0'}, 'children', {_key: 's0'}], offset: 0},
+        focus: {path: [{_key: 'b0'}, 'children', {_key: 's0'}], offset: 0},
+      }
+
+      editor.send({type: 'focus'})
+      editor.send({type: 'select', at: selection})
+
+      const dataTransfer = new DataTransfer()
+      dataTransfer.setData('text/html', html)
+
+      const start = performance.now()
+
+      editor.send({
+        type: 'clipboard.paste',
+        originEvent: {dataTransfer},
+        position: {selection},
+      })
+
+      await vi.waitFor(() => {
+        expect(editor.getSnapshot().context.value.length).toBe(1000)
+      }, RENDER_TIMEOUT)
+
+      const duration = performance.now() - start
+
+      console.warn(
+        `Pasted 1000 HTML paragraphs with links in ${duration.toFixed(2)}ms`,
+      )
+    }, 30_000)
+  })
+
   test('Scenario: Inserting 10 blocks in one event batches the `onChange` calls', async () => {
     const editorEngineRef = React.createRef<PortableTextEditorEngine>()
     let onChangeCount = 0
