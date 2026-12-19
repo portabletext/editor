@@ -1,5 +1,12 @@
 # @portabletext/html
 
+## 2.0.5-next.0
+
+### Patch Changes
+
+- Updated dependencies [[`1dde58b`](https://github.com/portabletext/editor/commit/1dde58bae9333e3838dbcc2e113ac7302ae04439)]:
+  - @portabletext/schema@3.2.0-next.0
+
 ## 2.0.4
 
 ### Patch Changes
