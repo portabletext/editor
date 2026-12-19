@@ -20,6 +20,7 @@ import {getBlockStartPoint} from '../utils/util.get-block-start-point'
 import {getSelectionEndPoint} from '../utils/util.get-selection-end-point'
 import {getSelectionStartPoint} from '../utils/util.get-selection-start-point'
 import {isEqualSelectionPoints} from '../utils/util.is-equal-selection-points'
+import {textBlockNameAt} from '../utils/util.text-block-name-at'
 import {raise} from './behavior.types.action'
 import {defineBehavior} from './behavior.types.behavior'
 
@@ -39,17 +40,21 @@ const breakingAtTheEndOfTextBlock = defineBehavior({
     const focusLevel = focusTextBlock.node.level
 
     if (atTheEndOfBlock) {
-      return {focusListItem, focusLevel}
+      return {
+        focusBlockName: textBlockNameAt(snapshot, focusTextBlock.path),
+        focusListItem,
+        focusLevel,
+      }
     }
 
     return false
   },
   actions: [
-    ({snapshot}, {focusListItem, focusLevel}) => [
+    ({snapshot}, {focusBlockName, focusListItem, focusLevel}) => [
       raise({
         type: 'insert.block',
         block: {
-          _type: snapshot.context.schema.block.name,
+          _type: focusBlockName,
           children: [
             {
               _type: snapshot.context.schema.span.name,
@@ -105,7 +110,13 @@ const breakingAtTheStartOfTextBlock = defineBehavior({
     const atTheStartOfBlock = isAtTheStartOfBlock(focusTextBlock)(snapshot)
 
     if (atTheStartOfBlock) {
-      return {focusAnnotations, focusDecorators, focusListItem, focusLevel}
+      return {
+        focusAnnotations,
+        focusBlockName: textBlockNameAt(snapshot, focusTextBlock.path),
+        focusDecorators,
+        focusListItem,
+        focusLevel,
+      }
     }
 
     return false
@@ -113,12 +124,18 @@ const breakingAtTheStartOfTextBlock = defineBehavior({
   actions: [
     (
       {snapshot},
-      {focusAnnotations, focusDecorators, focusListItem, focusLevel},
+      {
+        focusAnnotations,
+        focusBlockName,
+        focusDecorators,
+        focusListItem,
+        focusLevel,
+      },
     ) => [
       raise({
         type: 'insert.block',
         block: {
-          _type: snapshot.context.schema.block.name,
+          _type: focusBlockName,
           children: [
             {
               _type: snapshot.context.schema.span.name,
@@ -171,11 +188,19 @@ const breakingEntireBlocks = defineBehavior({
     }
 
     const startBlockStartPoint = getBlockStartPoint({
-      context: snapshot.context,
+      context: {
+        schema:
+          getPathSubSchema(snapshot, selectionStartBlock.path) ??
+          snapshot.context.schema,
+      },
       block: selectionStartBlock,
     })
     const endBlockEndPoint = getBlockEndPoint({
-      context: snapshot.context,
+      context: {
+        schema:
+          getPathSubSchema(snapshot, selectionEndBlock.path) ??
+          snapshot.context.schema,
+      },
       block: selectionEndBlock,
     })
 
@@ -194,17 +219,20 @@ const breakingEntireBlocks = defineBehavior({
           selectedBlocks.push(block)
         }
       }
-      return {selectedBlocks}
+      return {
+        selectedBlocks,
+        startBlockName: textBlockNameAt(snapshot, selectionStartBlock.path),
+      }
     }
 
     return false
   },
   actions: [
-    ({snapshot}, {selectedBlocks}) => [
+    ({snapshot}, {selectedBlocks, startBlockName}) => [
       raise({
         type: 'insert.block',
         block: {
-          _type: snapshot.context.schema.block.name,
+          _type: startBlockName,
           children: [
             {
               _type: snapshot.context.schema.span.name,

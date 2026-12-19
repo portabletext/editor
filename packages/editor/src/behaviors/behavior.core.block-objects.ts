@@ -5,7 +5,6 @@ import {
   getLastChild,
   getLeaf,
   getNode,
-  getPathSubSchema,
   getSibling,
 } from '@portabletext/traversal'
 import {defaultKeyboardShortcuts} from '../editor/default-keyboard-shortcuts'
@@ -15,6 +14,7 @@ import {getFocusTextBlock} from '../selectors/selector.get-focus-text-block'
 import {isSelectionCollapsed} from '../selectors/selector.is-selection-collapsed'
 import {isEmptyTextBlock} from '../utils/util.is-empty-text-block'
 import {isListBlock} from '../utils/util.is-list-block'
+import {textBlockNameAt} from '../utils/util.text-block-name-at'
 import {raise} from './behavior.types.action'
 import {defineBehavior} from './behavior.types.behavior'
 
@@ -278,21 +278,6 @@ function acceptsTextBlock(
   path: Parameters<typeof getEnclosingContainer>[1],
 ): boolean {
   return fieldAcceptsTextBlock(getEnclosingContainer(snapshot, path)?.of)
-}
-
-/**
- * The name a text block has beside the block at `path`: the field holding
- * that block decides, so it is the renamed name inside a field that renames
- * the text block and the root block name at the document root.
- */
-function textBlockNameAt(
-  snapshot: Parameters<typeof getPathSubSchema>[0],
-  path: Parameters<typeof getPathSubSchema>[1],
-): string {
-  return (
-    getPathSubSchema(snapshot, path)?.block.name ??
-    snapshot.context.schema.block.name
-  )
 }
 
 const deletingEmptyTextBlockAfterBlockObject = defineBehavior({
