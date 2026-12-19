@@ -1,6 +1,7 @@
 import {defineContainer, defineSchema} from '@portabletext/editor'
 import {NodePlugin} from '@portabletext/editor/plugins'
 import {createTestEditor} from '@portabletext/editor/test/vitest'
+import {createTestKeyGenerator} from '@portabletext/test'
 import {describe, expect, test, vi} from 'vitest'
 import {userEvent} from 'vitest/browser'
 import {MarkdownShortcutsPlugin} from './plugin.markdown-shortcuts'
@@ -325,6 +326,121 @@ describe('Markdown shortcuts and the sub-schema at the focus', () => {
       const selection = editor.getSnapshot().context.selection
       expect(selection?.anchor.offset).toEqual(10)
       expect(selection?.focus.offset).toEqual(10)
+    })
+  })
+
+  test('Scenario: backspace at the start of a renamed text block clears its style', async () => {
+    const schemaDefinition = defineSchema({
+      styles: [{name: 'normal'}, {name: 'h1'}],
+      blockObjects: [
+        {
+          name: 'callout',
+          fields: [
+            {
+              name: 'content',
+              type: 'array',
+              of: [
+                {
+                  type: 'block',
+                  name: 'paragraph',
+                  styles: [{name: 'normal'}, {name: 'h1'}],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    })
+
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const fooBlockKey = keyGenerator()
+    const fooSpanKey = keyGenerator()
+    const barBlockKey = keyGenerator()
+    const barSpanKey = keyGenerator()
+
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition,
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: calloutKey,
+          content: [
+            {
+              _type: 'paragraph',
+              _key: fooBlockKey,
+              children: [
+                {_type: 'span', _key: fooSpanKey, text: 'foo', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+            {
+              _type: 'paragraph',
+              _key: barBlockKey,
+              children: [
+                {_type: 'span', _key: barSpanKey, text: 'bar', marks: []},
+              ],
+              markDefs: [],
+              style: 'h1',
+            },
+          ],
+        },
+      ],
+      children: (
+        <>
+          <NodePlugin
+            nodes={[defineContainer({type: 'callout', arrayField: 'content'})]}
+          />
+          <MarkdownShortcutsPlugin
+            defaultStyle={({context}) => context.schema.styles[0]?.name}
+          />
+        </>
+      ),
+    })
+
+    const point = {
+      path: [
+        {_key: calloutKey},
+        'content',
+        {_key: barBlockKey},
+        'children',
+        {_key: barSpanKey},
+      ],
+      offset: 0,
+    }
+    editor.send({type: 'focus'})
+    editor.send({type: 'select', at: {anchor: point, focus: point}})
+    editor.send({type: 'delete.backward', unit: 'character'})
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: calloutKey,
+          content: [
+            {
+              _type: 'paragraph',
+              _key: fooBlockKey,
+              children: [
+                {_type: 'span', _key: fooSpanKey, text: 'foo', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+            {
+              _type: 'paragraph',
+              _key: barBlockKey,
+              children: [
+                {_type: 'span', _key: barSpanKey, text: 'bar', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ])
     })
   })
 })

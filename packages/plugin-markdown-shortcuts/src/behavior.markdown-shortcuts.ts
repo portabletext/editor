@@ -1,8 +1,12 @@
 import type {EditorContext} from '@portabletext/editor'
 import {defineBehavior, raise} from '@portabletext/editor/behaviors'
 import * as selectors from '@portabletext/editor/selectors'
-import {isEmptyTextBlock, isTextBlock} from '@portabletext/editor/utils'
-import {getPathSubSchema, getSibling} from '@portabletext/traversal'
+import {isSpan} from '@portabletext/editor/utils'
+import {
+  getPathSubSchema,
+  getSibling,
+  getTextBlock,
+} from '@portabletext/traversal'
 
 export type ObjectWithOptionalKey = {
   _type: string
@@ -119,10 +123,15 @@ export function createMarkdownBehaviors(config: MarkdownBehaviorsConfig) {
         direction: 'backward',
       })
 
+      const previousTextBlock = previousSibling
+        ? getTextBlock(snapshot, previousSibling.path)
+        : undefined
+
       const previousSiblingHasTextContent =
-        previousSibling !== undefined &&
-        isTextBlock(snapshot.context, previousSibling.node) &&
-        !isEmptyTextBlock(snapshot.context, previousSibling.node)
+        previousTextBlock !== undefined &&
+        !previousTextBlock.node.children.every(
+          (child) => isSpan(snapshot.context, child) && child.text === '',
+        )
 
       if (previousSibling && !previousSiblingHasTextContent) {
         // An empty or object previous block takes priority over clearing
