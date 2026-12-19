@@ -1,5 +1,8 @@
-import {isTextBlock, isTextBlockNode} from '@portabletext/schema'
-import {getParent, getPathSubSchema} from '@portabletext/traversal'
+import {
+  getParent,
+  getPathSubSchema,
+  getTextBlock,
+} from '@portabletext/traversal'
 import {isSelectionExpanded} from '../selectors'
 import {getFocusBlockObject} from '../selectors/selector.get-focus-block-object'
 import {getFocusInlineObject} from '../selectors/selector.get-focus-inline-object'
@@ -54,29 +57,37 @@ export const abstractSplitBehaviors = [
         return false
       }
 
-      const startBlock = getParent(snapshot, startPoint.path, {
-        match: (node) => isTextBlock({schema: snapshot.context.schema}, node),
-      })
-      const endBlock = getParent(snapshot, endPoint.path, {
-        match: (node) => isTextBlock({schema: snapshot.context.schema}, node),
-      })
+      const startParent = getParent(snapshot, startPoint.path)
+      const endParent = getParent(snapshot, endPoint.path)
+      const startBlock = startParent
+        ? getTextBlock(snapshot, startParent.path)
+        : undefined
+      const endBlock = endParent
+        ? getTextBlock(snapshot, endParent.path)
+        : undefined
 
       if (!startBlock || !endBlock) {
         return false
       }
 
       const startBlockStartPoint = getBlockStartPoint({
-        context: snapshot.context,
+        context: {
+          schema:
+            getPathSubSchema(snapshot, startBlock.path) ??
+            snapshot.context.schema,
+        },
         block: startBlock,
       })
       const endBlockEndPoint = getBlockEndPoint({
-        context: snapshot.context,
+        context: {
+          schema:
+            getPathSubSchema(snapshot, endBlock.path) ??
+            snapshot.context.schema,
+        },
         block: endBlock,
       })
 
       if (
-        isTextBlockNode(snapshot.context, startBlock.node) &&
-        isTextBlockNode(snapshot.context, endBlock.node) &&
         !isEqualSelectionPoints(startPoint, startBlockStartPoint) &&
         !isEqualSelectionPoints(endPoint, endBlockEndPoint)
       ) {
@@ -113,16 +124,16 @@ export const abstractSplitBehaviors = [
         return false
       }
 
-      const blockEndPoint = getBlockEndPoint({
-        context: snapshot.context,
-        block: focusTextBlock,
-      })
-
       const focusSubSchema = getPathSubSchema(snapshot, focusTextBlock.path)
 
       if (!focusSubSchema) {
         return false
       }
+
+      const blockEndPoint = getBlockEndPoint({
+        context: {schema: focusSubSchema},
+        block: focusTextBlock,
+      })
 
       const newTextBlockSelection = {
         anchor: selectionStartPoint,

@@ -1949,6 +1949,542 @@ describe('moving the caret in a container that renames its text block', () => {
   })
 })
 
+describe('splitting a text block in a container that renames its text block', () => {
+  test('Scenario: Enter at the end of a renamed text block adds a renamed text block after it', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const containerKey = keyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: renamedSchemaDefinition,
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: containerKey,
+          content: [
+            {
+              _type: 'paragraph',
+              _key: blockKey,
+              children: [
+                {_type: 'span', _key: spanKey, text: 'foo', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ],
+      children: <NodePlugin nodes={[renamedCalloutContainer]} />,
+    })
+
+    await userEvent.click(locator)
+    const spanPath = [
+      {_key: containerKey},
+      'content',
+      {_key: blockKey},
+      'children',
+      {_key: spanKey},
+    ]
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {path: spanPath, offset: 3},
+        focus: {path: spanPath, offset: 3},
+      },
+    })
+    await userEvent.keyboard('{Enter}')
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: 'k0',
+          content: [
+            {
+              _type: 'paragraph',
+              _key: 'k1',
+              children: [{_type: 'span', _key: 'k2', text: 'foo', marks: []}],
+              markDefs: [],
+              style: 'normal',
+            },
+            {
+              _type: 'paragraph',
+              _key: 'k5',
+              children: [{_type: 'span', _key: 'k6', text: '', marks: []}],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ])
+    })
+  })
+
+  test('Scenario: Enter at the start of a renamed text block adds a renamed text block before it', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const containerKey = keyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: renamedSchemaDefinition,
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: containerKey,
+          content: [
+            {
+              _type: 'paragraph',
+              _key: blockKey,
+              children: [
+                {_type: 'span', _key: spanKey, text: 'foo', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ],
+      children: <NodePlugin nodes={[renamedCalloutContainer]} />,
+    })
+
+    await userEvent.click(locator)
+    const spanPath = [
+      {_key: containerKey},
+      'content',
+      {_key: blockKey},
+      'children',
+      {_key: spanKey},
+    ]
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {path: spanPath, offset: 0},
+        focus: {path: spanPath, offset: 0},
+      },
+    })
+    await userEvent.keyboard('{Enter}')
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: 'k0',
+          content: [
+            {
+              _type: 'paragraph',
+              _key: 'k5',
+              children: [{_type: 'span', _key: 'k6', text: '', marks: []}],
+              markDefs: [],
+              style: 'normal',
+            },
+            {
+              _type: 'paragraph',
+              _key: 'k1',
+              children: [{_type: 'span', _key: 'k2', text: 'foo', marks: []}],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ])
+    })
+  })
+
+  test('Scenario: Enter in the middle of a renamed text block splits its text', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const containerKey = keyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: renamedSchemaDefinition,
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: containerKey,
+          content: [
+            {
+              _type: 'paragraph',
+              _key: blockKey,
+              children: [
+                {_type: 'span', _key: spanKey, text: 'foo', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ],
+      children: <NodePlugin nodes={[renamedCalloutContainer]} />,
+    })
+
+    await userEvent.click(locator)
+    const spanPath = [
+      {_key: containerKey},
+      'content',
+      {_key: blockKey},
+      'children',
+      {_key: spanKey},
+    ]
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {path: spanPath, offset: 1},
+        focus: {path: spanPath, offset: 1},
+      },
+    })
+    await userEvent.keyboard('{Enter}')
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: 'k0',
+          content: [
+            {
+              _type: 'paragraph',
+              _key: 'k1',
+              children: [{_type: 'span', _key: 'k2', text: 'f', marks: []}],
+              markDefs: [],
+              style: 'normal',
+            },
+            {
+              _type: 'paragraph',
+              _key: 'k5',
+              children: [{_type: 'span', _key: 'k2', text: 'oo', marks: []}],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ])
+    })
+  })
+
+  test('Scenario: Enter at the end of a renamed list item adds a renamed list item after it', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const containerKey = keyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: defineSchema({
+        lists: [{name: 'number'}],
+        blockObjects: [
+          {
+            name: 'callout',
+            fields: [
+              {
+                name: 'content',
+                type: 'array',
+                of: [
+                  {type: 'block', name: 'paragraph', lists: [{name: 'number'}]},
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: containerKey,
+          content: [
+            {
+              _type: 'paragraph',
+              _key: blockKey,
+              children: [
+                {_type: 'span', _key: spanKey, text: 'foo', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+              listItem: 'number',
+              level: 1,
+            },
+          ],
+        },
+      ],
+      children: <NodePlugin nodes={[renamedCalloutContainer]} />,
+    })
+
+    await userEvent.click(locator)
+    const spanPath = [
+      {_key: containerKey},
+      'content',
+      {_key: blockKey},
+      'children',
+      {_key: spanKey},
+    ]
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {path: spanPath, offset: 3},
+        focus: {path: spanPath, offset: 3},
+      },
+    })
+    await userEvent.keyboard('{Enter}')
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: 'k0',
+          content: [
+            {
+              _type: 'paragraph',
+              _key: 'k1',
+              children: [{_type: 'span', _key: 'k2', text: 'foo', marks: []}],
+              markDefs: [],
+              style: 'normal',
+              listItem: 'number',
+              level: 1,
+            },
+            {
+              _type: 'paragraph',
+              _key: 'k5',
+              children: [{_type: 'span', _key: 'k6', text: '', marks: []}],
+              markDefs: [],
+              style: 'normal',
+              listItem: 'number',
+              level: 1,
+            },
+          ],
+        },
+      ])
+    })
+  })
+
+  test('Scenario: Enter then Backspace in a renamed text block restores the text', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const containerKey = keyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: renamedSchemaDefinition,
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: containerKey,
+          content: [
+            {
+              _type: 'paragraph',
+              _key: blockKey,
+              children: [
+                {_type: 'span', _key: spanKey, text: 'foo', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ],
+      children: <NodePlugin nodes={[renamedCalloutContainer]} />,
+    })
+
+    await userEvent.click(locator)
+    const spanPath = [
+      {_key: containerKey},
+      'content',
+      {_key: blockKey},
+      'children',
+      {_key: spanKey},
+    ]
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {path: spanPath, offset: 1},
+        focus: {path: spanPath, offset: 1},
+      },
+    })
+    await userEvent.keyboard('{Enter}')
+    await userEvent.keyboard('{Backspace}')
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: 'k0',
+          content: [
+            {
+              _type: 'paragraph',
+              _key: 'k1',
+              children: [{_type: 'span', _key: 'k2', text: 'foo', marks: []}],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ])
+    })
+  })
+
+  test('Scenario: Enter over a selection inside a renamed text block replaces the selection with a split', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const containerKey = keyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: renamedSchemaDefinition,
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: containerKey,
+          content: [
+            {
+              _type: 'paragraph',
+              _key: blockKey,
+              children: [
+                {_type: 'span', _key: spanKey, text: 'foobarbaz', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ],
+      children: <NodePlugin nodes={[renamedCalloutContainer]} />,
+    })
+
+    await userEvent.click(locator)
+    const spanPath = [
+      {_key: containerKey},
+      'content',
+      {_key: blockKey},
+      'children',
+      {_key: spanKey},
+    ]
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {path: spanPath, offset: 3},
+        focus: {path: spanPath, offset: 6},
+      },
+    })
+    await userEvent.keyboard('{Enter}')
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: 'k0',
+          content: [
+            {
+              _type: 'paragraph',
+              _key: 'k1',
+              children: [{_type: 'span', _key: 'k2', text: 'foo', marks: []}],
+              markDefs: [],
+              style: 'normal',
+            },
+            {
+              _type: 'paragraph',
+              _key: 'k5',
+              children: [{_type: 'span', _key: 'k2', text: 'baz', marks: []}],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ])
+    })
+  })
+  test('Scenario: Enter over a selection across two renamed text blocks splits between them', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const containerKey = keyGenerator()
+    const firstBlockKey = keyGenerator()
+    const firstSpanKey = keyGenerator()
+    const secondBlockKey = keyGenerator()
+    const secondSpanKey = keyGenerator()
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: renamedSchemaDefinition,
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: containerKey,
+          content: [
+            {
+              _type: 'paragraph',
+              _key: firstBlockKey,
+              children: [
+                {_type: 'span', _key: firstSpanKey, text: 'foo', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+            {
+              _type: 'paragraph',
+              _key: secondBlockKey,
+              children: [
+                {_type: 'span', _key: secondSpanKey, text: 'bar', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ],
+      children: <NodePlugin nodes={[renamedCalloutContainer]} />,
+    })
+
+    await userEvent.click(locator)
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {
+          path: [
+            {_key: containerKey},
+            'content',
+            {_key: firstBlockKey},
+            'children',
+            {_key: firstSpanKey},
+          ],
+          offset: 1,
+        },
+        focus: {
+          path: [
+            {_key: containerKey},
+            'content',
+            {_key: secondBlockKey},
+            'children',
+            {_key: secondSpanKey},
+          ],
+          offset: 1,
+        },
+      },
+    })
+    await userEvent.keyboard('{Enter}')
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: 'k0',
+          content: [
+            {
+              _type: 'paragraph',
+              _key: 'k1',
+              children: [{_type: 'span', _key: 'k2', text: 'f', marks: []}],
+              markDefs: [],
+              style: 'normal',
+            },
+            {
+              _type: 'paragraph',
+              _key: 'k7',
+              children: [{_type: 'span', _key: 'k2', text: 'ar', marks: []}],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ])
+    })
+  })
+})
+
 function textBlock(blockKey: string, spanKey: string, text: string) {
   return {
     _type: 'block',
