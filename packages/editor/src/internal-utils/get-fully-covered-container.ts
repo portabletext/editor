@@ -1,5 +1,5 @@
 import {isTextBlock} from '@portabletext/schema'
-import {getAncestor, getContainer, getNode} from '@portabletext/traversal'
+import {getAncestor, getContainer} from '@portabletext/traversal'
 import {end as editorEnd} from '../engine/editor/end'
 import {start as editorStart} from '../engine/editor/start'
 import type {Node} from '../engine/interfaces/node'
@@ -12,6 +12,7 @@ import {isBeforePoint} from '../engine/point/is-before-point'
 import {pointEquals} from '../engine/point/point-equals'
 import {rangeEdges} from '../engine/range/range-edges'
 import {acceptsTextBlock} from '../schema/accepts-text-block'
+import {resolveContainerAt} from '../schema/resolve-container-at'
 import type {PortableTextEditorEngine} from '../types/editor-engine'
 import {isValidFieldPoint} from './field-point'
 
@@ -86,7 +87,7 @@ function isFullyCovered(
   if (
     pointEquals(rangeStart, containerStart) &&
     pointEquals(rangeEnd, containerEnd) &&
-    fieldAcceptsTextBlock(editor, node, path)
+    fieldAcceptsTextBlock(editor, path)
   ) {
     return false
   }
@@ -114,20 +115,15 @@ function parentFieldAcceptsTextBlock(
   if (parent.length === 0) {
     return true
   }
-  const parentEntry = getNode(editor.snapshot, parent)
-  if (!parentEntry) {
-    return false
-  }
-  return fieldAcceptsTextBlock(editor, parentEntry.node, parent)
+  return fieldAcceptsTextBlock(editor, parent)
 }
 
 function fieldAcceptsTextBlock(
   editor: PortableTextEditorEngine,
-  node: Node,
-  _path: Path,
+  path: Path,
 ): boolean {
-  const container = editor.containers.get(node._type)
-  if (!container) {
+  const container = resolveContainerAt(editor.snapshot, path)
+  if (!container || !('field' in container)) {
     return false
   }
   return acceptsTextBlock(container.field.of)
