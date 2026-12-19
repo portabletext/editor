@@ -108,12 +108,13 @@ export class HtmlDeserializer {
       blocks
         .filter((block) => isTextBlock({schema: this.schema}, block))
         .forEach((block) => {
+          const usedMarks = new Set(
+            block.children.flatMap((child) => child.marks || []),
+          )
           block.markDefs = block.markDefs || []
           block.markDefs = block.markDefs.concat(
             this._markDefs.filter((def) => {
-              return block.children
-                .flatMap((child) => child.marks || [])
-                .includes(def._key)
+              return usedMarks.has(def._key)
             }),
           )
         })
