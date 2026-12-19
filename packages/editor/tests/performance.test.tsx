@@ -608,6 +608,64 @@ describe('Performance', () => {
     }, 60_000)
   })
 
+  describe('Typing', () => {
+    test('Typing 200 characters at the end of a 1000-block document', async () => {
+      const {editor, locator} = await createTestEditor({
+        schemaDefinition: defineSchema({
+          decorators: [{name: 'strong'}, {name: 'em'}],
+        }),
+        initialValue: Array.from({length: 1000}, (_, blockIndex) => ({
+          _type: 'block',
+          _key: `b${blockIndex}`,
+          children: [
+            {
+              _type: 'span',
+              _key: `s${blockIndex}`,
+              text: `block ${blockIndex}`,
+              marks: [],
+            },
+          ],
+          markDefs: [],
+          style: 'normal',
+        })),
+      })
+
+      await vi.waitFor(() => {
+        expect(locator.getByText('block 999')).toBeInTheDocument()
+      }, RENDER_TIMEOUT)
+
+      const caret = {
+        path: [{_key: 'b999'}, 'children', {_key: 's999'}],
+        offset: 'block 999'.length,
+      }
+
+      editor.send({type: 'focus'})
+      editor.send({type: 'select', at: {anchor: caret, focus: caret}})
+
+      // Only the synchronous `send` is timed: Behavior lookup, guards and the
+      // operation. Rendering happens after `send` returns and is not counted.
+      let duration = 0
+
+      for (let index = 0; index < 200; index++) {
+        const start = performance.now()
+        editor.send({type: 'insert.text', text: 'x'})
+        duration += performance.now() - start
+        await new Promise((resolve) => requestAnimationFrame(resolve))
+      }
+
+      await expect
+        .element(
+          locator.getByText(`block 999${'x'.repeat(200)}`, {exact: true}),
+          {timeout: RENDER_TIMEOUT},
+        )
+        .toBeVisible()
+
+      console.warn(
+        `Sent 200 insert.text events at the end of a 1000-block document in ${duration.toFixed(2)}ms`,
+      )
+    }, 30_000)
+  })
+
   test('Scenario: Inserting 10 blocks in one event batches the `onChange` calls', async () => {
     const editorEngineRef = React.createRef<PortableTextEditorEngine>()
     let onChangeCount = 0
