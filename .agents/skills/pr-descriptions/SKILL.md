@@ -7,18 +7,10 @@ description: How to write pull request descriptions for the Portable Text Editor
 
 ## Process
 
-- **Before `gh pr create`, run the static checks CI runs**, from the worktree
-  being pushed: `pnpm check:format`, `pnpm check:lint`, `pnpm check:types`,
-  `pnpm check:knip` (repo root), plus the affected package's `test:unit`.
-  These are cheap; run them all, every time.
-  A green test run is not a green PR: lint enforces the house assertion
-  style (see the `writing-tests` skill), and `test:unit` and `check:types`
-  typecheck test files where stale API shapes surface.
-- **Browser tests: complement AGENTS.md's per-package baseline.** A
-  contained change may run just its own file (`vitest run --project
-"browser (chromium)" tests/<file>.test.tsx`); a change with general blast
-  radius (engine, selection, input pipeline) runs the package's full
-  `test:browser:chromium`.
+- **Before `gh pr create`, run the checks and tests `AGENTS.md` lists**,
+  from the worktree being pushed. A green test run is not a green PR: lint
+  enforces the house assertion style (see the `writing-tests` skill), and
+  `check:types` typechecks test files where stale API shapes surface.
 - **Always open as draft** (`gh pr create --draft`); a maintainer marks it
   ready and merges. Never `gh pr merge`.
 - Title = the main commit subject (conventional format).

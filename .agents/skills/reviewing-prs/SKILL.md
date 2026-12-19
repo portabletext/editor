@@ -12,7 +12,9 @@ findings. Never restate a rule from memory: memory is how drift starts.
 ## Gather
 
 - `gh pr view <n>` (title, body, draft state) and `gh pr diff <n>`.
-- `git log origin/main..HEAD --format='%h %s'` plus each commit's body.
+- `git log origin/<base>..HEAD --format='%h %s'` plus each commit's body,
+  where `<base>` is the PR's base branch
+  (`gh pr view <n> --json baseRefName`).
 - Bucket the changed files: source, tests, `.changeset/*.md`, docs, config.
 
 ## Route each artifact to its skill
@@ -49,15 +51,15 @@ evidence or produce it:
   commit body records a red run. A review that broke nothing verified
   nothing empirically, and the strongest findings come from watching
   which tests do _not_ notice a broken mechanism.
-- Run the gates the diff touches: `check:types`, `check:lint`,
-  `check:format`, `check:knip`, and the affected package's test suites.
+- Run the root checks and the test files the diff touches, with the
+  commands in `AGENTS.md`.
 - Spot-check "full value" assertions for smuggled partial matchers.
 - A named behavioral change must have a test proving the _new_ behavior;
   an unnamed one found in the diff is a blocker, not a nit.
 - A new walk, guard, path or key helper or plain util in the diff is a
-  duplicate until shown otherwise: search the editor's `src/traversal`,
-  `src/selectors`, `src/utils`, `src/paths` and `@portabletext/schema`
-  for it. An unmarked copy is a should-fix.
+  duplicate until shown otherwise: search the editor's `src/selectors`,
+  `src/utils` and `src/paths`, and the exports of `@portabletext/traversal`
+  and `@portabletext/schema` for it. An unmarked copy is a should-fix.
 
 ## Report
 
