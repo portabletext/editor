@@ -9,10 +9,10 @@ description: How to write tests in the Portable Text Editor monorepo. Use whenev
 
 **Before writing any test, find its existing home.** Always search for an established suite covering the domain (`ls tests/ | grep -i <topic>`, `rg -l <mechanism> tests/`) and read its scenario list before creating a file. The canonical suites are broad (`behavior-api.test.tsx` carries 30+ Behavior contract scenarios); a contract pin belongs next to its siblings, where reviewers and future failures will look for it. A new file is the exception, for a genuinely new domain, not the default. Also check whether the contract is already pinned in a different form before adding it at all.
 
-The file extension is the discriminator, never a `.browser` suffix:
+Each package's `vitest.config.ts` decides which project runs a file, never a `.browser` suffix:
 
-- `*.test.tsx` runs in the browser project (playwright: chromium, firefox, webkit)
-- `*.test.ts` runs in the unit project (node)
+- In most packages, `*.test.tsx` runs in the browser project (playwright: chromium, firefox, webkit) and `*.test.ts` in the unit project (node)
+- The editor runs everything in `tests/`, `gherkin-tests/`, `src/editor/*.test.ts` and `src/plugins/*.test.tsx` in the browser project, whatever the extension
 - `*.test-d.ts` is type-level, using `expectTypeOf` from vitest
 - `gherkin-tests/*.feature` + racejar for behavior specs (`Feature({featureText, stepDefinitions, parameterTypes})`)
 
@@ -82,4 +82,4 @@ When scaffolding a new package, mirror `plugin-paste-link`'s vitest config: a `b
 
 ## Gates before pushing
 
-From the package: `pnpm check:types`, `pnpm test:unit`, `pnpm test:browser` (or `:chromium` while iterating), `pnpm build`. From the repo root: `pnpm check:lint`, `pnpm check:knip`. The unit project fails on "no tests found": a package with only browser tests needs at least one `.test.ts`, which the drift-alarm suite usually provides.
+Run the root checks and the test files you touched, with the commands in `AGENTS.md`. CI runs the full suites. A package whose vitest config has a unit project fails on "no tests found" until that project has at least one test file; the drift-alarm suite usually provides it.

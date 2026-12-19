@@ -4,20 +4,25 @@ Guidance for coding agents working on the Portable Text Editor monorepo.
 
 ## Working in the monorepo
 
-- Packages live in `packages/*`, apps in `apps/*`. Run a package's scripts
-  with `pnpm --filter @portabletext/editor <script>` from the root.
-- A fresh checkout needs `pnpm install`, then
-  `pnpm --filter '<package>...' build` before that package's tests pass.
-- Before pushing, run the root checks CI runs: `pnpm check:format`,
-  `pnpm check:lint`, `pnpm check:types`, `pnpm check:knip`, and the
-  affected package's tests (`test:unit`, `test:browser:chromium`).
-  `pnpm format` and `pnpm lint:fix` fix what their checks flag.
+Packages live in `packages/*`, apps in `apps/*`. After `pnpm install`, build a package's dependencies before running its tests, then run each command from the repo root. For another package, swap in its directory or npm name:
+
+| Task                                  | Command                                                                                        | Time                        |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------- | --------------------------- |
+| Build the editor and its dependencies | `pnpm build:editor`                                                                            | 5 s from turbo's cache      |
+| Build a plugin and its dependencies   | `pnpm turbo build --filter='@portabletext/plugin-markdown-shortcuts...'`                       | 5 s from turbo's cache      |
+| Run one unit test file                | `pnpm --dir packages/editor run test:unit src/priority/priority.sort.test.ts`                  | 6 s                         |
+| Run one test by name                  | `pnpm --dir packages/editor run test:unit src/priority/priority.sort.test.ts -t 'empty array'` | 6 s                         |
+| Run one browser test file             | `pnpm --dir packages/editor run test:browser:chromium tests/event.ready.test.tsx`              | 23 s, 46 s on the first run |
+| Run one package's unit tests          | `pnpm --dir packages/traversal run test:unit`                                                  | 15 s                        |
+| Type check one package                | `pnpm --dir packages/editor run check:types`                                                   | 14 s                        |
+
+Use `pnpm --dir packages/<name> run <script>`, not `pnpm --filter`: a package without the script fails with `ERR_PNPM_NO_SCRIPT`, where `--filter` exits 0 having run nothing. If a browser test file fails with "Failed to fetch dynamically imported module" after you built its dependencies, Vite cached the failed import from an earlier run: delete the package's `node_modules/.vite` and run it again.
+
+Before pushing, run the root checks: `pnpm check:format` (14 s), `pnpm check:lint` (4 s), `pnpm check:types` (133 s, after `pnpm build:editor`) and `pnpm check:knip` (30 s). `pnpm format` and `pnpm lint:fix` fix what their checks flag. Then run the test files you added or changed, and the files that test the code you changed, with the commands above. Leave the full suites to CI, which shards them: a full local Chromium run of the editor takes about an hour.
 
 ## Tests
 
-- The file extension picks the runner: `.test.tsx` runs in the browser
-  project, `.test.ts` in the unit project. Never encode the runner in a
-  suffix like `.browser.test.tsx`.
+- Each package's `vitest.config.ts` decides which project runs a file. In most packages `.test.tsx` runs in the browser and `.test.ts` in the unit project. The editor runs `tests/`, `gherkin-tests/`, `src/editor/*.test.ts` and `src/plugins/*.test.tsx` in the browser, whatever the extension. Never encode the runner in a suffix like `.browser.test.tsx`.
 - Unit tests sit next to the source file they cover in `src/`; browser
   tests live in the package's `tests/` directory.
 - Before creating a test file, look for the existing home: most contracts
@@ -52,10 +57,10 @@ Guidance for coding agents working on the Portable Text Editor monorepo.
 - Use `ReadonlyArray<T>` (or `readonly T[]`), `ReadonlyMap` and `ReadonlySet` for collections that nothing mutates. A parameter or option that the function and its callees only read takes readonly collections, including collections nested in input objects; callers can still pass mutable values. Don't add the `readonly` modifier to scalar or plain object properties: it changes nothing for callers and breaks consumers who assign. Making a collection consumers receive readonly is a breaking change (`feat!`): return values, callback arguments, and any type shared between input and output. No lint rule checks this; review does.
 - Place helper functions below the main functions they serve.
 - Before writing a walk, a node guard, a path or key helper or a plain
-  util, look for the existing one: `src/traversal`, `src/selectors`,
-  `src/utils` and `src/paths` in `packages/editor`, and the exports of
-  `@portabletext/schema` (`getSubSchema`, `isTypedObject`, `isSpan`,
-  `isTextBlock`). A deliberate copy in another package carries a
+  util, look for the existing one: `src/selectors`, `src/utils` and
+  `src/paths` in `packages/editor`, the exports of
+  `@portabletext/traversal`, and the exports of `@portabletext/schema`
+  (`getSubSchema`, `isTypedObject`, `isSpan`, `isTextBlock`). A deliberate copy in another package carries a
   keep-in-sync pointer to its source.
 - Conditional rendering in JSX uses a ternary with an explicit `: null`,
   never `&&`.
@@ -66,7 +71,9 @@ Guidance for coding agents working on the Portable Text Editor monorepo.
   actual mechanism, never the vague intent ("fix: selection bug"):
   `fix: only rewrite the DOM selection when it disagrees with the model`.
 - User-facing changes ship a changeset (`.changeset/*.md`); tests, tooling,
-  and internal refactors do not.
+  and internal refactors do not. Write the file by hand in the format the
+  `changesets` skill gives: `changeset add` prompts for input and fails
+  without a terminal.
 
 ## Cursor Cloud specific instructions
 
