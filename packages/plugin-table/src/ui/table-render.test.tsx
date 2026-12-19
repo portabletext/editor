@@ -3,7 +3,7 @@ import {BehaviorPlugin, NodePlugin} from '@portabletext/editor/plugins'
 import {createTestEditor} from '@portabletext/editor/test/vitest'
 import {createTestKeyGenerator} from '@portabletext/test'
 import {describe, expect, test, vi} from 'vitest'
-import {userEvent} from 'vitest/browser'
+import {page, userEvent} from 'vitest/browser'
 import {tableBehaviors} from '../plugin.table'
 import {TableCell, Table, TableRow} from './table-render'
 
@@ -780,3 +780,143 @@ function focusElement(selector: string) {
     return element!
   })
 }
+
+describe('Feature: Drag Ghost', () => {
+  test('Scenario: the row ghost shows the text of cells whose field renames the text block', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const tableKey = keyGenerator()
+    const rowKey = keyGenerator()
+    const cellKeys = [keyGenerator(), keyGenerator()]
+
+    await createTestEditor({
+      keyGenerator,
+      schemaDefinition: defineSchema({
+        blockObjects: [
+          {
+            name: 'table',
+            fields: [
+              {
+                name: 'rows',
+                type: 'array',
+                of: [
+                  {
+                    type: 'object',
+                    name: 'row',
+                    fields: [
+                      {
+                        name: 'cells',
+                        type: 'array',
+                        of: [
+                          {
+                            type: 'object',
+                            name: 'cell',
+                            fields: [
+                              {
+                                name: 'value',
+                                type: 'array',
+                                of: [{type: 'block', name: 'paragraph'}],
+                              },
+                            ],
+                          },
+                        ],
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+      initialValue: [
+        {
+          _type: 'table',
+          _key: tableKey,
+          rows: [
+            {
+              _type: 'row',
+              _key: rowKey,
+              cells: ['foo', 'bar'].map((text, index) => ({
+                _type: 'cell',
+                _key: cellKeys[index],
+                value: [
+                  {
+                    _type: 'paragraph',
+                    _key: keyGenerator(),
+                    style: 'normal',
+                    markDefs: [],
+                    children: [
+                      {_type: 'span', _key: keyGenerator(), text, marks: []},
+                    ],
+                  },
+                ],
+              })),
+            },
+          ],
+        },
+      ],
+      children: (
+        <>
+          <NodePlugin nodes={[tableContainer]} />
+          <BehaviorPlugin behaviors={tableBehaviors} />
+        </>
+      ),
+    })
+
+    const handle = await vi.waitFor(() => {
+      const element = document.querySelector<HTMLElement>(
+        '[data-pt-plugin-table-handle="row"][data-pt-plugin-table-handle-index="0"]',
+      )
+      expect(element).not.toBeNull()
+      return element!
+    })
+    // The handle captures the pointer, which needs the id of a pointer the
+    // browser knows (Firefox rejects others), so take the real mouse id.
+    const mousePointerId = new Promise<number>((resolve) => {
+      window.addEventListener(
+        'pointerover',
+        (event) => resolve(event.pointerId),
+        {
+          once: true,
+        },
+      )
+    })
+    await userEvent.hover(page.getByText('foo'))
+    const pointerId = await mousePointerId
+    const rect = handle.getBoundingClientRect()
+    const x = rect.left + rect.width / 2
+    const y = rect.top + rect.height / 2
+    handle.dispatchEvent(
+      new PointerEvent('pointerdown', {
+        bubbles: true,
+        button: 0,
+        pointerId,
+        clientX: x,
+        clientY: y,
+      }),
+    )
+    window.dispatchEvent(
+      new PointerEvent('pointermove', {
+        pointerId,
+        clientX: x,
+        clientY: y + 20,
+      }),
+    )
+
+    await vi.waitFor(() => {
+      const ghostCells = Array.from(
+        document.querySelectorAll<HTMLElement>(
+          '[contenteditable="false"][style*="position: fixed"] > div',
+        ),
+      )
+      expect(ghostCells.map((element) => element.textContent)).toEqual([
+        'foo',
+        'bar',
+      ])
+    })
+
+    window.dispatchEvent(
+      new PointerEvent('pointercancel', {pointerId: 1, clientX: x, clientY: y}),
+    )
+  })
+})
