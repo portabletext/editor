@@ -5,6 +5,7 @@ import {
   getEnclosingBlock,
   getEnclosingContainer,
   getLeaf,
+  getPathSubSchema,
   getSibling,
   pathEquals,
   type TraversalSnapshot,
@@ -199,7 +200,10 @@ const breakingOutOfContainer = defineBehavior({
       return false
     }
 
-    if (!isEmptyTextBlock(snapshot.context, focusTextBlock.node)) {
+    const fieldSchema =
+      getPathSubSchema(snapshot, focusTextBlock.path) ?? snapshot.context.schema
+
+    if (!isEmptyTextBlock({schema: fieldSchema}, focusTextBlock.node)) {
       return false
     }
 
@@ -208,7 +212,7 @@ const breakingOutOfContainer = defineBehavior({
     })
     if (
       !previousBlock ||
-      !isEmptyTextBlock(snapshot.context, previousBlock.node)
+      !isEmptyTextBlock({schema: fieldSchema}, previousBlock.node)
     ) {
       return false
     }
