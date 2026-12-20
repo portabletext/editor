@@ -4,7 +4,8 @@ import {defineConfig} from 'vitest/config'
 
 /**
  * The phone-bug hunt, kept apart from `vitest.devices.config.ts` so the regular device tests never
- * run it. Android runs the Japanese canaries and the bug 4 probe, iOS the English canary.
+ * run it. The canaries and the bug 4 probes are small projects of their own. Each iOS sweep project
+ * has at most 12 cases, which keeps one `thumbjar run` well inside thumbjar's time for one attempt.
  */
 export default defineConfig({
   root: fileURLToPath(new URL('.', import.meta.url)),
@@ -18,13 +19,43 @@ export default defineConfig({
         name: 'hunt-android-ja-JP',
         device: 'android',
         keyboard: 'ja-JP',
-        include: ['ja-JP.*.test.ts'],
+        include: ['ja-JP.canaries.test.ts', 'ja-JP.bug4-probe.test.ts'],
+      }),
+      jarProject({
+        name: 'hunt-android-ja-JP-sweep',
+        device: 'android',
+        keyboard: 'ja-JP',
+        include: ['ja-JP.sweep-android.test.ts'],
+      }),
+      jarProject({
+        name: 'hunt-android-en-US-sweep',
+        device: 'android',
+        keyboard: 'en-US',
+        include: ['en-US.sweep-*.test.ts'],
       }),
       jarProject({
         name: 'hunt-ios-en-US',
         device: 'ios',
         keyboard: 'en-US',
-        include: ['en-US.*.test.ts'],
+        include: ['en-US.canaries.test.ts'],
+      }),
+      jarProject({
+        name: 'hunt-ios-en-US-sweep-enter',
+        device: 'ios',
+        keyboard: 'en-US',
+        include: ['en-US.sweep-enter.test.ts'],
+      }),
+      jarProject({
+        name: 'hunt-ios-en-US-sweep-backspace',
+        device: 'ios',
+        keyboard: 'en-US',
+        include: ['en-US.sweep-backspace.test.ts'],
+      }),
+      jarProject({
+        name: 'hunt-ios-ja-JP-sweep',
+        device: 'ios',
+        keyboard: 'ja-JP',
+        include: ['ja-JP.sweep-ios.test.ts'],
       }),
     ],
   },
