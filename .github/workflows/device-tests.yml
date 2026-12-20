@@ -211,7 +211,7 @@ jobs:
         timeout-minutes: 300
         run: |
           case "${{ matrix.keyboard }}" in
-            en-US) projects="hunt-ios-en-US hunt-ios-en-US-sweep-enter hunt-ios-en-US-sweep-backspace" ;;
+            en-US) projects="hunt-ios-en-US hunt-ios-en-US-sweep-enter hunt-ios-en-US-sweep-backspace hunt-ios-en-US-expand-backspace-once hunt-ios-en-US-expand-backspace-twice" ;;
             ja-JP) projects="hunt-ios-ja-JP-sweep" ;;
           esac
           status=0
