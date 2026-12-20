@@ -1,4 +1,4 @@
-import {jar} from 'thumbjar/vitest'
+import {expectPageException, jar} from 'thumbjar/vitest'
 import {expect, inject, test} from 'vitest'
 
 test('Scenario: Typing kyou twice into an empty block', async (context) => {
@@ -98,3 +98,40 @@ undoConversionTest(
     })
   },
 )
+
+// On Android, converting きょう to 今日 while a decoration wraps the reading makes the editor throw
+// `removeChild` as the decoration disappears, and the writer's field breaks. Remove `fails`, and the
+// `expectPageException`, once the conversion completes without a page exception.
+if (inject('editorDevice') === 'android') {
+  test.fails('Scenario: Converting kyou while a decoration wraps the reading', async (context) => {
+    await expectPageException(context, /NotFoundError.*removeChild/)
+      .page('crashFixture', {text: '', decoration: 'きょう'})
+      .thumb.keys('kyou')
+      .pick('今日')
+      .run()
+  })
+} else {
+  test('Scenario: Converting kyou while a decoration wraps the reading', async (context) => {
+    const run = await jar(context)
+      .page('crashFixture', {text: '', decoration: 'きょう'})
+      .thumb.keys('kyou')
+      .pick('今日')
+      .run()
+
+    const caret = {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 2}
+
+    expect(run.text).toEqual('今日')
+    expect(run.state).toEqual({
+      value: [
+        {
+          _type: 'block',
+          _key: 'k0',
+          style: 'normal',
+          markDefs: [],
+          children: [{_type: 'span', _key: 'k1', text: '今日', marks: []}],
+        },
+      ],
+      selection: {anchor: caret, focus: caret, backward: false},
+    })
+  })
+}

@@ -17,6 +17,8 @@ import {createRoot} from 'react-dom/client'
 import {connectJar} from 'thumbjar/page'
 import type {Json} from 'thumbjar/page'
 import {safeParse, safeStringify} from '../../src/internal-utils/safe-json.ts'
+import {parseCrashFixture, useCrashFixture} from './crash-fixture.tsx'
+import type {CrashFixture} from './crash-fixture.tsx'
 
 const schemaDefinition = defineSchema({styles: [{name: 'normal'}]})
 
@@ -28,13 +30,27 @@ type Pending = {resolve: () => void; reject: (error: unknown) => void}
  */
 function App() {
   const [loaded, setLoaded] = useState({text: '', generation: 0})
+  const [crashFixture, setCrashFixture] = useState<CrashFixture>()
   const pending = useRef<Pending | null>(null)
 
   const load = useCallback(
     (text: string) =>
       new Promise<void>((resolve, reject) => {
         pending.current = {resolve, reject}
+        setCrashFixture(undefined)
         setLoaded((current) => ({text, generation: current.generation + 1}))
+      }),
+    [],
+  )
+  const crash = useCallback(
+    (fixture: CrashFixture) =>
+      new Promise<void>((resolve, reject) => {
+        pending.current = {resolve, reject}
+        setCrashFixture(fixture)
+        setLoaded((current) => ({
+          text: fixture.text,
+          generation: current.generation + 1,
+        }))
       }),
     [],
   )
@@ -49,6 +65,8 @@ function App() {
       key={loaded.generation}
       text={loaded.text}
       load={load}
+      crash={crash}
+      crashFixture={crashFixture}
       settle={settle}
     />
   )
@@ -57,6 +75,8 @@ function App() {
 function EditorField(props: {
   text: string
   load: (text: string) => Promise<void>
+  crash: (fixture: CrashFixture) => Promise<void>
+  crashFixture: CrashFixture | undefined
   settle: (focused: Promise<void>) => void
 }) {
   const [keyGenerator] = useState(() => createTestKeyGenerator())
@@ -75,17 +95,25 @@ function EditorField(props: {
     <EditorProvider
       initialConfig={{schemaDefinition, initialValue, keyGenerator}}
     >
-      <Field load={props.load} settle={props.settle} />
+      <Field
+        load={props.load}
+        crash={props.crash}
+        crashFixture={props.crashFixture}
+        settle={props.settle}
+      />
     </EditorProvider>
   )
 }
 
 function Field(props: {
   load: (text: string) => Promise<void>
+  crash: (fixture: CrashFixture) => Promise<void>
+  crashFixture: CrashFixture | undefined
   settle: (focused: Promise<void>) => void
 }) {
-  const {load, settle} = props
+  const {load, crash, settle} = props
   const editor = useEditor()
+  useCrashFixture(editor, props.crashFixture)
   const [field, setField] = useState<HTMLDivElement | null>(null)
 
   useEffect(() => {
@@ -115,6 +143,7 @@ function Field(props: {
           }
           return load(text)
         },
+        crashFixture: (fixture) => crash(parseCrashFixture(fixture)),
         undo: () => {
           editor.send({type: 'history.undo'})
         },
@@ -122,7 +151,7 @@ function Field(props: {
     })
     settle(focusAtEnd(editor, field))
     return disconnect
-  }, [editor, field, load, settle])
+  }, [editor, field, load, crash, settle])
 
   return (
     <PortableTextEditable
