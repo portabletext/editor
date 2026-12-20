@@ -48,3 +48,40 @@ export async function runEnglishCase(
   )
   return ledger.record(label, examine(observed))
 }
+
+export type BackspaceCase = {
+  presses: 1 | 2
+  typeAfter: boolean
+  fixture: 'plain' | 'decoration' | 'custom decorator' | 'remote mark'
+}
+
+/**
+ * Backspace in an empty editor, then optionally a letter. The decoration matches the letter, so it
+ * covers what is typed afterwards. Like the sweep cases, it records the ledger and asserts nothing
+ * about the text.
+ */
+export async function runBackspaceCase(
+  context: TestContext,
+  ledger: ReturnType<typeof createLedger>,
+  label: string,
+  row: BackspaceCase,
+) {
+  const configured = jar(context).page('configure', {
+    mount: 'editor',
+    text: '',
+    decorate: row.fixture === 'decoration' ? 'a' : '',
+    customStrong: row.fixture === 'custom decorator',
+  })
+  const prepared = (
+    row.fixture === 'remote mark'
+      ? configured.page('remote', {operation: 'mark', mark: 'strong'})
+      : configured
+  ).page('settle')
+
+  // The caret is already in the empty block (see `runEnglishCase`), so there is no tap.
+  const deleted = prepared.thumb.backspace(row.presses)
+  const observed = await observe(
+    (row.typeAfter ? deleted.type('a') : deleted).page('settle').run(),
+  )
+  return ledger.record(label, examine(observed))
+}

@@ -25,13 +25,13 @@ export default defineConfig({
         name: 'hunt-android-ja-JP-sweep',
         device: 'android',
         keyboard: 'ja-JP',
-        include: ['ja-JP.sweep-android.test.ts'],
+        include: ['ja-JP.sweep-android.test.ts', 'ja-JP.expand-*.test.ts'],
       }),
       jarProject({
         name: 'hunt-android-en-US-sweep',
         device: 'android',
         keyboard: 'en-US',
-        include: ['en-US.sweep-*.test.ts'],
+        include: ['en-US.sweep-*.test.ts', 'en-US.expand-backspace-*.test.ts'],
       }),
       jarProject({
         name: 'hunt-ios-en-US',
@@ -52,10 +52,25 @@ export default defineConfig({
         include: ['en-US.sweep-backspace.test.ts'],
       }),
       jarProject({
+        name: 'hunt-ios-en-US-expand-backspace-once',
+        device: 'ios',
+        keyboard: 'en-US',
+        include: ['en-US.expand-backspace-once.test.ts'],
+      }),
+      jarProject({
+        name: 'hunt-ios-en-US-expand-backspace-twice',
+        device: 'ios',
+        keyboard: 'en-US',
+        include: [
+          'en-US.expand-backspace-twice.test.ts',
+          'en-US.expand-autocorrect.test.ts',
+        ],
+      }),
+      jarProject({
         name: 'hunt-ios-ja-JP-sweep',
         device: 'ios',
         keyboard: 'ja-JP',
-        include: ['ja-JP.sweep-ios.test.ts'],
+        include: ['ja-JP.sweep-ios.test.ts', 'ja-JP.expand-undo.test.ts'],
       }),
     ],
   },
