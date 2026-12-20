@@ -1,4 +1,5 @@
 import {
+  defineDecorator,
   defineSchema,
   EditorProvider,
   PortableTextEditable,
@@ -21,6 +22,7 @@ import type {Json} from 'thumbjar/page'
 import {safeParse, safeStringify} from '../../src/internal-utils/safe-json.ts'
 
 const schemaDefinition = defineSchema({
+  decorators: [{name: 'strong'}],
   styles: [{name: 'normal'}],
 })
 
@@ -125,6 +127,7 @@ function Field(props: {
           return load(text)
         },
         remote: remoteEdits.apply,
+        customStrong: remoteEdits.enableCustomStrong,
         undo: () => {
           editor.send({type: 'history.undo'})
         },
@@ -142,12 +145,20 @@ function Field(props: {
   )
 }
 
+const customStrongNode = defineDecorator({
+  type: 'strong',
+  render: ({children}) => <strong>{children}</strong>,
+})
+
 /**
  * The `remote` action applies a patch with origin `remote` to the first span of the first block,
  * found by its live key, so it lands in whatever composition is open: no remount, refocus or
  * selection change. `{operation: 'insertText', offset, text}` is a text diff and
  * `{operation: 'setMarks', marks}` sets the span's marks. It resolves once the snapshot shows the
  * patch, and `read` returns a `remoteLog` of each patch with whether a composition was open.
+ *
+ * The `customStrong` action registers a `strong` decorator that renders its own `<strong>` element
+ * around the text, as a studio with a custom decorator renderer does.
  */
 function useRemoteEdits(editor: Editor, field: HTMLElement | null) {
   const composing = useRef(false)
@@ -241,8 +252,11 @@ function useRemoteEdits(editor: Editor, field: HTMLElement | null) {
     () => ({
       apply,
       read: () => (log.current.length > 0 ? {remoteLog: log.current} : {}),
+      enableCustomStrong: () => {
+        editor.registerNode({node: customStrongNode})
+      },
     }),
-    [apply],
+    [apply, editor],
   )
 }
 

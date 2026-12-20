@@ -134,3 +134,37 @@ remoteEditDuringCompositionTest(
     })
   },
 )
+
+// When a collaborator bolds the span the writer is composing in and the field renders
+// `strong` with its own markup, committing the word can insert it twice (foo今日今日). No device
+// run has shown it yet, so this is a plain test: add `fails` on Android if the run shows the
+// duplicate, and remove it once the committed word appears once.
+test('Scenario: Converting a word after a collaborator bolds the span with custom strong markup', async (context) => {
+  const run = await jar(context)
+    .page('load', 'foo')
+    .page('customStrong')
+    .thumb.keys('kyou')
+    .page('remote', {operation: 'setMarks', marks: ['strong']})
+    .thumb.keys('')
+    .pick('今日')
+    .run()
+
+  const caret = {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 5}
+
+  expect(run.text).toEqual('foo今日')
+  expect(run.state).toEqual({
+    value: [
+      {
+        _type: 'block',
+        _key: 'k0',
+        style: 'normal',
+        markDefs: [],
+        children: [
+          {_type: 'span', _key: 'k1', text: 'foo今日', marks: ['strong']},
+        ],
+      },
+    ],
+    selection: {anchor: caret, focus: caret, backward: false},
+    remoteLog: [{operation: 'setMarks', composing: true}],
+  })
+})
