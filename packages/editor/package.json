@@ -121,7 +121,7 @@
     "racejar": "workspace:*",
     "react": "catalog:",
     "react-dom": "catalog:",
-    "thumbjar": "^2.3.0",
+    "thumbjar": "^2.4.0",
     "typescript": "catalog:tooling",
     "vite": "catalog:tooling",
     "vitest": "catalog:tooling",
