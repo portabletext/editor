@@ -222,7 +222,12 @@ function EditorField(props: MountProps) {
   return (
     <PortableTextEditable
       ref={setField}
-      style={{border: '1px solid #888', minHeight: '3em', fontSize: 20}}
+      style={{
+        border: '1px solid #888',
+        minHeight: '3em',
+        fontSize: 20,
+        whiteSpace: 'pre-wrap',
+      }}
     />
   )
 }
@@ -244,7 +249,12 @@ function ControlMount(props: MountProps) {
       ref={setField}
       contentEditable
       suppressContentEditableWarning
-      style={{border: '1px solid #888', minHeight: '3em', fontSize: 20}}
+      style={{
+        border: '1px solid #888',
+        minHeight: '3em',
+        fontSize: 20,
+        whiteSpace: 'pre-wrap',
+      }}
     />
   )
 }
@@ -479,6 +489,7 @@ function createEditorMount(editor: Editor, field: HTMLElement): Mount {
 /**
  * The control has no model, no decorations and no remote patches: it is the browser's own field
  * taking the same keyboard steps, so a finding on it is the keyboard or the oracle, not the editor.
+ * Its only remote edit is a text insert straight into the DOM at the start of the first text node.
  */
 function createControlMount(field: HTMLElement): Mount {
   return {
@@ -511,16 +522,29 @@ function createControlMount(field: HTMLElement): Mount {
       field.focus()
       document.execCommand('redo')
     },
-    remote: (operation) => {
+    remote: (operation, text, place) => {
+      const textNode = place === 'start' ? firstTextNode(field) : null
+      if (operation === 'insert' && textNode !== null) {
+        textNode.insertData(0, text)
+      }
+      const applied = operation === 'insert' && textNode !== null
       store.remoteLog.push({
         operation,
-        applied: false,
+        applied,
         composing: store.composingText !== null,
         compositionText: store.composingText,
-        detail: 'the control has no model to patch',
+        detail: applied
+          ? `inserted ${safeStringify(text)} at offset 0 of the first text node`
+          : 'the control has no model to patch',
       })
     },
   }
+}
+
+function firstTextNode(field: HTMLElement): Text | null {
+  const walker = document.createTreeWalker(field, NodeFilter.SHOW_TEXT)
+  const node = walker.nextNode()
+  return node instanceof Text ? node : null
 }
 
 function describe(

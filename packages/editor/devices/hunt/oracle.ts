@@ -398,28 +398,6 @@ function checkIntent(observed: Observed, result: CheckResult) {
       })
       continue
     }
-    const insertParagraph = step.events.some(
-      (event) =>
-        event.type === 'beforeinput' && event.inputType === 'insertParagraph',
-    )
-    if (!insertParagraph) {
-      result.skips.push({
-        check: 'intent-vs-effect',
-        reason: `Enter step ${index} did not fire beforeinput insertParagraph`,
-      })
-      continue
-    }
-    const shiftKeydown = step.events.some(
-      (event) => event.type === 'keydown' && event.key === 'Shift',
-    )
-    if (shiftKeydown) {
-      result.skips.push({
-        check: 'intent-vs-effect',
-        reason: `Enter step ${index} came with a Shift keydown, so a soft break is allowed`,
-      })
-      continue
-    }
-
     result.ran.push('intent-vs-effect')
     const blocksBefore = blocksOf(before).length
     const blocksAfter = blocksOf(after).length
@@ -427,14 +405,15 @@ function checkIntent(observed: Observed, result: CheckResult) {
       result.findings.push({
         kind: 'intent-vs-effect',
         detail:
-          'insertParagraph without a Shift keydown did not add exactly one block',
+          'Return tapped without a held Shift did not add exactly one block',
         evidence: {
           blocksBefore,
           blocksAfter,
           softBreaksBefore: softBreaksOf(before),
           softBreaksAfter: softBreaksOf(after),
-          keydownShiftKey: step.events.find((event) => event.type === 'keydown')
-            ?.shiftKey,
+          enterKeydownShiftKey: step.events.find(
+            (event) => event.type === 'keydown' && event.key === 'Enter',
+          )?.shiftKey,
         },
       })
     }
