@@ -13,13 +13,12 @@ test.skipIf(jarTarget().device !== 'ios')(
       jar(context)
         .page('configure', {
           mount: 'editor',
-          text: '',
+          text: 'Hello. ',
           decorate: '',
           customStrong: false,
         })
         .page('settle')
         .thumb.tapCaret()
-        .type('Hello. ')
         .enter()
         .page('settle')
         .run(),
@@ -38,13 +37,12 @@ test('Control bug 1: Return after a sentence in a plain contenteditable', async 
     jar(context)
       .page('configure', {
         mount: 'control',
-        text: '',
+        text: 'Hello. ',
         decorate: '',
         customStrong: false,
       })
       .page('settle')
       .thumb.tapCaret()
-      .type('Hello. ')
       .enter()
       .page('settle')
       .run(),

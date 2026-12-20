@@ -4,10 +4,13 @@ import {createLedger, describeConversion, examine, observe} from './oracle.ts'
 
 const ledger = createLedger('ja-JP.bug4-probe')
 
+const onAndroid = jarTarget().device === 'android'
+
 // Bug 4: a remote edit inside the reading being composed stops Gboard from converting the whole
-// reading. This records whether `keys('')` after a page step can still pick the whole word. It does
-// not judge the outcome: both answers settle whether "convert after a page step" is reachable.
-test.skipIf(jarTarget().device !== 'android')(
+// reading. The probe records whether `keys('')` after a page step can still pick the whole word.
+// Not offered is bug 4's own symptom, not proof that the step cannot be reached: the control below
+// makes the same steps with the remote edit outside the word.
+test.skipIf(!onAndroid)(
   'Probe bug 4: converting the reading after a remote edit inside it',
   async (context) => {
     const observed = await observe(
@@ -20,7 +23,7 @@ test.skipIf(jarTarget().device !== 'android')(
         })
         .page('settle')
         .thumb.keys('kyou')
-        .page('remote', {operation: 'insert', text: 'X'})
+        .page('remote', {operation: 'insert', text: 'X', place: 'composition'})
         .thumb.keys('')
         .pick('今日')
         .page('settle')
@@ -36,5 +39,39 @@ test.skipIf(jarTarget().device !== 'android')(
 
     expect(['offered', 'not-offered']).toContain(conversion.outcome)
     expect(record.ran).toContain('page-exception')
+  },
+)
+
+// Offered here means converting after a page step is reachable, so a probe that was not offered
+// reproduced bug 4. Not offered here means the step is unreachable and the probe says nothing.
+test.skipIf(!onAndroid)(
+  'Control bug 4: converting the reading after a remote edit outside it',
+  async (context) => {
+    const observed = await observe(
+      jar(context)
+        .page('configure', {
+          mount: 'editor',
+          text: 'foo',
+          decorate: '',
+          customStrong: false,
+        })
+        .page('settle')
+        .thumb.keys('kyou')
+        .page('remote', {operation: 'insert', text: 'X', place: 'start'})
+        .thumb.keys('')
+        .pick('今日')
+        .page('settle')
+        .run(),
+    )
+
+    const conversion = describeConversion(observed)
+    ledger.note('bug 4 control', {
+      conversion: conversion.outcome,
+      message: conversion.message,
+    })
+    const record = ledger.record('bug 4 control', examine(observed))
+
+    expect(conversion.outcome).toEqual('offered')
+    expect(record.findings).toEqual([])
   },
 )

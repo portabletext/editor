@@ -88,8 +88,15 @@ type Mount = {
   focus: () => Promise<void>
   undo: () => void
   redo: () => void
-  remote: (operation: 'none' | 'mark' | 'insert', text: string) => void
+  remote: (
+    operation: 'none' | 'mark' | 'insert',
+    text: string,
+    place: RemotePlace,
+  ) => void
 }
+
+/** Where a remote insert lands: inside the word being composed, or at the start of the span. */
+type RemotePlace = 'composition' | 'start'
 
 type Pending = {resolve: () => void; reject: (error: unknown) => void}
 
@@ -296,8 +303,8 @@ function useConnect(
         remote: (args) => {
           store.lastAction = 'remote'
           store.settled = false
-          const {operation, text} = parseRemote(args)
-          mount.remote(operation, text)
+          const {operation, text, place} = parseRemote(args)
+          mount.remote(operation, text, place)
         },
       },
     })
@@ -415,7 +422,7 @@ function createEditorMount(editor: Editor, field: HTMLElement): Mount {
     redo: () => {
       editor.send({type: 'history.redo'})
     },
-    remote: (operation, text) => {
+    remote: (operation, text, place) => {
       const {context} = editor.getSnapshot()
       const block = context.value.at(0)
       const span =
@@ -440,9 +447,11 @@ function createEditorMount(editor: Editor, field: HTMLElement): Mount {
         detail = 'set marks to strong on the first span'
       } else if (operation === 'insert') {
         const offset =
-          composingText === null
-            ? span.text.length
-            : Math.max(0, span.text.length - composingText.length + 1)
+          place === 'start'
+            ? 0
+            : composingText === null
+              ? span.text.length
+              : Math.max(0, span.text.length - composingText.length + 1)
         const next = `${span.text.slice(0, offset)}${text}${span.text.slice(offset)}`
         patches.push({
           type: 'diffMatchPatch',
@@ -706,6 +715,7 @@ function parseConfig(args: Json): Config {
 function parseRemote(args: Json): {
   operation: 'none' | 'mark' | 'insert'
   text: string
+  place: RemotePlace
 } {
   if (
     !isJsonObject(args) ||
@@ -718,6 +728,7 @@ function parseRemote(args: Json): {
   return {
     operation: args.operation,
     text: typeof args.text === 'string' ? args.text : '',
+    place: args.place === 'start' ? 'start' : 'composition',
   }
 }
 

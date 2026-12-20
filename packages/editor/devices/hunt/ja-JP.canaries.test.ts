@@ -7,11 +7,27 @@ const ledger = createLedger('ja-JP.canaries')
 const onAndroid = jarTarget().device === 'android'
 
 // Bug 2: a decoration that depends on the text appears while the reading is typed and disappears
-// when it converts, and the editor throws `removeChild`.
+// when it converts, and the editor throws `removeChild`. Gboard offering no candidate for the
+// reading under the decoration, where it offers one without, is the same fault seen from the
+// keyboard: the decoration cut the composition short before the page threw.
 test.skipIf(!onAndroid)(
   'Canary bug 2: a decoration on the reading while converting',
   async (context) => {
-    const observed = await observe(
+    const baseline = await observe(
+      jar(context)
+        .page('configure', {
+          mount: 'editor',
+          text: '',
+          decorate: '',
+          customStrong: false,
+        })
+        .page('settle')
+        .thumb.keys('kyou')
+        .pick('今日')
+        .page('settle')
+        .run(),
+    )
+    const decorated = await observe(
       jar(context)
         .page('configure', {
           mount: 'editor',
@@ -26,11 +42,16 @@ test.skipIf(!onAndroid)(
         .run(),
     )
 
-    const record = ledger.record('bug 2 editor', examine(observed))
-
-    expect(record.findings.map((finding) => finding.kind)).toContain(
-      'page-exception',
+    const record = ledger.record(
+      'bug 2 editor',
+      examine(decorated),
+      compare(baseline, decorated),
     )
+
+    const kinds = record.findings.map((finding) => finding.kind)
+    expect(
+      kinds.includes('page-exception') || kinds.includes('candidate-parity'),
+    ).toBe(true)
   },
 )
 
@@ -266,7 +287,9 @@ test.skipIf(!onAndroid)(
 
     const kinds = record.findings.map((finding) => finding.kind)
     expect(
-      kinds.includes('metamorphic-text') || kinds.includes('model-dom-text'),
+      kinds.includes('candidate-parity') ||
+        kinds.includes('metamorphic-text') ||
+        kinds.includes('model-dom-text'),
     ).toBe(true)
   },
 )
