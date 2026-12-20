@@ -98,3 +98,26 @@ undoConversionTest(
     })
   },
 )
+
+// After typing a word, tapping into the text and typing another word there, one Undo should take back
+// only the second word. On Android the composition may merge with the earlier typing, so Undo takes
+// back more. Both words are committed as typed, so Undo after a conversion cannot make this fail.
+// Device evidence must confirm the `fails` split; remove `fails` once Undo takes back only the second word.
+const undoAfterCaretTapTest =
+  inject('editorDevice') === 'android' ? test.fails : test
+
+undoAfterCaretTapTest(
+  'Scenario: Undoing a word typed after tapping into earlier text',
+  async (context) => {
+    const run = await jar(context)
+      .thumb.keys('kyou')
+      .enter()
+      .tap(0)
+      .keys('ashita')
+      .enter()
+      .page('undo')
+      .run()
+
+    expect(run.text).toEqual('きょう')
+  },
+)
