@@ -30,7 +30,11 @@
         "vitest.devices.config.ts",
         "devices/vite.config.ts",
         "devices/page/main.tsx",
-        "devices/*.test.ts"
+        "devices/*.test.ts",
+        "devices/hunt/vite.config.ts",
+        "devices/hunt/vitest.hunt.config.ts",
+        "devices/hunt/page/main.tsx",
+        "devices/hunt/*.test.ts"
       ],
       "ignoreDependencies": [
         "oxc-transform-react",

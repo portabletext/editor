@@ -66,6 +66,7 @@
   "scripts": {
     "build": "pkg-utils build --strict --check",
     "build:devices": "vite build --config devices/vite.config.ts",
+    "build:hunt": "vite build --config devices/hunt/vite.config.ts",
     "check:types": "tsc && tsc --project devices/tsconfig.json",
     "check:types:watch": "tsc --watch",
     "clean": "del .turbo && del lib && del node_modules",

@@ -17,6 +17,7 @@
     "page",
     "*.test.ts",
     "vite.config.ts",
-    "../vitest.devices.config.ts"
+    "../vitest.devices.config.ts",
+    "hunt"
   ]
 }
