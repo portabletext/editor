@@ -98,3 +98,39 @@ undoConversionTest(
     })
   },
 )
+
+// On Android, when a collaborator edits the text the writer is composing in, Gboard can no longer
+// convert the whole word: the candidate 今日 for きょう is not offered, so the conversion fails.
+// Remove `fails` once the whole reading converts after a remote edit.
+const remoteEditDuringCompositionTest =
+  inject('editorDevice') === 'android' ? test.fails : test
+
+remoteEditDuringCompositionTest(
+  'Scenario: Converting a word after a collaborator edits the text before it',
+  async (context) => {
+    const run = await jar(context)
+      .page('load', 'foo')
+      .thumb.keys('kyou')
+      .page('remote', {operation: 'insertText', offset: 0, text: 'X'})
+      .thumb.keys('')
+      .pick('今日')
+      .run()
+
+    const caret = {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 6}
+
+    expect(run.text).toEqual('Xfoo今日')
+    expect(run.state).toEqual({
+      value: [
+        {
+          _type: 'block',
+          _key: 'k0',
+          style: 'normal',
+          markDefs: [],
+          children: [{_type: 'span', _key: 'k1', text: 'Xfoo今日', marks: []}],
+        },
+      ],
+      selection: {anchor: caret, focus: caret, backward: false},
+      remoteLog: [{operation: 'insertText', composing: true}],
+    })
+  },
+)
