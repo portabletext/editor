@@ -86,24 +86,21 @@ jobs:
           node-version: 24
 
       - name: Install project dependencies
-        if: inputs.hunt != true || matrix.keyboard == 'ja-JP'
         timeout-minutes: 8
         run: pnpm install
 
       - name: Build the test page
-        if: inputs.hunt != true || matrix.keyboard == 'ja-JP'
         timeout-minutes: 10
         run: |
           pnpm exec turbo build --filter='@portabletext/editor...'
           pnpm --filter @portabletext/editor build:devices
 
       - name: Build the hunt page
-        if: inputs.hunt == true && matrix.keyboard == 'ja-JP'
+        if: inputs.hunt == true
         timeout-minutes: 5
         run: pnpm --filter @portabletext/editor build:hunt
 
       - name: Set up Android
-        if: inputs.hunt != true || matrix.keyboard == 'ja-JP'
         working-directory: packages/editor
         timeout-minutes: 128
         run: pnpm exec thumbjar setup android --with-kvm
@@ -122,20 +119,22 @@ jobs:
           --project android-${{ matrix.keyboard }}
 
       - name: Run the hunt on Android
-        if: inputs.hunt == true && matrix.keyboard == 'ja-JP'
+        if: inputs.hunt == true
         working-directory: packages/editor
-        timeout-minutes: 200
-        run: >-
-          pnpm exec thumbjar run
-          --device android
-          --keyboard ja-JP
-          --page devices/hunt/dist/index.html
-          -- pnpm exec vitest run
-          --config devices/hunt/vitest.hunt.config.ts
-          --project hunt-android-ja-JP
+        timeout-minutes: 300
+        run: |
+          case "${{ matrix.keyboard }}" in
+            ja-JP) projects="hunt-android-ja-JP hunt-android-ja-JP-sweep" ;;
+            en-US) projects="hunt-android-en-US-sweep" ;;
+          esac
+          status=0
+          for project in $projects; do
+            pnpm exec thumbjar run --device android --keyboard ${{ matrix.keyboard }} --page devices/hunt/dist/index.html -- pnpm exec vitest run --config devices/hunt/vitest.hunt.config.ts --project "$project" || status=1
+          done
+          exit $status
 
       - name: Upload diagnostics
-        if: always() && (inputs.hunt != true || matrix.keyboard == 'ja-JP')
+        if: always()
         timeout-minutes: 5
         uses: actions/upload-artifact@v7
         with:
@@ -167,7 +166,6 @@ jobs:
           node-version: 24
 
       - name: Select Xcode 16.4
-        if: inputs.hunt != true || matrix.keyboard == 'en-US'
         timeout-minutes: 3
         run: |
           sudo xcode-select -s /Applications/Xcode_16.4.app/Contents/Developer
@@ -175,24 +173,21 @@ jobs:
           xcrun simctl list runtimes available
 
       - name: Install project dependencies
-        if: inputs.hunt != true || matrix.keyboard == 'en-US'
         timeout-minutes: 8
         run: pnpm install
 
       - name: Build the test page
-        if: inputs.hunt != true || matrix.keyboard == 'en-US'
         timeout-minutes: 10
         run: |
           pnpm exec turbo build --filter='@portabletext/editor...'
           pnpm --filter @portabletext/editor build:devices
 
       - name: Build the hunt page
-        if: inputs.hunt == true && matrix.keyboard == 'en-US'
+        if: inputs.hunt == true
         timeout-minutes: 5
         run: pnpm --filter @portabletext/editor build:hunt
 
       - name: Set up iOS
-        if: inputs.hunt != true || matrix.keyboard == 'en-US'
         working-directory: packages/editor
         timeout-minutes: 117
         run: pnpm exec thumbjar setup ios
@@ -211,20 +206,22 @@ jobs:
           --project ios-${{ matrix.keyboard }}
 
       - name: Run the hunt on iOS
-        if: inputs.hunt == true && matrix.keyboard == 'en-US'
+        if: inputs.hunt == true
         working-directory: packages/editor
-        timeout-minutes: 200
-        run: >-
-          pnpm exec thumbjar run
-          --device ios
-          --keyboard en-US
-          --page devices/hunt/dist/index.html
-          -- pnpm exec vitest run
-          --config devices/hunt/vitest.hunt.config.ts
-          --project hunt-ios-en-US
+        timeout-minutes: 300
+        run: |
+          case "${{ matrix.keyboard }}" in
+            en-US) projects="hunt-ios-en-US hunt-ios-en-US-sweep-enter hunt-ios-en-US-sweep-backspace" ;;
+            ja-JP) projects="hunt-ios-ja-JP-sweep" ;;
+          esac
+          status=0
+          for project in $projects; do
+            pnpm exec thumbjar run --device ios --keyboard ${{ matrix.keyboard }} --page devices/hunt/dist/index.html -- pnpm exec vitest run --config devices/hunt/vitest.hunt.config.ts --project "$project" || status=1
+          done
+          exit $status
 
       - name: Upload diagnostics
-        if: always() && (inputs.hunt != true || matrix.keyboard == 'en-US')
+        if: always()
         timeout-minutes: 5
         uses: actions/upload-artifact@v7
         with:
