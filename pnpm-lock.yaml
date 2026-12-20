@@ -779,8 +779,8 @@ importers:
         specifier: 'catalog:'
         version: 19.3.1(react@19.3.1)
       thumbjar:
-        specifier: ^2.3.0
-        version: 2.3.0(vitest@5.0.5)(webdriverio@9.33.1)
+        specifier: ^2.4.0
+        version: 2.4.0(vitest@5.0.5)(webdriverio@9.33.1)
       typescript:
         specifier: catalog:tooling
         version: 7.0.2
@@ -10986,8 +10986,8 @@ packages:
   through2@4.0.2:
     resolution: {integrity: sha512-iOqSav00cVxEEICeD7TjLB1sueEL+81Wpzp2bY17uZjZN0pWZPuo4suZ/61VujxmqSGFfgOcNuTZ85QJwNZQpw==}
 
-  thumbjar@2.3.0:
-    resolution: {integrity: sha512-7iNVXPbC7Cdbzywktl+kj/mjPq+cwqioJ5FwjGFoHxIbbKuQ8LHBy42WuyU0gOQX3KA+50KoooEuvu/GdRtTBQ==}
+  thumbjar@2.4.0:
+    resolution: {integrity: sha512-ufbRg9teXEIpIzkEgHVa2KT6V3XkDC7ApRhLuJIIrfFIoAKKev7Nt+6+MJVmDJds/uXf45Ek11f7sxPPabKqQA==}
     engines: {node: '>=24'}
     hasBin: true
     peerDependencies:
@@ -22736,7 +22736,7 @@ snapshots:
     dependencies:
       readable-stream: 3.6.2
 
-  thumbjar@2.3.0(vitest@5.0.5)(webdriverio@9.33.1):
+  thumbjar@2.4.0(vitest@5.0.5)(webdriverio@9.33.1):
     optionalDependencies:
       vitest: 5.0.5(@types/node@24.12.2)(@vitest/browser-playwright@5.0.5)(@vitest/coverage-istanbul@5.0.5)(@vitest/coverage-v8@5.0.5)(@vitest/ui@5.0.5)(jsdom@27.2.0)(vite@8.3.8(@types/node@24.12.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.44.1)(tsx@4.23.12)(yaml@2.9.1))
       webdriverio: 9.33.1
