@@ -54,3 +54,32 @@ enterTest(
     })
   },
 )
+
+// A Behavior that answers Enter in a block holding only a dash and a space by deleting those two
+// characters is reported to crash Android with `removeChild` (#2275). It did not reproduce on a
+// device on next, so this stays a plain test: the writer ends up in one empty block. If it goes
+// red with a page exception, make it `test.fails` with `expectPageException(context,
+// /NotFoundError.*removeChild/)`, and remove that once Enter no longer crashes.
+test('Scenario: Pressing Enter after a dash and space where a Behavior deletes them', async (context) => {
+  const run = await jar(context)
+    .page('crashFixture', {text: '', deleteDashSpaceOnBreak: true})
+    .thumb.type('- ')
+    .enter()
+    .run()
+
+  const caret = {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 0}
+
+  expect(run.text).toEqual('')
+  expect(run.state).toEqual({
+    value: [
+      {
+        _type: 'block',
+        _key: 'k0',
+        style: 'normal',
+        markDefs: [],
+        children: [{_type: 'span', _key: 'k1', text: '', marks: []}],
+      },
+    ],
+    selection: {anchor: caret, focus: caret, backward: false},
+  })
+})

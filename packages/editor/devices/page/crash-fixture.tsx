@@ -4,6 +4,8 @@ import type {
   DecorationRegistration,
   Editor,
 } from '@portabletext/editor'
+import {defineBehavior, raise} from '@portabletext/editor/behaviors'
+import {getFocusTextBlock} from '@portabletext/editor/selectors'
 import {isSpan, isTextBlock} from '@portabletext/editor/utils'
 import {useEffect, useRef} from 'react'
 
@@ -11,6 +13,8 @@ export type CrashFixture = {
   text: string
   /** Wraps every occurrence of this text in a decoration, recomputed on every value change. */
   decoration?: string
+  /** Answers Enter in a block holding only `- ` by deleting those two characters. */
+  deleteDashSpaceOnBreak?: boolean
 }
 
 export function parseCrashFixture(value: unknown): CrashFixture {
@@ -20,17 +24,27 @@ export function parseCrashFixture(value: unknown): CrashFixture {
     !('text' in value) ||
     typeof value.text !== 'string'
   ) {
-    throw new Error('crashFixture requires {text, decoration?}')
+    throw new Error(
+      'crashFixture requires {text, decoration?, deleteDashSpaceOnBreak?}',
+    )
   }
   const decoration = 'decoration' in value ? value.decoration : undefined
-  if (decoration !== undefined && typeof decoration !== 'string') {
-    throw new Error('crashFixture requires {text, decoration?}')
+  const deleteDashSpaceOnBreak =
+    'deleteDashSpaceOnBreak' in value ? value.deleteDashSpaceOnBreak : undefined
+  if (
+    (decoration !== undefined && typeof decoration !== 'string') ||
+    (deleteDashSpaceOnBreak !== undefined &&
+      typeof deleteDashSpaceOnBreak !== 'boolean')
+  ) {
+    throw new Error(
+      'crashFixture requires {text, decoration?, deleteDashSpaceOnBreak?}',
+    )
   }
-  return {text: value.text, decoration}
+  return {text: value.text, decoration, deleteDashSpaceOnBreak}
 }
 
 /**
- * Registers the decoration a `crashFixture` asks for. The decoration follows the
+ * Registers the decoration and the Behavior a `crashFixture` asks for. The decoration follows the
  * text on every value change, so it appears and disappears while the writer types.
  */
 export function useCrashFixture(
@@ -84,4 +98,37 @@ export function useCrashFixture(
     }
     registration.current?.update(decorations)
   }, [match, context])
+
+  const deleteDashSpaceOnBreak = fixture?.deleteDashSpaceOnBreak === true
+  useEffect(() => {
+    if (!deleteDashSpaceOnBreak) {
+      return undefined
+    }
+    return editor.registerBehavior({
+      behavior: defineBehavior({
+        on: 'insert.break',
+        guard: ({snapshot}) => {
+          const focusTextBlock = getFocusTextBlock(snapshot)
+          if (!focusTextBlock) {
+            return false
+          }
+          const text = focusTextBlock.node.children
+            .map((child) => (isSpan(snapshot.context, child) ? child.text : ''))
+            .join('')
+          return text === '- ' ? {focusTextBlock} : false
+        },
+        actions: [
+          (_, {focusTextBlock}) => [
+            raise({
+              type: 'delete.text',
+              at: {
+                anchor: {path: focusTextBlock.path, offset: 0},
+                focus: {path: focusTextBlock.path, offset: 2},
+              },
+            }),
+          ],
+        ],
+      }),
+    })
+  }, [editor, deleteDashSpaceOnBreak])
 }
