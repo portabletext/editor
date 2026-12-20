@@ -178,6 +178,24 @@ export function compare(baseline: Observed, variant: Observed): CheckResult {
 /**
  * For a probe that records whether a conversion was offered rather than judging it.
  */
+/**
+ * `compare` limited to candidate parity, for a variant whose text legitimately differs from its
+ * baseline, such as a remote text insert.
+ */
+export function candidateParity(
+  baseline: Observed,
+  variant: Observed,
+): CheckResult {
+  const full = compare(baseline, variant)
+  return {
+    ran: full.ran.filter((check) => check === 'candidate-parity'),
+    findings: full.findings.filter(
+      (finding) => finding.kind === 'candidate-parity',
+    ),
+    skips: full.skips.filter((skip) => skip.check === 'candidate-parity'),
+  }
+}
+
 export function describeConversion(observed: Observed): {
   outcome: 'offered' | 'not-offered'
   message: string | null

@@ -169,6 +169,12 @@ function CrashedField() {
           store.lastAction = 'settle'
           store.settled = true
         },
+        undo: () => {
+          store.lastAction = 'undo'
+        },
+        redo: () => {
+          store.lastAction = 'redo'
+        },
       },
     })
   }, [field])
