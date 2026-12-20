@@ -359,11 +359,14 @@ const clearListOnEnter = defineBehavior({
     const selectionCollapsed = isSelectionCollapsed(snapshot)
     const focusListBlock = getFocusListBlock(snapshot)
 
-    if (
-      !selectionCollapsed ||
-      !focusListBlock ||
-      !isEmptyTextBlock(snapshot.context, focusListBlock.node)
-    ) {
+    if (!selectionCollapsed || !focusListBlock) {
+      return false
+    }
+
+    const listSchema =
+      getPathSubSchema(snapshot, focusListBlock.path) ?? snapshot.context.schema
+
+    if (!isEmptyTextBlock({schema: listSchema}, focusListBlock.node)) {
       return false
     }
 

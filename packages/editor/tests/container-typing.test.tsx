@@ -1291,6 +1291,96 @@ describe('toggling block props off in a container that renames its text block', 
   })
 })
 
+describe('Enter in an empty text block in a container that renames its text block', () => {
+  test('Scenario: Enter in an empty renamed list item clears the list', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const containerKey = keyGenerator()
+    const firstBlockKey = keyGenerator()
+    const firstSpanKey = keyGenerator()
+    const secondBlockKey = keyGenerator()
+    const secondSpanKey = keyGenerator()
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: renamedStyledSchemaDefinition,
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: containerKey,
+          content: [
+            {
+              _type: 'paragraph',
+              _key: firstBlockKey,
+              children: [
+                {_type: 'span', _key: firstSpanKey, text: 'foo', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+              listItem: 'bullet',
+              level: 1,
+            },
+            {
+              _type: 'paragraph',
+              _key: secondBlockKey,
+              children: [
+                {_type: 'span', _key: secondSpanKey, text: '', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+              listItem: 'bullet',
+              level: 1,
+            },
+          ],
+        },
+      ],
+      children: <NodePlugin nodes={[renamedCalloutContainer]} />,
+    })
+
+    await userEvent.click(locator)
+    const spanPath = [
+      {_key: containerKey},
+      'content',
+      {_key: secondBlockKey},
+      'children',
+      {_key: secondSpanKey},
+    ]
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {path: spanPath, offset: 0},
+        focus: {path: spanPath, offset: 0},
+      },
+    })
+    await userEvent.keyboard('{Enter}')
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: 'k0',
+          content: [
+            {
+              _type: 'paragraph',
+              _key: 'k1',
+              children: [{_type: 'span', _key: 'k2', text: 'foo', marks: []}],
+              markDefs: [],
+              style: 'normal',
+              listItem: 'bullet',
+              level: 1,
+            },
+            {
+              _type: 'paragraph',
+              _key: 'k3',
+              children: [{_type: 'span', _key: 'k4', text: '', marks: []}],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ])
+    })
+  })
+})
+
 describe('setting a style in a container that renames its text block', () => {
   test('Scenario: `style.toggle` sets a style on a text block renamed by the field', async () => {
     const keyGenerator = createTestKeyGenerator()
