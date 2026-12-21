@@ -6,7 +6,7 @@ import {raise} from '../src/behaviors/behavior.types.action'
 import {defineBehavior} from '../src/behaviors/behavior.types.behavior'
 import {BehaviorPlugin} from '../src/plugins/plugin.behavior'
 import {NodePlugin} from '../src/plugins/plugin.node'
-import {defineContainer} from '../src/renderers/renderer.types'
+import {defineContainer, defineTextBlock} from '../src/renderers/renderer.types'
 import {resolveContainers} from '../src/schema/resolve-containers'
 import {getFragment} from '../src/selectors/selector.get-fragment'
 import {getSelectedBlocks} from '../src/selectors/selector.get-selected-blocks'
@@ -17,6 +17,7 @@ import {getSelectedValue} from '../src/selectors/selector.get-selected-value'
 import {getSelectionEndPoint} from '../src/selectors/selector.get-selection-end-point'
 import {getSelectionStartPoint} from '../src/selectors/selector.get-selection-start-point'
 import {getSelectionText} from '../src/selectors/selector.get-selection-text'
+import {isSelectingEntireBlocks} from '../src/selectors/selector.is-selecting-entire-blocks'
 import {createTestEditor} from '../src/test/vitest'
 import {createTestSnapshot} from '../test-utils/create-test-snapshot'
 
@@ -450,5 +451,88 @@ describe('range selectors at a field point', () => {
       selectionStartPoint: {path: [{_key: 'k0'}, 'lines'], offset: 0},
       selectionEndPoint: {path: [{_key: 'k0'}, 'lines'], offset: 0},
     })
+  })
+
+  test.fails('Scenario: A selection from the start to the end of a text block that the container field renames selects the entire block', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const calloutKey = keyGenerator()
+    const paragraphKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: defineSchema({
+        blockObjects: [
+          {
+            name: 'callout',
+            fields: [
+              {
+                name: 'content',
+                type: 'array',
+                of: [{type: 'block', name: 'paragraph'}],
+              },
+            ],
+          },
+        ],
+      }),
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: calloutKey,
+          content: [
+            {
+              _type: 'paragraph',
+              _key: paragraphKey,
+              children: [
+                {_type: 'span', _key: spanKey, text: 'foo bar', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ],
+      children: (
+        <NodePlugin
+          nodes={[
+            defineContainer({
+              type: 'callout',
+              arrayField: 'content',
+              of: [defineTextBlock({type: 'paragraph'})],
+              render: ({attributes, children}) => (
+                <div {...attributes}>{children}</div>
+              ),
+            }),
+          ]}
+        />
+      ),
+    })
+
+    await userEvent.click(locator)
+
+    const spanPath = [
+      {_key: calloutKey},
+      'content',
+      {_key: paragraphKey},
+      'children',
+      {_key: spanKey},
+    ]
+
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {path: spanPath, offset: 0},
+        focus: {path: spanPath, offset: 7},
+      },
+    })
+    expect(isSelectingEntireBlocks(editor.getSnapshot())).toEqual(true)
+
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {path: spanPath, offset: 1},
+        focus: {path: spanPath, offset: 7},
+      },
+    })
+    expect(isSelectingEntireBlocks(editor.getSnapshot())).toEqual(false)
   })
 })
