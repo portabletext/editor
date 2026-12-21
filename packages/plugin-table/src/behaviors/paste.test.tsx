@@ -243,6 +243,37 @@ describe('pasting a table fragment into a table', () => {
           ],
         },
       ])
+      expect(editor.getSnapshot().context.selection).toEqual({
+        anchor: {
+          path: [
+            {_key: 't0'},
+            'rows',
+            {_key: 'r0'},
+            'cells',
+            {_key: 'c00'},
+            'value',
+            {_key: 'k2'},
+            'children',
+            {_key: 'k3'},
+          ],
+          offset: 0,
+        },
+        focus: {
+          path: [
+            {_key: 't0'},
+            'rows',
+            {_key: 'r1'},
+            'cells',
+            {_key: 'c10'},
+            'value',
+            {_key: 'k4'},
+            'children',
+            {_key: 'k5'},
+          ],
+          offset: 1,
+        },
+        backward: false,
+      })
     })
   })
 
@@ -277,6 +308,37 @@ describe('pasting a table fragment into a table', () => {
         ),
       ).toEqual(['A', 'B'])
       expect(table?.rows[1]?.cells[1]?.value[0]?.children[0]?.text).toBe('D')
+      expect(snapshot.context.selection).toEqual({
+        anchor: {
+          path: [
+            {_key: 't0'},
+            'rows',
+            {_key: 'r1'},
+            'cells',
+            {_key: 'c10'},
+            'value',
+            {_key: 'k2'},
+            'children',
+            {_key: 'k3'},
+          ],
+          offset: 0,
+        },
+        focus: {
+          path: [
+            {_key: 't0'},
+            'rows',
+            {_key: 'k4'},
+            'cells',
+            {_key: 'k5'},
+            'value',
+            {_key: 'k6'},
+            'children',
+            {_key: 'k7'},
+          ],
+          offset: 1,
+        },
+        backward: false,
+      })
     })
 
     editor.send({type: 'history.undo'})
@@ -321,6 +383,37 @@ describe('pasting a table fragment into a table', () => {
         ['A', 'P', 'Q'],
         ['C', 'D', ''],
       ])
+      expect(snapshot.context.selection).toEqual({
+        anchor: {
+          path: [
+            {_key: 't0'},
+            'rows',
+            {_key: 'r0'},
+            'cells',
+            {_key: 'c01'},
+            'value',
+            {_key: 'k2'},
+            'children',
+            {_key: 'k3'},
+          ],
+          offset: 0,
+        },
+        focus: {
+          path: [
+            {_key: 't0'},
+            'rows',
+            {_key: 'r0'},
+            'cells',
+            {_key: 'k4'},
+            'value',
+            {_key: 'k5'},
+            'children',
+            {_key: 'k6'},
+          ],
+          offset: 1,
+        },
+        backward: false,
+      })
     })
 
     editor.send({type: 'history.undo'})

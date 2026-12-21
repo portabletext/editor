@@ -4,7 +4,7 @@ import type {
   Path,
 } from '@portabletext/editor'
 import {getBlockEndPoint, getBlockStartPoint} from '@portabletext/editor/utils'
-import {getBlock, getFirstChild, getLastChild} from '@portabletext/traversal'
+import {getFirstChild, getLastChild} from '@portabletext/traversal'
 
 /** The point at the start of the cell's first block. */
 export function cellStartPoint(
@@ -12,11 +12,7 @@ export function cellStartPoint(
   cellPath: Path,
 ): EditorSelectionPoint | undefined {
   const firstChild = getFirstChild(snapshot, cellPath)
-  const firstBlock = firstChild && getBlock(snapshot, firstChild.path)
-  if (!firstBlock) {
-    return undefined
-  }
-  return getBlockStartPoint({context: snapshot.context, block: firstBlock})
+  return firstChild && getBlockStartPoint(snapshot, firstChild.path)
 }
 
 /** The point at the end of the cell's last block. */
@@ -25,9 +21,5 @@ export function cellEndPoint(
   cellPath: Path,
 ): EditorSelectionPoint | undefined {
   const lastChild = getLastChild(snapshot, cellPath)
-  const lastBlock = lastChild && getBlock(snapshot, lastChild.path)
-  if (!lastBlock) {
-    return undefined
-  }
-  return getBlockEndPoint({context: snapshot.context, block: lastBlock})
+  return lastChild && getBlockEndPoint(snapshot, lastChild.path)
 }

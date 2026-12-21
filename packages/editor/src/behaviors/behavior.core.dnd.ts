@@ -10,13 +10,12 @@ import {getFocusBlock} from '../selectors/selector.get-focus-block'
 import {getFocusInlineObject} from '../selectors/selector.get-focus-inline-object'
 import {getFocusTextBlock} from '../selectors/selector.get-focus-text-block'
 import {getFragment} from '../selectors/selector.get-fragment'
+import {isAtTheEndOfBlock} from '../selectors/selector.is-at-the-end-of-block'
+import {isAtTheStartOfBlock} from '../selectors/selector.is-at-the-start-of-block'
 import {isOverlappingSelection} from '../selectors/selector.is-overlapping-selection'
 import {isSelectingEntireBlocks} from '../selectors/selector.is-selecting-entire-blocks'
 import type {EditorSelection} from '../types/editor'
-import {getBlockEndPoint} from '../utils/util.get-block-end-point'
-import {getBlockStartPoint} from '../utils/util.get-block-start-point'
 import {isEmptyTextBlock} from '../utils/util.is-empty-text-block'
-import {isEqualSelectionPoints} from '../utils/util.is-equal-selection-points'
 import {effect, forward, raise} from './behavior.types.action'
 import {defineBehavior} from './behavior.types.behavior'
 import {fitBlocksToDestination} from './fit-blocks-to-destination'
@@ -337,17 +336,8 @@ export const coreDndBehaviors = [
         focusTextBlock !== undefined &&
         !isEmptyTextBlock(snapshot.context, focusTextBlock.node) &&
         getFocusInlineObject(dropSnapshot) === undefined &&
-        !isEqualSelectionPoints(
-          dropPosition.focus,
-          getBlockStartPoint({
-            context: snapshot.context,
-            block: focusTextBlock,
-          }),
-        ) &&
-        !isEqualSelectionPoints(
-          dropPosition.focus,
-          getBlockEndPoint({context: snapshot.context, block: focusTextBlock}),
-        ) &&
+        !isAtTheStartOfBlock(focusTextBlock.path)(dropSnapshot) &&
+        !isAtTheEndOfBlock(focusTextBlock.path)(dropSnapshot) &&
         fittedBlocks.length > 0
 
       if (!droppingOnDragOrigin) {

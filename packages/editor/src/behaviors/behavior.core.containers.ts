@@ -162,8 +162,8 @@ function isAtContainerDeadEnd(
 
   const caretAtEdge =
     edge === 'end'
-      ? isAtTheEndOfBlock(focusTextBlock)(snapshot)
-      : isAtTheStartOfBlock(focusTextBlock)(snapshot)
+      ? isAtTheEndOfBlock(focusTextBlock.path)(snapshot)
+      : isAtTheStartOfBlock(focusTextBlock.path)(snapshot)
 
   if (!caretAtEdge) {
     return false

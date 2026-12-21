@@ -28,10 +28,11 @@ export const getBlockTextBefore: EditorSelector<string> = (snapshot) => {
     return ''
   }
 
-  const startOfBlock = getBlockStartPoint({
-    context: snapshot.context,
-    block,
-  })
+  const startOfBlock = getBlockStartPoint(snapshot, block.path)
+
+  if (!startOfBlock) {
+    return ''
+  }
 
   return getSelectionText({
     ...snapshot,

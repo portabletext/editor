@@ -220,10 +220,14 @@ describe('event.select', () => {
                     return false
                   }
 
-                  const startPoint = getBlockStartPoint({
-                    context: snapshot.context,
-                    block: focusTextBlock,
-                  })
+                  const startPoint = getBlockStartPoint(
+                    snapshot,
+                    focusTextBlock.path,
+                  )
+
+                  if (!startPoint) {
+                    return false
+                  }
 
                   return {startPoint}
                 },

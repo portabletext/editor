@@ -1,4 +1,4 @@
-import {getSibling, getBlock} from '@portabletext/traversal'
+import {getSibling} from '@portabletext/traversal'
 import {getFocusBlock} from '../selectors/selector.get-focus-block'
 import {getBlockEndPoint} from '../utils/util.get-block-end-point'
 import {raise} from './behavior.types.action'
@@ -12,16 +12,11 @@ export const abstractSelectBehaviors = [
         return false
       }
 
-      const block = getBlock(snapshot, event.at)
+      const blockEndPoint = getBlockEndPoint(snapshot, event.at)
 
-      if (!block) {
+      if (!blockEndPoint) {
         return false
       }
-
-      const blockEndPoint = getBlockEndPoint({
-        context: snapshot.context,
-        block,
-      })
 
       return {blockEndPoint}
     },

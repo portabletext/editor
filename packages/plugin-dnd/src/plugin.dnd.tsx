@@ -16,14 +16,13 @@ import {
   getFocusInlineObject,
   getFocusTextBlock,
   getSelectedBlocks,
+  isAtTheStartOfBlock,
+  isAtTheEndOfBlock,
   isSelectingEntireBlocks,
 } from '@portabletext/editor/selectors'
 import {
-  getBlockEndPoint,
-  getBlockStartPoint,
   isEmptyTextBlock,
   isEqualPaths,
-  isEqualSelectionPoints,
   isEqualSelections,
   isKeyedSegment,
   isSelectionCollapsed,
@@ -282,20 +281,8 @@ function createDropPositionBehaviors(
           focusTextBlock !== undefined &&
           !isEmptyTextBlock(snapshot.context, focusTextBlock.node) &&
           getFocusInlineObject(dropSnapshot) === undefined &&
-          !isEqualSelectionPoints(
-            event.position.selection.focus,
-            getBlockStartPoint({
-              context: snapshot.context,
-              block: focusTextBlock,
-            }),
-          ) &&
-          !isEqualSelectionPoints(
-            event.position.selection.focus,
-            getBlockEndPoint({
-              context: snapshot.context,
-              block: focusTextBlock,
-            }),
-          )
+          !isAtTheStartOfBlock(focusTextBlock.path)(dropSnapshot) &&
+          !isAtTheEndOfBlock(focusTextBlock.path)(dropSnapshot)
 
         return {dropFocusBlock, droppedInsideTextBlock, clear: false}
       },

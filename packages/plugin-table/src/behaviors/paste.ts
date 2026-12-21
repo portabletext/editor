@@ -1,5 +1,4 @@
 import type {
-  EditorSelection,
   EditorSnapshot,
   Path,
   PortableTextBlock,
@@ -35,11 +34,16 @@ type RowAppend = {
   row: RowNode
 }
 
+type PastedBlocks = {
+  firstBlockPath: Path
+  lastBlockPath: Path
+}
+
 type Distribution = {
   replacements: Array<CellReplacement>
   cellAppends: Array<CellAppend>
   rowAppends: Array<RowAppend>
-  selection: NonNullable<EditorSelection>
+  pastedBlocks: PastedBlocks
 }
 
 /**
@@ -72,7 +76,7 @@ export function createPasteBehaviors(config: TableConfig) {
         return planDistribution(config, snapshot, fragment, anchor)
       },
       actions: [
-        (_, {replacements, cellAppends, rowAppends, selection}) => [
+        (_, {replacements, cellAppends, rowAppends, pastedBlocks}) => [
           ...cellAppends.map((append) =>
             raise({
               type: 'insert' as const,
@@ -127,8 +131,20 @@ export function createPasteBehaviors(config: TableConfig) {
               ),
             ]
           }),
-          raise({type: 'select', at: selection}),
+          raise({type: 'custom.table.select.pasted', ...pastedBlocks}),
         ],
+      ],
+    }),
+    defineBehavior<PastedBlocks, 'custom.table.select.pasted'>({
+      on: 'custom.table.select.pasted',
+      actions: [
+        ({snapshot, event}) => {
+          const anchor = getBlockStartPoint(snapshot, event.firstBlockPath)
+          const focus = getBlockEndPoint(snapshot, event.lastBlockPath)
+          return anchor && focus
+            ? [raise({type: 'select', at: {anchor, focus}})]
+            : []
+        },
       ],
     }),
   ]
@@ -320,12 +336,31 @@ function planDistribution(
     }
   }
 
-  const selection = pastedSelection(config, snapshot.context, contentTargets)
-  if (!selection) {
+  const first = contentTargets.at(0)
+  const last = contentTargets.at(-1)
+  const firstBlock = first?.blocks.at(0)
+  const lastBlock = last?.blocks.at(-1)
+  if (!first || !last || !firstBlock || !lastBlock) {
     return false
   }
 
-  return {replacements, cellAppends, rowAppends, selection}
+  return {
+    replacements,
+    cellAppends,
+    rowAppends,
+    pastedBlocks: {
+      firstBlockPath: [
+        ...first.cellPath,
+        config.valueField,
+        {_key: firstBlock._key},
+      ],
+      lastBlockPath: [
+        ...last.cellPath,
+        config.valueField,
+        {_key: lastBlock._key},
+      ],
+    },
+  }
 }
 
 function cellPathFor(
@@ -504,35 +539,4 @@ function rekeyBlocks(
     }))
     return {...block, _key: blockKey, markDefs, children}
   })
-}
-
-/** An expanded selection spanning the pasted cells leaf-to-leaf. */
-function pastedSelection(
-  config: TableConfig,
-  context: EditorSnapshot['context'],
-  targets: Array<{cellPath: Path; blocks: Array<PortableTextBlock>}>,
-): NonNullable<EditorSelection> | undefined {
-  const first = targets.find((target) => target.blocks.length > 0)
-  const last = [...targets].reverse().find((target) => target.blocks.length > 0)
-  if (!first || !last) {
-    return undefined
-  }
-  const firstBlock = first.blocks[0] as PortableTextBlock
-  const lastBlock = last.blocks[last.blocks.length - 1] as PortableTextBlock
-  return {
-    anchor: getBlockStartPoint({
-      context,
-      block: {
-        node: firstBlock,
-        path: [...first.cellPath, config.valueField, {_key: firstBlock._key}],
-      },
-    }),
-    focus: getBlockEndPoint({
-      context,
-      block: {
-        node: lastBlock,
-        path: [...last.cellPath, config.valueField, {_key: lastBlock._key}],
-      },
-    }),
-  }
 }

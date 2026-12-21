@@ -123,27 +123,11 @@ export function getEventPosition({
   ) {
     // If we for some reason can't find the event selection, then we default to
     // selecting the entire block that the event originates from.
-    return {
-      block: eventPositionBlock,
-      isEditor: false,
-      isContainer: false,
-      selection: {
-        anchor: getBlockStartPoint({
-          context: editorEngine.snapshot.context,
-          block: {
-            node: eventBlock,
-            path: eventBlockPath,
-          },
-        }),
-        focus: getBlockEndPoint({
-          context: editorEngine.snapshot.context,
-          block: {
-            node: eventBlock,
-            path: eventBlockPath,
-          },
-        }),
-      },
-    }
+    return getBlockEventPosition(
+      editorEngine,
+      eventBlockPath,
+      eventPositionBlock,
+    )
   }
 
   if (!eventPositionBlock || !eventSelection) {
@@ -168,27 +152,11 @@ export function getEventPosition({
   ) {
     // If the event block and event selection somehow don't match, then the
     // event block takes precedence.
-    return {
-      block: eventPositionBlock,
-      isEditor: false,
-      isContainer: false,
-      selection: {
-        anchor: getBlockStartPoint({
-          context: editorEngine.snapshot.context,
-          block: {
-            node: eventBlock,
-            path: eventBlockPath,
-          },
-        }),
-        focus: getBlockEndPoint({
-          context: editorEngine.snapshot.context,
-          block: {
-            node: eventBlock,
-            path: eventBlockPath,
-          },
-        }),
-      },
-    }
+    return getBlockEventPosition(
+      editorEngine,
+      eventBlockPath,
+      eventPositionBlock,
+    )
   }
 
   return {
@@ -198,6 +166,24 @@ export function getEventPosition({
       ? false
       : getContainer(editorEngine.snapshot, eventPath) !== undefined,
     selection: eventSelection,
+  }
+}
+
+function getBlockEventPosition(
+  editorEngine: PortableTextEditorEngine,
+  path: Path,
+  block: EventPositionBlock,
+): EventPosition | undefined {
+  const anchor = getBlockStartPoint(editorEngine.snapshot, path)
+  const focus = getBlockEndPoint(editorEngine.snapshot, path)
+  if (!anchor || !focus) {
+    return undefined
+  }
+  return {
+    block,
+    isEditor: false,
+    isContainer: false,
+    selection: {anchor, focus},
   }
 }
 

@@ -34,7 +34,7 @@ const breakingAtTheEndOfTextBlock = defineBehavior({
       return false
     }
 
-    const atTheEndOfBlock = isAtTheEndOfBlock(focusTextBlock)(snapshot)
+    const atTheEndOfBlock = isAtTheEndOfBlock(focusTextBlock.path)(snapshot)
 
     const focusListItem = focusTextBlock.node.listItem
     const focusLevel = focusTextBlock.node.level
@@ -107,7 +107,7 @@ const breakingAtTheStartOfTextBlock = defineBehavior({
     const focusListItem = focusTextBlock.node.listItem
     const focusLevel = focusTextBlock.node.level
 
-    const atTheStartOfBlock = isAtTheStartOfBlock(focusTextBlock)(snapshot)
+    const atTheStartOfBlock = isAtTheStartOfBlock(focusTextBlock.path)(snapshot)
 
     if (atTheStartOfBlock) {
       return {
@@ -187,22 +187,15 @@ const breakingEntireBlocks = defineBehavior({
       return false
     }
 
-    const startBlockStartPoint = getBlockStartPoint({
-      context: {
-        schema:
-          getPathSubSchema(snapshot, selectionStartBlock.path) ??
-          snapshot.context.schema,
-      },
-      block: selectionStartBlock,
-    })
-    const endBlockEndPoint = getBlockEndPoint({
-      context: {
-        schema:
-          getPathSubSchema(snapshot, selectionEndBlock.path) ??
-          snapshot.context.schema,
-      },
-      block: selectionEndBlock,
-    })
+    const startBlockStartPoint = getBlockStartPoint(
+      snapshot,
+      selectionStartBlock.path,
+    )
+    const endBlockEndPoint = getBlockEndPoint(snapshot, selectionEndBlock.path)
+
+    if (!startBlockStartPoint || !endBlockEndPoint) {
+      return false
+    }
 
     if (
       isEqualSelectionPoints(selectionStartPoint, startBlockStartPoint) &&

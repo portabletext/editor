@@ -45,10 +45,11 @@ export const getCaretWordSelection: EditorSelector<EditorSelection> = (
   }
 
   const previousInlineObject = getPreviousInlineObject(snapshot)
-  const blockStartPoint = getBlockStartPoint({
-    context: snapshot.context,
-    block: focusTextBlock,
-  })
+  const blockStartPoint = getBlockStartPoint(snapshot, focusTextBlock.path)
+
+  if (!blockStartPoint) {
+    return null
+  }
   const textBefore = getSelectionText({
     ...snapshot,
     context: {
@@ -64,10 +65,11 @@ export const getCaretWordSelection: EditorSelector<EditorSelection> = (
   const textDirectlyBefore = textBefore.split(/\s+/).at(-1)
 
   const nextInlineObject = getNextInlineObject(snapshot)
-  const blockEndPoint = getBlockEndPoint({
-    context: snapshot.context,
-    block: focusTextBlock,
-  })
+  const blockEndPoint = getBlockEndPoint(snapshot, focusTextBlock.path)
+
+  if (!blockEndPoint) {
+    return null
+  }
   const textAfter = getSelectionText({
     ...snapshot,
     context: {

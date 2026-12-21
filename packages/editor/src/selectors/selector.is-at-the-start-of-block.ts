@@ -1,34 +1,42 @@
-import type {PortableTextBlock} from '@portabletext/schema'
-import {getPathSubSchema} from '@portabletext/traversal'
+import {
+  comparePoints,
+  getNode,
+  type TraversalSnapshot,
+} from '@portabletext/traversal'
 import type {EditorSelector} from '../editor/editor-selector'
-import type {BlockPath} from '../types/paths'
+import type {EditorSelectionPoint} from '../types/editor'
+import type {Path} from '../types/paths'
 import {getBlockStartPoint} from '../utils/util.get-block-start-point'
-import {isEqualSelectionPoints} from '../utils/util.is-equal-selection-points'
-import {isSelectionCollapsed} from './selector.is-selection-collapsed'
 
 /**
  * @public
  */
-export function isAtTheStartOfBlock(block: {
-  node: PortableTextBlock
-  path: BlockPath
-}): EditorSelector<boolean> {
+export function isAtTheStartOfBlock(path: Path): EditorSelector<boolean> {
   return (snapshot) => {
-    if (!snapshot.context.selection || !isSelectionCollapsed(snapshot)) {
+    const selection = snapshot.context.selection
+    if (!selection) {
       return false
     }
 
-    const blockStartPoint = getBlockStartPoint({
-      context: {
-        schema:
-          getPathSubSchema(snapshot, block.path) ?? snapshot.context.schema,
-      },
-      block,
-    })
-
-    return isEqualSelectionPoints(
-      snapshot.context.selection.focus,
-      blockStartPoint,
+    const boundary = getBlockStartPoint(snapshot, path)
+    return (
+      boundary !== undefined &&
+      isPointAtBoundary(snapshot, selection.focus, boundary) &&
+      isPointAtBoundary(snapshot, selection.anchor, boundary)
     )
   }
+}
+
+function isPointAtBoundary(
+  snapshot: TraversalSnapshot,
+  point: EditorSelectionPoint,
+  boundary: EditorSelectionPoint,
+) {
+  // `comparePoints` ignores the tail of a path that extends past the other,
+  // so a descendant of the boundary node would otherwise compare equal.
+  return (
+    getNode(snapshot, point.path)?.node ===
+      getNode(snapshot, boundary.path)?.node &&
+    comparePoints(snapshot, point, boundary) === 0
+  )
 }

@@ -27,14 +27,12 @@ export const isSelectingEntireBlocks: EditorSelector<boolean> = (snapshot) => {
     return false
   }
 
-  const startBlockStartPoint = getBlockStartPoint({
-    context: snapshot.context,
-    block: startBlock,
-  })
-  const endBlockEndPoint = getBlockEndPoint({
-    context: snapshot.context,
-    block: endBlock,
-  })
+  const startBlockStartPoint = getBlockStartPoint(snapshot, startBlock.path)
+  const endBlockEndPoint = getBlockEndPoint(snapshot, endBlock.path)
+
+  if (!startBlockStartPoint || !endBlockEndPoint) {
+    return false
+  }
 
   return (
     isEqualSelectionPoints(startBlockStartPoint, startPoint) &&
