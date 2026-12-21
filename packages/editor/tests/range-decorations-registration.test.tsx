@@ -1182,7 +1182,7 @@ describe('registerDecorations: death by collapse', () => {
     })
   })
 
-  test('Scenario: a decoration collapsed by configuration never dies from an edit that keeps it collapsed', async () => {
+  test.fails('Scenario: a decoration collapsed by configuration never dies from an edit that keeps it collapsed', async () => {
     const keyGenerator = createTestKeyGenerator()
     const blockKey = keyGenerator()
     const spanKey = keyGenerator()
@@ -1263,18 +1263,10 @@ describe('registerDecorations: death by collapse', () => {
     })
 
     await vi.waitFor(() => {
-      expect(onMapped).toHaveBeenCalledTimes(1)
+      expect(toTextspec(editor.getSnapshot().context)).toEqual('B:   baz')
     })
 
-    expect(onMapped.mock.calls[0]?.[0]).toEqual([
-      {
-        id: 'caret',
-        previousRange: movedRange,
-        newRange: movedRange,
-        contentTouched: false,
-        origin: 'local',
-      },
-    ])
+    expect(onMapped).not.toHaveBeenCalled()
     expect(registration.getDecorations()).toEqual([
       {id: 'caret', range: movedRange},
     ])
@@ -1496,6 +1488,62 @@ describe('registerDecorations: onMapped and getDecorations', () => {
       },
     ])
     expect(mappings[0].newRange).not.toBe(mappings[0].previousRange)
+  })
+
+  test.fails('Scenario: deleting text right after a decoration does not report it', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const spanPath = [{_key: blockKey}, 'children', {_key: spanKey}]
+
+    const onMapped = vi.fn()
+    const range = {
+      anchor: {path: spanPath, offset: 0},
+      focus: {path: spanPath, offset: 3},
+    }
+
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      initialValue: [
+        {
+          _type: 'block',
+          _key: blockKey,
+          children: [
+            {_type: 'span', _key: spanKey, text: 'foo bar', marks: []},
+          ],
+          markDefs: [],
+        },
+      ],
+    })
+
+    const registration = editor.registerDecorations({
+      decorations: [
+        {
+          id: 'foo',
+          type: 'range',
+          render: (props: DecorationRenderProps) => (
+            <span data-testid="foo-decoration">{props.children}</span>
+          ),
+          range,
+        },
+      ],
+      onMapped,
+    })
+
+    editor.send({
+      type: 'delete',
+      at: {
+        anchor: {path: spanPath, offset: 3},
+        focus: {path: spanPath, offset: 7},
+      },
+    })
+
+    await vi.waitFor(() => {
+      expect(toTextspec(editor.getSnapshot().context)).toEqual('B: foo')
+    })
+
+    expect(onMapped).not.toHaveBeenCalled()
+    expect(registration.getDecorations()).toEqual([{id: 'foo', range}])
   })
 
   test('Scenario: a repair triggered by a remote patch reports a remote origin', async () => {

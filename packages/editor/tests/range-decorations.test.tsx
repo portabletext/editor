@@ -770,6 +770,64 @@ describe('RangeDecorations', () => {
     ])
   })
 
+  test.fails('Scenario: Deleting text right after a Range Decoration does not report it as moved', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const spanPath = [{_key: blockKey}, 'children', {_key: spanKey}]
+
+    const onMoved = vi.fn()
+
+    const rangeDecoration: RangeDecoration = {
+      component: (props) => (
+        <span data-testid="range-decoration">{props.children}</span>
+      ),
+      onMoved,
+      selection: {
+        anchor: {path: spanPath, offset: 0},
+        focus: {path: spanPath, offset: 3},
+      },
+    }
+
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      initialValue: [
+        {
+          _type: 'block',
+          _key: blockKey,
+          children: [
+            {_type: 'span', _key: spanKey, text: 'foo bar', marks: []},
+          ],
+          markDefs: [],
+          style: 'normal',
+        },
+      ],
+      editableProps: {
+        rangeDecorations: [rangeDecoration],
+      },
+    })
+
+    await vi.waitFor(() =>
+      expect
+        .element(locator.getByTestId('range-decoration'))
+        .toBeInTheDocument(),
+    )
+
+    editor.send({
+      type: 'delete',
+      at: {
+        anchor: {path: spanPath, offset: 3},
+        focus: {path: spanPath, offset: 7},
+      },
+    })
+
+    await vi.waitFor(() => {
+      expect(toTextspec(editor.getSnapshot().context)).toEqual('B: foo')
+    })
+
+    expect(onMoved).not.toHaveBeenCalled()
+  })
+
   test("Scenario: A remote `set` of a Range Decoration's span text reports it as gone", async () => {
     const keyGenerator = createTestKeyGenerator()
     const blockKey = keyGenerator()
