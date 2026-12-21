@@ -22,6 +22,110 @@ import {inTestChange} from './change.test-utils'
 import {subscribeToOperations} from './operation-channel'
 import {subscribeToSteps} from './step-channel'
 
+describe(`${apply.name} mapping refs given by index`, () => {
+  test.fails('a path ref stays on its span after an insert before it', () => {
+    const {editor, blockKey, barKey, insertBeforeBar} = createRefTestEditor()
+    const ref = pathRef(editor, [0, 'children', 1])
+
+    insertBeforeBar()
+
+    expect(ref.current).toEqual([{_key: blockKey}, 'children', {_key: barKey}])
+  })
+
+  test.fails('a path ref given a negative child index names the last span', () => {
+    const {editor, blockKey, barKey} = createRefTestEditor()
+    const ref = pathRef(editor, [0, 'children', -1])
+
+    expect(ref.current).toEqual([{_key: blockKey}, 'children', {_key: barKey}])
+  })
+
+  test.fails('a point ref stays on its span after an insert before it', () => {
+    const {editor, blockKey, barKey, insertBeforeBar} = createRefTestEditor()
+    const ref = pointRef(editor, {path: [0, 'children', 1], offset: 1})
+
+    insertBeforeBar()
+
+    expect(ref.current).toEqual({
+      path: [{_key: blockKey}, 'children', {_key: barKey}],
+      offset: 1,
+    })
+  })
+
+  test.fails('a range ref stays on its span after an insert before it', () => {
+    const {editor, blockKey, barKey, insertBeforeBar} = createRefTestEditor()
+    const ref = rangeRef(editor, {
+      anchor: {path: [0, 'children', 1], offset: 0},
+      focus: {path: [0, 'children', 1], offset: 3},
+    })
+
+    insertBeforeBar()
+
+    const barPath = [{_key: blockKey}, 'children', {_key: barKey}]
+    expect(ref.current).toEqual({
+      anchor: {path: barPath, offset: 0},
+      focus: {path: barPath, offset: 3},
+    })
+  })
+
+  test.fails('a selection given by child index stays on its span after an insert before it', () => {
+    const {editor, blockKey, barKey, insertBeforeBar} = createRefTestEditor()
+    const path = [{_key: blockKey}, 'children', 1]
+
+    inTestChange(editor, () =>
+      apply(editor, {
+        type: 'set.selection',
+        properties: null,
+        newProperties: {
+          anchor: {path, offset: 1},
+          focus: {path, offset: 1},
+        },
+      }),
+    )
+    insertBeforeBar()
+
+    const barPath = [{_key: blockKey}, 'children', {_key: barKey}]
+    expect(editor.snapshot.context.selection).toEqual({
+      anchor: {path: barPath, offset: 1},
+      focus: {path: barPath, offset: 1},
+      backward: false,
+    })
+  })
+
+  function createRefTestEditor() {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const fooKey = keyGenerator()
+    const barKey = keyGenerator()
+    const editor = createBareEditor([
+      {
+        _type: 'block',
+        _key: blockKey,
+        children: [
+          {_type: 'span', _key: fooKey, text: 'foo', marks: []},
+          {_type: 'span', _key: barKey, text: 'bar', marks: []},
+        ],
+        markDefs: [],
+        style: 'normal',
+      },
+    ])
+
+    function insertBeforeBar() {
+      inTestChange(editor, () =>
+        withRemoteChanges(editor, () =>
+          apply(editor, {
+            type: 'insert',
+            path: [{_key: blockKey}, 'children', {_key: fooKey}],
+            position: 'after',
+            node: {_type: 'span', _key: keyGenerator(), text: 'NEW', marks: []},
+          }),
+        ),
+      )
+    }
+
+    return {editor, blockKey, barKey, insertBeforeBar}
+  }
+})
+
 describe(`${apply.name} with a compact path to a text block at the root`, () => {
   test('an `unset` at a compact span path (indexed) is dropped', () => {
     const editor = createBareEditor([
