@@ -1,4 +1,4 @@
-import {jar} from 'thumbjar/vitest'
+import {expectConversionRowGone, jar} from 'thumbjar/vitest'
 import {expect, inject, test} from 'vitest'
 
 test('Scenario: Typing kyou twice into an empty block', async (context) => {
@@ -98,3 +98,46 @@ undoConversionTest(
     })
   },
 )
+
+if (inject('editorDevice') === 'android') {
+  // When a collaborator edits the text the writer is composing in, Gboard can no longer convert the
+  // whole word: the writer sees the reading (きょう) with no 今日 to pick. Remove `fails` once the whole
+  // reading converts after a remote edit.
+  test.fails('Scenario: Converting a word after a collaborator edits the text before it', async (context) => {
+    await expectConversionRowGone(context)
+      .page('load', 'foo')
+      .thumb.keys('kyou')
+      .page('remote', {operation: 'insertText', offset: 0, text: 'X'})
+      .thumb.keys('')
+      .pick('今日')
+      .run()
+  })
+} else {
+  test('Scenario: Converting a word after a collaborator edits the text before it', async (context) => {
+    const run = await jar(context)
+      .page('load', 'foo')
+      .thumb.tapCaret()
+      .keys('kyou')
+      .page('remote', {operation: 'insertText', offset: 0, text: 'X'})
+      .thumb.keys('')
+      .pick('今日')
+      .run()
+
+    const caret = {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 6}
+
+    expect(run.text).toEqual('Xfoo今日')
+    expect(run.state).toEqual({
+      value: [
+        {
+          _type: 'block',
+          _key: 'k0',
+          style: 'normal',
+          markDefs: [],
+          children: [{_type: 'span', _key: 'k1', text: 'Xfoo今日', marks: []}],
+        },
+      ],
+      selection: {anchor: caret, focus: caret, backward: false},
+      remoteLog: [{operation: 'insertText', composing: true}],
+    })
+  })
+}
