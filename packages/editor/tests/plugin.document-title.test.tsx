@@ -31,16 +31,17 @@ function DocumentTitlePlugin() {
             return false
           }
 
-          const firstBlockEndPont = getBlockEndPoint({
-            context: snapshot.context,
-            block: firstBlock,
-          })
+          const firstBlockEndPoint = getBlockEndPoint(snapshot, firstBlock.path)
+
+          if (!firstBlockEndPoint) {
+            return false
+          }
           const text = getTextBlockText(focusTextBlock.node)
 
-          return {firstBlockEndPont, focusTextBlock, text}
+          return {firstBlockEndPoint, focusTextBlock, text}
         },
         actions: [
-          (_, {firstBlockEndPont, focusTextBlock, text}) => [
+          (_, {firstBlockEndPoint, focusTextBlock, text}) => [
             execute({
               type: 'select.previous block',
               select: 'end',
@@ -56,8 +57,8 @@ function DocumentTitlePlugin() {
             execute({
               type: 'select',
               at: {
-                anchor: firstBlockEndPont,
-                focus: firstBlockEndPont,
+                anchor: firstBlockEndPoint,
+                focus: firstBlockEndPoint,
               },
             }),
           ],

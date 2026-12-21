@@ -2,7 +2,6 @@ import type {
   EditorSelection,
   EditorSelectionPoint,
   EditorSnapshot,
-  PortableTextBlock,
   Path,
 } from '@portabletext/editor'
 import {defineBehavior, raise} from '@portabletext/editor/behaviors'
@@ -352,19 +351,16 @@ function cellEntrySelection(
 function blockEntrySelection(
   snapshot: EditorSnapshot,
   dom: Dom,
-  sibling: {node: unknown; path: Path},
+  sibling: Entry,
   edge: 'first' | 'last',
 ): EditorSelection | undefined {
-  const block = {
-    // A root-level sibling is a block by the data model; the traversal
-    // node union cannot prove it.
-    node: sibling.node as PortableTextBlock,
-    path: sibling.path,
-  }
   const edgePoint =
     edge === 'first'
-      ? getBlockStartPoint({context: snapshot.context, block})
-      : getBlockEndPoint({context: snapshot.context, block})
+      ? getBlockStartPoint(snapshot, sibling.path)
+      : getBlockEndPoint(snapshot, sibling.path)
+  if (!edgePoint) {
+    return undefined
+  }
   const fallback = {anchor: edgePoint, focus: edgePoint}
   const caretRect = dom.getSelectionRect(snapshot)
   const entryLineRect = dom.getSelectionRect({
@@ -379,7 +375,7 @@ function blockEntrySelection(
     y: entryLineRect.top + entryLineRect.height / 2,
   })
   const pointRootSegment = point?.path[0]
-  const blockRootSegment = block.path[0]
+  const blockRootSegment = sibling.path[0]
   if (
     !point ||
     pointRootSegment === undefined ||
@@ -432,8 +428,11 @@ function focusOnVisualEdge(
   }
   const edgePoint =
     edge === 'first'
-      ? getBlockStartPoint({context: snapshot.context, block: focusBlock})
-      : getBlockEndPoint({context: snapshot.context, block: focusBlock})
+      ? getBlockStartPoint(snapshot, focusBlock.path)
+      : getBlockEndPoint(snapshot, focusBlock.path)
+  if (!edgePoint) {
+    return false
+  }
   const caretRect = dom.getSelectionRect(snapshot)
   const edgeRect = dom.getSelectionRect({
     ...snapshot,

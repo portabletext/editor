@@ -50,8 +50,8 @@ Condition selectors return a boolean or truthy value based on the current editor
 
 ### Position conditions
 
-- `isAtTheStartOfBlock` - Returns `true` if the cursor is at the start of a block
-- `isAtTheEndOfBlock` - Returns `true` if the cursor is at the end of a block
+- `isAtTheStartOfBlock(path)` - Returns `true` if the caret is at the start of the block at `path`, or `false` if the path does not resolve to a block
+- `isAtTheEndOfBlock(path)` - Returns `true` if the caret is at the end of the block at `path`, or `false` if the path does not resolve to a block
 - `isSelectingEntireBlocks` - Returns `true` if entire blocks are selected
 
 ### Range conditions

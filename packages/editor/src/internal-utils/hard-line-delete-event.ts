@@ -30,16 +30,10 @@ export function getHardLineDeleteEvent(
 
   const edge =
     direction === 'backward'
-      ? getBlockStartPoint({
-          context: editor.snapshot.context,
-          block: focusTextBlock,
-        })
-      : getBlockEndPoint({
-          context: editor.snapshot.context,
-          block: focusTextBlock,
-        })
+      ? getBlockStartPoint(editor.snapshot, focusTextBlock.path)
+      : getBlockEndPoint(editor.snapshot, focusTextBlock.path)
 
-  if (isEqualSelectionPoints(caret, edge)) {
+  if (!edge || isEqualSelectionPoints(caret, edge)) {
     return characterDeleteEvent
   }
 

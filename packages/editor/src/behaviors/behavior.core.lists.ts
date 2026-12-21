@@ -175,10 +175,11 @@ const mergeTextIntoListOnBackspace = defineBehavior({
       return false
     }
 
-    const previousBlockEndPoint = getBlockEndPoint({
-      context: snapshot.context,
-      block: previousBlock,
-    })
+    const previousBlockEndPoint = getBlockEndPoint(snapshot, previousBlock.path)
+
+    if (!previousBlockEndPoint) {
+      return false
+    }
 
     return {focusTextBlock, previousBlockEndPoint}
   },
@@ -232,13 +233,15 @@ const deletingListFromStart = defineBehavior({
       return false
     }
 
-    const startBlock = blocksToDelete.at(0)?.node
+    const startBlock = blocksToDelete.at(0)
     const middleBlocks = blocksToDelete.slice(1, -1)
-    const endBlock = blocksToDelete.at(-1)?.node
+    const endBlock = blocksToDelete.at(-1)
 
     if (
-      !isListBlock(snapshot.context, startBlock) ||
-      !isListBlock(snapshot.context, endBlock)
+      !startBlock ||
+      !endBlock ||
+      !isListBlock(snapshot.context, startBlock.node) ||
+      !isListBlock(snapshot.context, endBlock.node)
     ) {
       // It's that any block in between isn't a list item, but the first and
       // last blocks have to be list items for this Behavior to take effect.
@@ -264,37 +267,26 @@ const deletingListFromStart = defineBehavior({
       return false
     }
 
-    const startBlockStartPoint = getBlockStartPoint({
-      context: snapshot.context,
-      block: {
-        node: startBlock,
-        path: [{_key: startBlock._key}],
-      },
-    })
+    const startBlockStartPoint = getBlockStartPoint(snapshot, startBlock.path)
 
-    if (!isEqualSelectionPoints(deleteStartPoint, startBlockStartPoint)) {
+    if (
+      !startBlockStartPoint ||
+      !isEqualSelectionPoints(deleteStartPoint, startBlockStartPoint)
+    ) {
       // If we aren't deleting from the beginning of the first list item, then
       // there is no need to proceed. The default delete Behavior will suffice.
       return false
     }
 
-    const startBlockEndPoint = getBlockEndPoint({
-      context: snapshot.context,
-      block: {
-        node: startBlock,
-        path: [{_key: startBlock._key}],
-      },
-    })
-    const endBlockEndPoint = getBlockEndPoint({
-      context: snapshot.context,
-      block: {
-        node: endBlock,
-        path: [{_key: endBlock._key}],
-      },
-    })
+    const startBlockEndPoint = getBlockEndPoint(snapshot, startBlock.path)
+    const endBlockEndPoint = getBlockEndPoint(snapshot, endBlock.path)
+
+    if (!startBlockEndPoint || !endBlockEndPoint) {
+      return false
+    }
     const slicedEndBlock = sliceTextBlock({
       context: snapshot.context,
-      block: endBlock,
+      block: endBlock.node,
       startPoint: deleteEndPoint,
       endPoint: endBlockEndPoint,
     })
@@ -323,7 +315,7 @@ const deletingListFromStart = defineBehavior({
         raise({type: 'delete.block', at: block.path}),
       ),
       // The last block is deleted as well.
-      raise({type: 'delete.block', at: [{_key: endBlock._key}]}),
+      raise({type: 'delete.block', at: endBlock.path}),
       // But in case the delete operation didn't reach all the way to the end
       // of it, we first place the caret at the end of the start block...
       raise({

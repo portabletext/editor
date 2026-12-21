@@ -180,14 +180,15 @@ export const abstractInsertBehaviors = [
         return false
       }
 
-      const focusBlockStartPoint = getBlockStartPoint({
-        context: snapshot.context,
-        block: focusTextBlock,
-      })
-      const focusBlockEndPoint = getBlockEndPoint({
-        context: snapshot.context,
-        block: focusTextBlock,
-      })
+      const focusBlockStartPoint = getBlockStartPoint(
+        snapshot,
+        focusTextBlock.path,
+      )
+      const focusBlockEndPoint = getBlockEndPoint(snapshot, focusTextBlock.path)
+
+      if (!focusBlockStartPoint || !focusBlockEndPoint) {
+        return false
+      }
       const focusTextBlockAfter = sliceTextBlock({
         context: snapshot.context,
         block: focusTextBlock.node,
@@ -441,10 +442,11 @@ export const abstractInsertBehaviors = [
         return false
       }
 
-      const lastBlockEndPoint = getBlockEndPoint({
-        context: snapshot.context,
-        block: lastBlock,
-      })
+      const lastBlockEndPoint = getBlockEndPoint(snapshot, lastBlock.path)
+
+      if (!lastBlockEndPoint) {
+        return false
+      }
 
       return {lastBlockEndPoint}
     },
@@ -621,16 +623,17 @@ export const abstractInsertBehaviors = [
         return false
       }
 
-      const lastBlok = getLastBlock(snapshot)
+      const lastBlock = getLastBlock(snapshot)
 
-      if (!lastBlok) {
+      if (!lastBlock) {
         return false
       }
 
-      const endPoint = getBlockEndPoint({
-        context: snapshot.context,
-        block: lastBlok,
-      })
+      const endPoint = getBlockEndPoint(snapshot, lastBlock.path)
+
+      if (!endPoint) {
+        return false
+      }
       return {endPoint}
     },
     actions: [

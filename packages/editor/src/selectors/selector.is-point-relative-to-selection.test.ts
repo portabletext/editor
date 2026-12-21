@@ -44,7 +44,7 @@ describe('block boundary selectors', () => {
     },
   ]
 
-  test.fails('Scenario: an indexed caret matches the keyed start', () => {
+  test('Scenario: an indexed caret matches the keyed start', () => {
     const point = {path: [0, 'children', 0], offset: 0}
     const snapshot = createTestSnapshot({
       context: {
@@ -52,15 +52,11 @@ describe('block boundary selectors', () => {
         selection: {anchor: point, focus: point, backward: false},
       },
     })
-    expect(
-      isAtTheStartOfBlock({node: value[0]!, path: [{_key: block}]})(snapshot),
-    ).toEqual(true)
-    expect(isAtTheEndOfBlock({node: value[0]!, path: [0]})(snapshot)).toEqual(
-      false,
-    )
+    expect(isAtTheStartOfBlock([{_key: block}])(snapshot)).toEqual(true)
+    expect(isAtTheEndOfBlock([0])(snapshot)).toEqual(false)
   })
 
-  test.fails('Scenario: an indexed caret matches the keyed end', () => {
+  test('Scenario: an indexed caret matches the keyed end', () => {
     const point = {path: [0, 'children', 0], offset: 3}
     const snapshot = createTestSnapshot({
       context: {
@@ -68,15 +64,25 @@ describe('block boundary selectors', () => {
         selection: {anchor: point, focus: point, backward: false},
       },
     })
-    expect(
-      isAtTheEndOfBlock({node: value[0]!, path: [{_key: block}]})(snapshot),
-    ).toEqual(true)
-    expect(isAtTheStartOfBlock({node: value[0]!, path: [0]})(snapshot)).toEqual(
-      false,
-    )
+    expect(isAtTheEndOfBlock([{_key: block}])(snapshot)).toEqual(true)
+    expect(isAtTheStartOfBlock([0])(snapshot)).toEqual(false)
   })
 
-  test.fails('Scenario: a missing block matches neither boundary', () => {
+  test('Scenario: keyed and indexed endpoints at the same offset form a caret', () => {
+    const snapshot = createTestSnapshot({
+      context: {
+        value,
+        selection: {
+          anchor: {path: [{_key: block}, 'children', {_key: span}], offset: 3},
+          focus: {path: [0, 'children', 0], offset: 3},
+          backward: false,
+        },
+      },
+    })
+    expect(isAtTheEndOfBlock([0])(snapshot)).toEqual(true)
+  })
+
+  test('Scenario: a missing block matches neither boundary', () => {
     const missing = keyGenerator()
     const point = {path: [{_key: missing}], offset: 0}
     const snapshot = createTestSnapshot({
@@ -85,22 +91,8 @@ describe('block boundary selectors', () => {
         selection: {anchor: point, focus: point, backward: false},
       },
     })
-    expect
-      .soft(
-        isAtTheStartOfBlock({
-          node: {_type: 'image', _key: missing},
-          path: point.path,
-        })(snapshot),
-      )
-      .toEqual(false)
-    expect
-      .soft(
-        isAtTheEndOfBlock({
-          node: {_type: 'image', _key: missing},
-          path: point.path,
-        })(snapshot),
-      )
-      .toEqual(false)
+    expect.soft(isAtTheStartOfBlock(point.path)(snapshot)).toEqual(false)
+    expect.soft(isAtTheEndOfBlock(point.path)(snapshot)).toEqual(false)
   })
 
   describe('in a callout with two text blocks', () => {
@@ -136,7 +128,7 @@ describe('block boundary selectors', () => {
       },
     ]
 
-    test.fails('Scenario: a caret at the start of the second text block is neither the start nor the end of the callout', () => {
+    test('Scenario: a caret at the start of the second text block is neither the start nor the end of the callout', () => {
       const point = {
         path: [
           {_key: calloutKey},
@@ -163,7 +155,7 @@ describe('block boundary selectors', () => {
         .toEqual(false)
     })
 
-    test.fails('Scenario: a caret at the start of the first text block is not the end of the callout', () => {
+    test('Scenario: a caret at the start of the first text block is not the end of the callout', () => {
       const point = {
         path: [
           {_key: calloutKey},

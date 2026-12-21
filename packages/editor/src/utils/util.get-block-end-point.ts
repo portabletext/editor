@@ -1,34 +1,34 @@
-import {isSpan, isTextBlock, type PortableTextBlock} from '@portabletext/schema'
-import type {EditorContext} from '../editor/editor-snapshot'
+import {isSpan} from '@portabletext/schema'
+import {
+  getBlock,
+  getLastChild,
+  getTextBlock,
+  type TraversalSnapshot,
+} from '@portabletext/traversal'
 import type {EditorSelectionPoint} from '../types/editor'
-import type {BlockPath} from '../types/paths'
+import type {Path} from '../types/paths'
 
 /**
  * @public
  */
-export function getBlockEndPoint({
-  context,
-  block,
-}: {
-  context: Pick<EditorContext, 'schema'>
-  block: {
-    node: PortableTextBlock
-    path: BlockPath
+export function getBlockEndPoint(
+  snapshot: TraversalSnapshot,
+  path: Path,
+): EditorSelectionPoint | undefined {
+  const block = getBlock(snapshot, path)
+  if (!block) {
+    return undefined
   }
-}): EditorSelectionPoint {
-  if (isTextBlock(context, block.node)) {
-    const lastChild = block.node.children[block.node.children.length - 1]
 
-    if (lastChild) {
-      return {
-        path: [...block.path, 'children', {_key: lastChild._key}],
-        offset: isSpan(context, lastChild) ? lastChild.text.length : 0,
-      }
-    }
-  }
+  const lastChild = getTextBlock(snapshot, block.path)
+    ? getLastChild(snapshot, block.path)
+    : undefined
 
   return {
-    path: block.path,
-    offset: 0,
+    path: lastChild?.path ?? block.path,
+    offset:
+      lastChild && isSpan(snapshot.context, lastChild.node)
+        ? lastChild.node.text.length
+        : 0,
   }
 }

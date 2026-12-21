@@ -141,15 +141,10 @@ function focusAtEnd(editor: Editor, field: HTMLElement) {
   return new Promise<void>((resolve, reject) => {
     const deadline = performance.now() + 5000
     const check = () => {
-      const {context} = editor.getSnapshot()
-      const lastBlock = context.value.at(-1)
-      if (lastBlock) {
-        // Read from the live snapshot: the value the editor starts with is replaced once it has synced.
-        const end = getBlockEndPoint({
-          context,
-          block: {node: lastBlock, path: [{_key: lastBlock._key}]},
-        })
-        const {selection} = context
+      const snapshot = editor.getSnapshot()
+      const end = getBlockEndPoint(snapshot, [-1])
+      if (end) {
+        const {selection} = snapshot.context
         if (
           document.activeElement === field &&
           selection !== null &&

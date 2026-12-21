@@ -70,22 +70,12 @@ export const abstractSplitBehaviors = [
         return false
       }
 
-      const startBlockStartPoint = getBlockStartPoint({
-        context: {
-          schema:
-            getPathSubSchema(snapshot, startBlock.path) ??
-            snapshot.context.schema,
-        },
-        block: startBlock,
-      })
-      const endBlockEndPoint = getBlockEndPoint({
-        context: {
-          schema:
-            getPathSubSchema(snapshot, endBlock.path) ??
-            snapshot.context.schema,
-        },
-        block: endBlock,
-      })
+      const startBlockStartPoint = getBlockStartPoint(snapshot, startBlock.path)
+      const endBlockEndPoint = getBlockEndPoint(snapshot, endBlock.path)
+
+      if (!startBlockStartPoint || !endBlockEndPoint) {
+        return false
+      }
 
       if (
         !isEqualSelectionPoints(startPoint, startBlockStartPoint) &&
@@ -124,16 +114,13 @@ export const abstractSplitBehaviors = [
         return false
       }
 
+      const blockEndPoint = getBlockEndPoint(snapshot, focusTextBlock.path)
+
       const focusSubSchema = getPathSubSchema(snapshot, focusTextBlock.path)
 
-      if (!focusSubSchema) {
+      if (!blockEndPoint || !focusSubSchema) {
         return false
       }
-
-      const blockEndPoint = getBlockEndPoint({
-        context: {schema: focusSubSchema},
-        block: focusTextBlock,
-      })
 
       const newTextBlockSelection = {
         anchor: selectionStartPoint,

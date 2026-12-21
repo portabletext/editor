@@ -75,7 +75,7 @@ export const abstractDeleteBehaviors = [
         return false
       }
 
-      if (!isAtTheStartOfBlock(focusTextBlock)(adjustedSnapshot)) {
+      if (!isAtTheStartOfBlock(focusTextBlock.path)(adjustedSnapshot)) {
         return false
       }
 
@@ -96,10 +96,14 @@ export const abstractDeleteBehaviors = [
         return false
       }
 
-      const previousBlockEndPoint = getBlockEndPoint({
-        context: {schema: destinationSchema},
-        block: previousBlock,
-      })
+      const previousBlockEndPoint = getBlockEndPoint(
+        adjustedSnapshot,
+        previousBlock.path,
+      )
+
+      if (!previousBlockEndPoint) {
+        return false
+      }
 
       const {renamedBlock, renameActions} = planMergeKeyRenameActions({
         context: snapshot.context,
@@ -214,14 +218,14 @@ export const abstractDeleteBehaviors = [
         return false
       }
 
-      const nextBlockStartPoint = getBlockStartPoint({
-        context: {
-          schema:
-            getPathSubSchema(adjustedSnapshot, nextBlock.path) ??
-            snapshot.context.schema,
-        },
-        block: nextBlock,
-      })
+      const nextBlockStartPoint = getBlockStartPoint(
+        adjustedSnapshot,
+        nextBlock.path,
+      )
+
+      if (!nextBlockStartPoint) {
+        return false
+      }
 
       return {focusTextBlock, nextBlockStartPoint}
     },
@@ -276,7 +280,7 @@ export const abstractDeleteBehaviors = [
         return false
       }
 
-      if (!isAtTheEndOfBlock(focusTextBlock)(adjustedSnapshot)) {
+      if (!isAtTheEndOfBlock(focusTextBlock.path)(adjustedSnapshot)) {
         return false
       }
 

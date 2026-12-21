@@ -156,10 +156,10 @@ const moveBlockUpOnAltArrowUp = defineBehavior({
 
 Block paths are keyed, not indexed, and blocks can sit inside containers (`[{_key: 'c1'}, 'content', {_key: 'b1'}]`). Never slice or index paths by hand.
 
-- `@portabletext/editor/selectors` answers questions about the selection: `getFocusTextBlock`, `getFocusBlock`, `getFocusBlockObject`, `getBlockTextBefore`, `isSelectionCollapsed`, `isSelectionExpanded`, `isAtTheStartOfBlock`, `getActiveStyle`, `isActiveDecorator`, `isActiveAnnotation`.
+- `@portabletext/editor/selectors` answers questions about the selection: `getFocusTextBlock`, `getFocusBlock`, `getFocusBlockObject`, `getBlockTextBefore`, `isSelectionCollapsed`, `isSelectionExpanded`, `isAtTheStartOfBlock(path)`, `getActiveStyle`, `isActiveDecorator`, `isActiveAnnotation`.
 - `getFirstBlock`, `getLastBlock`, `getNextBlock` and `getPreviousBlock` are scoped to the focus block's container. Inside a container, `getLastBlock` is its last line, not the document's last block.
 - `@portabletext/traversal` answers questions about any path in any Portable Text value: `getAncestor(snapshot, path, {match})`, `getParent`, `getSibling(snapshot, path, {direction: 'forward'})`, `getChildren`, `getNode`, `getContainer`, `getEnclosingBlock`. The editor's snapshot is a traversal snapshot, so pass it straight in. See <https://www.portabletext.org/traversal/>.
-- `@portabletext/editor/utils` builds positions: `getBlockStartPoint({context, block})`, `getBlockEndPoint`, `blockOffsetsToSelection({snapshot, offsets})`, `getTextBlockText`, `isTextBlock`, `isEmptyTextBlock`.
+- `@portabletext/editor/utils` builds positions: `getBlockStartPoint(snapshot, path)` and `getBlockEndPoint(snapshot, path)`, which return `undefined` when the path does not resolve to a block, `blockOffsetsToSelection({snapshot, offsets})`, `getTextBlockText`, `isTextBlock`, `isEmptyTextBlock`.
 
 To leave a container, raise `insert.block` with `placement: 'after'`, `at` a collapsed selection on the container's path, and `select: 'start'`. Core uses the same shape.
 
@@ -351,7 +351,7 @@ function DecoratorButton(props: {schemaType: ToolbarDecoratorSchemaType}) {
 - The toolbar hooks bring keyboard shortcuts, mutually exclusive decorators and the disabled state. `useAnnotationButton` assumes a dialog (`open dialog`, then `add`). For a one-click annotation, send `{type: 'add', annotation: {value}}` directly.
 - Selectors re-run once per burst of editor changes, so they are live while typing. A selector that builds a new array or object needs a structural `compare` as the third argument, or the component re-renders on every change.
 - A component outside `EditorProvider` gets the `Editor` as a prop. Lift it into state from a small child of the provider (`useEditor()` in an effect, then `setEditor`). A ref does not re-render the outside component when the editor appears.
-- To jump the caret, build the point with `getBlockStartPoint`, send `select`, then send `focus`. `select` alone does not focus the editable.
+- To jump the caret, build the point with `getBlockStartPoint(snapshot, block.path)`, check it is not `undefined`, send `select`, then send `focus`. `select` alone does not focus the editable.
 
 ## Value in and out
 

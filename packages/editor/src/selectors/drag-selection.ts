@@ -63,15 +63,10 @@ export function getDragSelection({
   if (draggingCollapsedSelection && draggedTextBlock && draggedSpan) {
     // Looks like we are dragging an empty span
     // Let's drag the entire block instead
-    dragSelection = {
-      anchor: getBlockStartPoint({
-        context: snapshot.context,
-        block: draggedTextBlock,
-      }),
-      focus: getBlockEndPoint({
-        context: snapshot.context,
-        block: draggedTextBlock,
-      }),
+    const anchor = getBlockStartPoint(snapshot, draggedTextBlock.path)
+    const focus = getBlockEndPoint(snapshot, draggedTextBlock.path)
+    if (anchor && focus) {
+      dragSelection = {anchor, focus}
     }
   }
 
@@ -89,14 +84,15 @@ export function getDragSelection({
       return dragSelection
     }
 
-    const selectionStartPoint = getBlockStartPoint({
-      context: snapshot.context,
-      block: selectionStartBlock,
-    })
-    const selectionEndPoint = getBlockEndPoint({
-      context: snapshot.context,
-      block: selectionEndBlock,
-    })
+    const selectionStartPoint = getBlockStartPoint(
+      snapshot,
+      selectionStartBlock.path,
+    )
+    const selectionEndPoint = getBlockEndPoint(snapshot, selectionEndBlock.path)
+
+    if (!selectionStartPoint || !selectionEndPoint) {
+      return dragSelection
+    }
 
     const eventSelectionInsideBlocks = isOverlappingSelection(eventSelection)({
       ...snapshot,

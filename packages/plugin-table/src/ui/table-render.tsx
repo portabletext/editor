@@ -5,13 +5,8 @@ import {
   type EditorSnapshot,
   type Path,
 } from '@portabletext/editor'
+import {isEqualPaths, isSpan} from '@portabletext/editor/utils'
 import {
-  getBlockStartPoint,
-  isEqualPaths,
-  isSpan,
-} from '@portabletext/editor/utils'
-import {
-  getBlock,
   getChildren,
   getEnclosingBlock,
   getFirstChild,
@@ -31,6 +26,7 @@ import {
   type MouseEvent as ReactMouseEvent,
 } from 'react'
 import type {TableSelection} from '../behaviors/types'
+import {cellStartPoint} from '../cell-points'
 import {
   createTableGuards,
   resolveTableConfig,
@@ -735,16 +731,6 @@ export function TableCell({
       {children}
     </td>
   )
-}
-
-/** The point at the start of a cell's first block. */
-function cellStartPoint(snapshot: EditorSnapshot, cellPath: Path) {
-  const firstChild = getFirstChild(snapshot, cellPath)
-  const block = firstChild && getBlock(snapshot, firstChild.path)
-  if (!block) {
-    return null
-  }
-  return getBlockStartPoint({context: snapshot.context, block})
 }
 
 function isEqualTableSelection(

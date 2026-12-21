@@ -5,7 +5,6 @@ import {
   getLeaf,
   getSibling,
   getTextBlock,
-  getBlock,
 } from '@portabletext/traversal'
 import {defaultKeyboardShortcuts} from '../editor/default-keyboard-shortcuts'
 import {getFocusInlineObject} from '../selectors/selector.get-focus-inline-object'
@@ -213,9 +212,9 @@ export const abstractKeyboardBehaviors = [
         return false
       }
 
-      const previousBlock = getBlock(snapshot, previousSibling.path)
+      const focus = getBlockEndPoint(snapshot, previousSibling.path)
 
-      if (!previousBlock) {
+      if (!focus) {
         return false
       }
 
@@ -223,7 +222,7 @@ export const abstractKeyboardBehaviors = [
 
       if (hanging && isEmptyTextBlock(snapshot.context, focusTextBlock.node)) {
         return {
-          previousBlock,
+          focus,
           selection: snapshot.context.selection,
         }
       }
@@ -231,15 +230,12 @@ export const abstractKeyboardBehaviors = [
       return false
     },
     actions: [
-      ({snapshot}, {previousBlock, selection}) => [
+      (_, {focus, selection}) => [
         raise({
           type: 'select',
           at: {
             anchor: selection.anchor,
-            focus: getBlockEndPoint({
-              context: snapshot.context,
-              block: previousBlock,
-            }),
+            focus,
           },
         }),
       ],

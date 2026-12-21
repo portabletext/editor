@@ -456,7 +456,7 @@ describe('range selectors at a field point', () => {
     })
   })
 
-  test.fails('Scenario: A selection from the start to the end of a text block that the container field renames selects the entire block', async () => {
+  test('Scenario: A selection from the start to the end of a text block that the container field renames selects the entire block', async () => {
     const keyGenerator = createTestKeyGenerator()
     const calloutKey = keyGenerator()
     const paragraphKey = keyGenerator()
