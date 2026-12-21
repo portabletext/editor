@@ -221,8 +221,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/keyboard-shortcuts
       '@portabletext/markdown':
-        specifier: ^2.10.1
-        version: 2.10.1
+        specifier: ^2.10.2
+        version: 2.10.2
       '@portabletext/patches':
         specifier: workspace:*
         version: link:../../packages/patches
@@ -465,8 +465,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/keyboard-shortcuts
       '@portabletext/markdown':
-        specifier: ^2.10.1
-        version: 2.10.1
+        specifier: ^2.10.2
+        version: 2.10.2
       '@portabletext/patches':
         specifier: workspace:*
         version: link:../../packages/patches
@@ -4742,8 +4742,8 @@ packages:
     resolution: {integrity: sha512-gRD0iAeUqwNtalDvGaQMjY/d+THZmxeip+p92EQKZ+OpMcVm1xroxYbPRsDJefDioKyCsw8iDXXh0+4eZw85hg==}
     engines: {node: '>=22.12'}
 
-  '@portabletext/markdown@2.10.1':
-    resolution: {integrity: sha512-zM8JEJSvgpRT8DoJh7difWcJzr10amihINC1omgsyC2CVo+sqsaurwyMaj85a4dXBqszoURniUiVbJL0dGdnmg==}
+  '@portabletext/markdown@2.10.2':
+    resolution: {integrity: sha512-8SjSlgftp+RD2YiomBQw7speHVfRuTM2IOfMPgIqq5hUvUyAvmi6N9D4ZSAZfkir31bv8f6JkHeX+61xbizAVQ==}
     engines: {node: '>=22.12'}
 
   '@portabletext/react@8.0.1':
@@ -15145,7 +15145,7 @@ snapshots:
       - '@types/react'
       - vitest
 
-  '@portabletext/markdown@2.10.1':
+  '@portabletext/markdown@2.10.2':
     dependencies:
       '@mdit/plugin-alert': 2.2.0(markdown-it@15.0.3)
       '@portabletext/schema': link:packages/schema
