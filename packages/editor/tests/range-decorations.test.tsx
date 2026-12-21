@@ -770,7 +770,7 @@ describe('RangeDecorations', () => {
     ])
   })
 
-  test.fails('Scenario: Deleting text right after a Range Decoration does not report it as moved', async () => {
+  test('Scenario: Deleting text right after a Range Decoration does not report it as moved', async () => {
     const keyGenerator = createTestKeyGenerator()
     const blockKey = keyGenerator()
     const spanKey = keyGenerator()
