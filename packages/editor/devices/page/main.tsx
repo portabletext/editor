@@ -1,14 +1,17 @@
 import {
+  defineDecorator,
   defineSchema,
   EditorProvider,
   PortableTextEditable,
   useEditor,
 } from '@portabletext/editor'
 import type {Editor} from '@portabletext/editor'
+import {NodePlugin} from '@portabletext/editor/plugins'
 import {
   getBlockEndPoint,
   getTextBlockText,
   isEqualSelectionPoints,
+  isSpan,
   isTextBlock,
 } from '@portabletext/editor/utils'
 import {createTestKeyGenerator} from '@portabletext/test'
@@ -20,6 +23,17 @@ import {safeParse, safeStringify} from '../../src/internal-utils/safe-json.ts'
 
 const schemaDefinition = defineSchema({styles: [{name: 'normal'}]})
 
+const decoratorSchemaDefinition = defineSchema({
+  styles: [{name: 'normal'}],
+  decorators: [{name: 'strong'}],
+})
+
+const customStrong = defineDecorator({
+  type: 'strong',
+  render: ({children}) => <strong>{children}</strong>,
+})
+const customStrongNodes = [customStrong]
+
 type Pending = {resolve: () => void; reject: (error: unknown) => void}
 
 /**
@@ -27,14 +41,22 @@ type Pending = {resolve: () => void; reject: (error: unknown) => void}
  * editor is connected, focused and has its caret at the end, where the keyboard types.
  */
 function App() {
-  const [loaded, setLoaded] = useState({text: '', generation: 0})
+  const [loaded, setLoaded] = useState({
+    text: '',
+    customDecorator: false,
+    generation: 0,
+  })
   const pending = useRef<Pending | null>(null)
 
   const load = useCallback(
-    (text: string) =>
+    (text: string, customDecorator = false) =>
       new Promise<void>((resolve, reject) => {
         pending.current = {resolve, reject}
-        setLoaded((current) => ({text, generation: current.generation + 1}))
+        setLoaded((current) => ({
+          text,
+          customDecorator,
+          generation: current.generation + 1,
+        }))
       }),
     [],
   )
@@ -48,6 +70,7 @@ function App() {
     <EditorField
       key={loaded.generation}
       text={loaded.text}
+      customDecorator={loaded.customDecorator}
       load={load}
       settle={settle}
     />
@@ -56,7 +79,8 @@ function App() {
 
 function EditorField(props: {
   text: string
-  load: (text: string) => Promise<void>
+  customDecorator: boolean
+  load: (text: string, customDecorator?: boolean) => Promise<void>
   settle: (focused: Promise<void>) => void
 }) {
   const [keyGenerator] = useState(() => createTestKeyGenerator())
@@ -73,15 +97,22 @@ function EditorField(props: {
   ])
   return (
     <EditorProvider
-      initialConfig={{schemaDefinition, initialValue, keyGenerator}}
+      initialConfig={{
+        schemaDefinition: props.customDecorator
+          ? decoratorSchemaDefinition
+          : schemaDefinition,
+        initialValue,
+        keyGenerator,
+      }}
     >
+      {props.customDecorator ? <NodePlugin nodes={customStrongNodes} /> : null}
       <Field load={props.load} settle={props.settle} />
     </EditorProvider>
   )
 }
 
 function Field(props: {
-  load: (text: string) => Promise<void>
+  load: (text: string, customDecorator?: boolean) => Promise<void>
   settle: (focused: Promise<void>) => void
 }) {
   const {load, settle} = props
@@ -114,6 +145,39 @@ function Field(props: {
             throw new Error('load requires text')
           }
           return load(text)
+        },
+        loadWithCustomDecorator: (text) => {
+          if (typeof text !== 'string') {
+            throw new Error('loadWithCustomDecorator requires text')
+          }
+          return load(text, true)
+        },
+        remoteMark: () => {
+          const {context} = editor.getSnapshot()
+          const block = context.value.at(0)
+          const span =
+            block && isTextBlock(context, block)
+              ? block.children.find((child) => isSpan(context, child))
+              : undefined
+          if (!block || !span) {
+            throw new Error('remoteMark: the first block has no span')
+          }
+          editor.send({
+            type: 'apply',
+            patches: [
+              {
+                type: 'set',
+                path: [
+                  {_key: block._key},
+                  'children',
+                  {_key: span._key},
+                  'marks',
+                ],
+                value: ['strong'],
+                origin: 'remote',
+              },
+            ],
+          })
         },
         undo: () => {
           editor.send({type: 'history.undo'})

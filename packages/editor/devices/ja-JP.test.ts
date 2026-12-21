@@ -98,3 +98,27 @@ undoConversionTest(
     })
   },
 )
+
+// On Android, a remote patch that only sets a mark on the block, applied while the writer is typing
+// a reading, stops Gboard offering 今日 when the schema has a custom decorator. The writer sees the
+// reading (きょう) with no conversion to pick. Remove `fails` once the candidate shows after the patch.
+const remoteMarkConversionTest =
+  inject('editorDevice') === 'android' ? test.fails : test
+
+remoteMarkConversionTest(
+  'Scenario: Converting after a remote mark mid-reading with a custom decorator',
+  async (context) => {
+    const loaded = jar(context).page('loadWithCustomDecorator', 'foo')
+    const typing =
+      inject('editorDevice') === 'ios' ? loaded.thumb.tapCaret() : loaded.thumb
+
+    const run = await typing
+      .keys('kyo')
+      .page('remoteMark')
+      .thumb.keys('u')
+      .pick('今日')
+      .run()
+
+    expect(run.text).toEqual('foo今日')
+  },
+)
