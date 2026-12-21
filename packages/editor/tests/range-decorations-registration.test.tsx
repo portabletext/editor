@@ -1431,7 +1431,7 @@ describe('registerDecorations: death by collapse', () => {
 })
 
 describe('registerDecorations: onMapped and getDecorations', () => {
-  test.fails('Scenario: a decoration registered by child index stays on its span when a remote span is inserted before it', async () => {
+  test('Scenario: a decoration registered by child index stays on its span when a remote span is inserted before it', async () => {
     const keyGenerator = createTestKeyGenerator()
     const blockKey = keyGenerator()
     const fooKey = keyGenerator()

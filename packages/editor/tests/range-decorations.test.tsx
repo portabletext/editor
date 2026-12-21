@@ -80,7 +80,7 @@ function updateRangeDecorations({
 }
 
 describe('RangeDecorations', () => {
-  test.fails('Scenario: a range decoration given by child index paints only the span it names', async () => {
+  test('Scenario: a range decoration given by child index paints only the span it names', async () => {
     const keyGenerator = createTestKeyGenerator()
     const blockKey = keyGenerator()
     const fooKey = keyGenerator()
@@ -124,7 +124,7 @@ describe('RangeDecorations', () => {
     ).toEqual(['bar'])
   })
 
-  test.fails('Scenario: a range decoration given by negative child index paints only the span it names', async () => {
+  test('Scenario: a range decoration given by negative child index paints only the span it names', async () => {
     const keyGenerator = createTestKeyGenerator()
     const blockKey = keyGenerator()
     const fooKey = keyGenerator()
@@ -168,7 +168,7 @@ describe('RangeDecorations', () => {
     ).toEqual(['bar'])
   })
 
-  test.fails('Scenario: a range decoration given by child index stays on its span when a remote span is inserted before it', async () => {
+  test('Scenario: a range decoration given by child index stays on its span when a remote span is inserted before it', async () => {
     const keyGenerator = createTestKeyGenerator()
     const blockKey = keyGenerator()
     const fooKey = keyGenerator()

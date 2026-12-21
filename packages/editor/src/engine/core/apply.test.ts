@@ -23,7 +23,7 @@ import {subscribeToOperations} from './operation-channel'
 import {subscribeToSteps} from './step-channel'
 
 describe(`${apply.name} mapping refs given by index`, () => {
-  test.fails('a path ref stays on its span after an insert before it', () => {
+  test('a path ref stays on its span after an insert before it', () => {
     const {editor, blockKey, barKey, insertBeforeBar} = createRefTestEditor()
     const ref = pathRef(editor, [0, 'children', 1])
 
@@ -32,14 +32,14 @@ describe(`${apply.name} mapping refs given by index`, () => {
     expect(ref.current).toEqual([{_key: blockKey}, 'children', {_key: barKey}])
   })
 
-  test.fails('a path ref given a negative child index names the last span', () => {
+  test('a path ref given a negative child index names the last span', () => {
     const {editor, blockKey, barKey} = createRefTestEditor()
     const ref = pathRef(editor, [0, 'children', -1])
 
     expect(ref.current).toEqual([{_key: blockKey}, 'children', {_key: barKey}])
   })
 
-  test.fails('a point ref stays on its span after an insert before it', () => {
+  test('a point ref stays on its span after an insert before it', () => {
     const {editor, blockKey, barKey, insertBeforeBar} = createRefTestEditor()
     const ref = pointRef(editor, {path: [0, 'children', 1], offset: 1})
 
@@ -51,7 +51,7 @@ describe(`${apply.name} mapping refs given by index`, () => {
     })
   })
 
-  test.fails('a range ref stays on its span after an insert before it', () => {
+  test('a range ref stays on its span after an insert before it', () => {
     const {editor, blockKey, barKey, insertBeforeBar} = createRefTestEditor()
     const ref = rangeRef(editor, {
       anchor: {path: [0, 'children', 1], offset: 0},
@@ -67,7 +67,7 @@ describe(`${apply.name} mapping refs given by index`, () => {
     })
   })
 
-  test.fails('a selection given by child index stays on its span after an insert before it', () => {
+  test('a selection given by child index stays on its span after an insert before it', () => {
     const {editor, blockKey, barKey, insertBeforeBar} = createRefTestEditor()
     const path = [{_key: blockKey}, 'children', 1]
 
