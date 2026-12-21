@@ -15,7 +15,7 @@ import {getBlockEndPoint} from '../utils/util.get-block-end-point'
 import {getBlockStartPoint} from '../utils/util.get-block-start-point'
 import {isEmptyTextBlock} from '../utils/util.is-empty-text-block'
 import {isEqualSelectionPoints} from '../utils/util.is-equal-selection-points'
-import {isListBlock} from '../utils/util.is-list-block'
+import {hasListProperties, isListBlock} from '../utils/util.is-list-block'
 import {sliceTextBlock} from '../utils/util.slice-text-block'
 import {raise} from './behavior.types.action'
 import {defineBehavior} from './behavior.types.behavior'
@@ -167,11 +167,18 @@ const mergeTextIntoListOnBackspace = defineBehavior({
       return false
     }
 
-    if (!isListBlock(snapshot.context, previousBlock.node)) {
+    const previousTextBlock = getTextBlock(snapshot, previousBlock.path)
+
+    if (!previousTextBlock || !hasListProperties(previousTextBlock.node)) {
       return false
     }
 
-    if (!isEmptyTextBlock(snapshot.context, previousBlock.node)) {
+    const previousBlockSchema =
+      getPathSubSchema(snapshot, previousBlock.path) ?? snapshot.context.schema
+
+    if (
+      !isEmptyTextBlock({schema: previousBlockSchema}, previousTextBlock.node)
+    ) {
       return false
     }
 
@@ -240,8 +247,8 @@ const deletingListFromStart = defineBehavior({
     if (
       !startBlock ||
       !endBlock ||
-      !isListBlock(snapshot.context, startBlock.node) ||
-      !isListBlock(snapshot.context, endBlock.node)
+      !hasListProperties(startBlock.node) ||
+      !hasListProperties(endBlock.node)
     ) {
       // It's that any block in between isn't a list item, but the first and
       // last blocks have to be list items for this Behavior to take effect.
@@ -389,7 +396,7 @@ const indentListOnTab = defineBehavior({
 
     const selectedBlocks = getSelectedTextBlocks(snapshot)
     const selectedListBlocks = selectedBlocks.flatMap((block) =>
-      isListBlock(snapshot.context, block.node)
+      hasListProperties(block.node)
         ? [{node: block.node, path: block.path}]
         : [],
     )
@@ -433,7 +440,7 @@ const unindentListOnShiftTab = defineBehavior({
 
     const selectedBlocks = getSelectedTextBlocks(snapshot)
     const selectedListBlocks = selectedBlocks.flatMap((block) =>
-      isListBlock(snapshot.context, block.node)
+      hasListProperties(block.node)
         ? [{node: block.node, path: block.path}]
         : [],
     )
@@ -484,9 +491,15 @@ const inheritListLevel = defineBehavior({
 
     const firstInsertedBlock = event.blocks.at(0)
     const secondInsertedBlock = event.blocks.at(1)
-    const insertedListBlock = isListBlock(snapshot.context, firstInsertedBlock)
+    const listSchema =
+      getPathSubSchema(adjustedSnapshot, focusListBlock.path) ??
+      snapshot.context.schema
+    const insertedListBlock = isListBlock(
+      {schema: listSchema},
+      firstInsertedBlock,
+    )
       ? firstInsertedBlock
-      : isListBlock(snapshot.context, secondInsertedBlock)
+      : isListBlock({schema: listSchema}, secondInsertedBlock)
         ? secondInsertedBlock
         : undefined
 
@@ -500,10 +513,10 @@ const inheritListLevel = defineBehavior({
       return false
     }
 
-    return {levelDifference, insertedListBlock}
+    return {levelDifference, insertedListBlock, listSchema}
   },
   actions: [
-    ({snapshot, event}, {levelDifference, insertedListBlock}) => {
+    ({event}, {levelDifference, insertedListBlock, listSchema}) => {
       let adjustLevel = true
       let listStartBlockFound = false
 
@@ -522,7 +535,7 @@ const inheritListLevel = defineBehavior({
             if (
               listStartBlockFound &&
               adjustLevel &&
-              isListBlock(snapshot.context, block)
+              isListBlock({schema: listSchema}, block)
             ) {
               return {
                 ...block,
@@ -566,15 +579,22 @@ const inheritListItem = defineBehavior({
       return false
     }
 
-    if (isEmptyTextBlock(snapshot.context, focusListBlock.node)) {
+    const listSchema =
+      getPathSubSchema(adjustedSnapshot, focusListBlock.path) ??
+      snapshot.context.schema
+
+    if (isEmptyTextBlock({schema: listSchema}, focusListBlock.node)) {
       return false
     }
 
     const firstInsertedBlock = event.blocks.at(0)
     const secondInsertedBlock = event.blocks.at(1)
-    const insertedListBlock = isListBlock(snapshot.context, firstInsertedBlock)
+    const insertedListBlock = isListBlock(
+      {schema: listSchema},
+      firstInsertedBlock,
+    )
       ? firstInsertedBlock
-      : isListBlock(snapshot.context, secondInsertedBlock)
+      : isListBlock({schema: listSchema}, secondInsertedBlock)
         ? secondInsertedBlock
         : undefined
 
@@ -590,10 +610,14 @@ const inheritListItem = defineBehavior({
       return false
     }
 
-    return {listItem: focusListBlock.node.listItem, insertedListBlock}
+    return {
+      listItem: focusListBlock.node.listItem,
+      insertedListBlock,
+      listSchema,
+    }
   },
   actions: [
-    ({snapshot, event}, {listItem, insertedListBlock}) => {
+    ({event}, {listItem, insertedListBlock, listSchema}) => {
       let adjustListItem = true
       let listStartBlockFound = false
 
@@ -612,7 +636,7 @@ const inheritListItem = defineBehavior({
             if (
               listStartBlockFound &&
               adjustListItem &&
-              isListBlock(snapshot.context, block)
+              isListBlock({schema: listSchema}, block)
             ) {
               return {
                 ...block,
