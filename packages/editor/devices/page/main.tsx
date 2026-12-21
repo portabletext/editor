@@ -1,4 +1,5 @@
 import {
+  defineDecorator,
   defineSchema,
   EditorProvider,
   PortableTextEditable,
@@ -21,6 +22,7 @@ import type {Json} from 'thumbjar/page'
 import {safeParse, safeStringify} from '../../src/internal-utils/safe-json.ts'
 
 const schemaDefinition = defineSchema({
+  decorators: [{name: 'strong'}],
   styles: [{name: 'normal'}],
 })
 
@@ -125,6 +127,7 @@ function Field(props: {
           return load(text)
         },
         remote: remoteEdits.apply,
+        customStrong: remoteEdits.enableCustomStrong,
         undo: () => {
           editor.send({type: 'history.undo'})
         },
@@ -141,6 +144,11 @@ function Field(props: {
     />
   )
 }
+
+const customStrongNode = defineDecorator({
+  type: 'strong',
+  render: ({children}) => <strong>{children}</strong>,
+})
 
 /**
  * Applies remote patches to the first span without remounting, refocusing or moving the selection,
@@ -238,8 +246,11 @@ function useRemoteEdits(editor: Editor, field: HTMLElement | null) {
     () => ({
       apply,
       read: () => (log.current.length > 0 ? {remoteLog: log.current} : {}),
+      enableCustomStrong: () => {
+        editor.registerNode({node: customStrongNode})
+      },
     }),
-    [apply],
+    [apply, editor],
   )
 }
 

@@ -141,3 +141,50 @@ if (inject('editorDevice') === 'android') {
     })
   })
 }
+
+if (inject('editorDevice') === 'android') {
+  // When a collaborator bolds the span the writer is composing in and the field renders `strong` with
+  // its own markup, Gboard stops offering 今日: the writer sees the reading (きょう) with nothing to
+  // pick. Remove `fails` once 今日 can be picked after the remote bold.
+  test.fails('Scenario: Converting a word after a collaborator bolds the span with custom strong markup', async (context) => {
+    await expectConversionRowGone(context)
+      .page('load', 'foo')
+      .page('customStrong')
+      .thumb.keys('kyou')
+      .page('remote', {operation: 'setMarks', marks: ['strong']})
+      .thumb.keys('')
+      .pick('今日')
+      .run()
+  })
+} else {
+  test('Scenario: Converting a word after a collaborator bolds the span with custom strong markup', async (context) => {
+    const run = await jar(context)
+      .page('load', 'foo')
+      .page('customStrong')
+      .thumb.tapCaret()
+      .keys('kyou')
+      .page('remote', {operation: 'setMarks', marks: ['strong']})
+      .thumb.keys('')
+      .pick('今日')
+      .run()
+
+    const caret = {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 5}
+
+    expect(run.text).toEqual('foo今日')
+    expect(run.state).toEqual({
+      value: [
+        {
+          _type: 'block',
+          _key: 'k0',
+          style: 'normal',
+          markDefs: [],
+          children: [
+            {_type: 'span', _key: 'k1', text: 'foo今日', marks: ['strong']},
+          ],
+        },
+      ],
+      selection: {anchor: caret, focus: caret, backward: false},
+      remoteLog: [{operation: 'setMarks', composing: true}],
+    })
+  })
+}
