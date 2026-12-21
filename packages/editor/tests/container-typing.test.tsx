@@ -1,9 +1,12 @@
 import {applyAll, type Patch} from '@portabletext/patches'
 import {defineSchema} from '@portabletext/schema'
 import {createTestKeyGenerator} from '@portabletext/test'
+import {createRef, type RefObject} from 'react'
 import {describe, expect, test, vi} from 'vitest'
 import {userEvent} from 'vitest/browser'
+import {PortableTextEditor} from '../src/editor/PortableTextEditor'
 import {EventListenerPlugin} from '../src/plugins/plugin.event-listener'
+import {InternalPortableTextEditorRefPlugin} from '../src/plugins/plugin.internal.portable-text-editor-ref'
 import {NodePlugin} from '../src/plugins/plugin.node'
 import {defineContainer, defineTextBlock} from '../src/renderers/renderer.types'
 import {createTestEditor} from '../src/test/vitest'
@@ -2481,6 +2484,1850 @@ describe('splitting a text block in a container that renames its text block', ()
           ],
         },
       ])
+    })
+  })
+})
+
+const listsRenamedSchemaDefinition = defineSchema({
+  lists: [{name: 'bullet'}, {name: 'number'}],
+  blockObjects: [
+    {
+      name: 'callout',
+      fields: [
+        {
+          name: 'content',
+          type: 'array',
+          of: [
+            {
+              type: 'block',
+              name: 'paragraph',
+              lists: [{name: 'bullet'}, {name: 'number'}],
+            },
+          ],
+        },
+      ],
+    },
+  ],
+})
+
+const listsUnrenamedSchemaDefinition = defineSchema({
+  lists: [{name: 'bullet'}, {name: 'number'}],
+  blockObjects: [
+    {
+      name: 'callout',
+      fields: [
+        {
+          name: 'content',
+          type: 'array',
+          of: [{type: 'block', lists: [{name: 'bullet'}, {name: 'number'}]}],
+        },
+      ],
+    },
+  ],
+})
+
+describe('list behaviors in a container that renames its text block', () => {
+  test('Scenario: Backspace at the start of a block after an empty list item merges into the list item in a field that renames the text block', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const containerKey = keyGenerator()
+    const blockAKey = keyGenerator()
+    const spanAKey = keyGenerator()
+    const blockBKey = keyGenerator()
+    const spanBKey = keyGenerator()
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: listsRenamedSchemaDefinition,
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: containerKey,
+          content: [
+            {
+              _type: 'paragraph',
+              _key: blockAKey,
+              children: [{_type: 'span', _key: spanAKey, text: '', marks: []}],
+              markDefs: [],
+              style: 'normal',
+              listItem: 'bullet',
+              level: 1,
+            },
+            {
+              _type: 'paragraph',
+              _key: blockBKey,
+              children: [
+                {_type: 'span', _key: spanBKey, text: 'foo', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ],
+      children: <NodePlugin nodes={[renamedCalloutContainer]} />,
+    })
+
+    await userEvent.click(locator)
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {
+          path: [
+            {_key: containerKey},
+            'content',
+            {_key: blockBKey},
+            'children',
+            {_key: spanBKey},
+          ],
+          offset: 0,
+        },
+        focus: {
+          path: [
+            {_key: containerKey},
+            'content',
+            {_key: blockBKey},
+            'children',
+            {_key: spanBKey},
+          ],
+          offset: 0,
+        },
+      },
+    })
+    await userEvent.keyboard('{Backspace}')
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: 'k0',
+          content: [
+            {
+              _type: 'paragraph',
+              _key: 'k7',
+              children: [{_type: 'span', _key: 'k4', text: 'foo', marks: []}],
+              markDefs: [],
+              style: 'normal',
+              listItem: 'bullet',
+              level: 1,
+            },
+          ],
+        },
+      ])
+    })
+  })
+
+  test('Scenario: Deleting from the start of a list item into another list item keeps the first list item in a field that renames the text block', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const containerKey = keyGenerator()
+    const blockAKey = keyGenerator()
+    const spanAKey = keyGenerator()
+    const blockBKey = keyGenerator()
+    const spanBKey = keyGenerator()
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: listsRenamedSchemaDefinition,
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: containerKey,
+          content: [
+            {
+              _type: 'paragraph',
+              _key: blockAKey,
+              children: [
+                {_type: 'span', _key: spanAKey, text: 'foo', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+              listItem: 'bullet',
+              level: 2,
+            },
+            {
+              _type: 'paragraph',
+              _key: blockBKey,
+              children: [
+                {_type: 'span', _key: spanBKey, text: 'bar', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+              listItem: 'number',
+              level: 1,
+            },
+          ],
+        },
+      ],
+      children: <NodePlugin nodes={[renamedCalloutContainer]} />,
+    })
+
+    await userEvent.click(locator)
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {
+          path: [
+            {_key: containerKey},
+            'content',
+            {_key: blockAKey},
+            'children',
+            {_key: spanAKey},
+          ],
+          offset: 0,
+        },
+        focus: {
+          path: [
+            {_key: containerKey},
+            'content',
+            {_key: blockBKey},
+            'children',
+            {_key: spanBKey},
+          ],
+          offset: 1,
+        },
+      },
+    })
+    editor.send({type: 'delete'})
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: 'k0',
+          content: [
+            {
+              _type: 'paragraph',
+              _key: 'k1',
+              children: [{_type: 'span', _key: 'k2', text: 'ar', marks: []}],
+              markDefs: [],
+              style: 'normal',
+              listItem: 'bullet',
+              level: 2,
+            },
+          ],
+        },
+      ])
+    })
+  })
+
+  test('Scenario: Tab raises the level of a list item in a field that renames the text block', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const containerKey = keyGenerator()
+    const blockAKey = keyGenerator()
+    const spanAKey = keyGenerator()
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: listsRenamedSchemaDefinition,
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: containerKey,
+          content: [
+            {
+              _type: 'paragraph',
+              _key: blockAKey,
+              children: [
+                {_type: 'span', _key: spanAKey, text: 'foo', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+              listItem: 'bullet',
+              level: 1,
+            },
+          ],
+        },
+      ],
+      children: <NodePlugin nodes={[renamedCalloutContainer]} />,
+    })
+
+    await userEvent.click(locator)
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {
+          path: [
+            {_key: containerKey},
+            'content',
+            {_key: blockAKey},
+            'children',
+            {_key: spanAKey},
+          ],
+          offset: 3,
+        },
+        focus: {
+          path: [
+            {_key: containerKey},
+            'content',
+            {_key: blockAKey},
+            'children',
+            {_key: spanAKey},
+          ],
+          offset: 3,
+        },
+      },
+    })
+    await userEvent.keyboard('{Tab}')
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: 'k0',
+          content: [
+            {
+              _type: 'paragraph',
+              _key: 'k1',
+              children: [{_type: 'span', _key: 'k2', text: 'foo', marks: []}],
+              markDefs: [],
+              style: 'normal',
+              listItem: 'bullet',
+              level: 2,
+            },
+          ],
+        },
+      ])
+    })
+  })
+
+  test('Scenario: Shift+Tab lowers the level of a list item in a field that renames the text block', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const containerKey = keyGenerator()
+    const blockAKey = keyGenerator()
+    const spanAKey = keyGenerator()
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: listsRenamedSchemaDefinition,
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: containerKey,
+          content: [
+            {
+              _type: 'paragraph',
+              _key: blockAKey,
+              children: [
+                {_type: 'span', _key: spanAKey, text: 'foo', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+              listItem: 'bullet',
+              level: 2,
+            },
+          ],
+        },
+      ],
+      children: <NodePlugin nodes={[renamedCalloutContainer]} />,
+    })
+
+    await userEvent.click(locator)
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {
+          path: [
+            {_key: containerKey},
+            'content',
+            {_key: blockAKey},
+            'children',
+            {_key: spanAKey},
+          ],
+          offset: 3,
+        },
+        focus: {
+          path: [
+            {_key: containerKey},
+            'content',
+            {_key: blockAKey},
+            'children',
+            {_key: spanAKey},
+          ],
+          offset: 3,
+        },
+      },
+    })
+    await userEvent.keyboard('{Shift>}{Tab}{/Shift}')
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: 'k0',
+          content: [
+            {
+              _type: 'paragraph',
+              _key: 'k1',
+              children: [{_type: 'span', _key: 'k2', text: 'foo', marks: []}],
+              markDefs: [],
+              style: 'normal',
+              listItem: 'bullet',
+              level: 1,
+            },
+          ],
+        },
+      ])
+    })
+  })
+
+  test('Scenario: Inserted list blocks take the level of the list item they are inserted after in a field that renames the text block', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const containerKey = keyGenerator()
+    const blockAKey = keyGenerator()
+    const spanAKey = keyGenerator()
+    const insertedBlockKey = keyGenerator()
+    const insertedSpanKey = keyGenerator()
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: listsRenamedSchemaDefinition,
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: containerKey,
+          content: [
+            {
+              _type: 'paragraph',
+              _key: blockAKey,
+              children: [
+                {_type: 'span', _key: spanAKey, text: 'foo', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+              listItem: 'bullet',
+              level: 2,
+            },
+          ],
+        },
+      ],
+      children: <NodePlugin nodes={[renamedCalloutContainer]} />,
+    })
+
+    await userEvent.click(locator)
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {
+          path: [
+            {_key: containerKey},
+            'content',
+            {_key: blockAKey},
+            'children',
+            {_key: spanAKey},
+          ],
+          offset: 3,
+        },
+        focus: {
+          path: [
+            {_key: containerKey},
+            'content',
+            {_key: blockAKey},
+            'children',
+            {_key: spanAKey},
+          ],
+          offset: 3,
+        },
+      },
+    })
+    editor.send({
+      type: 'insert.blocks',
+      blocks: [
+        {
+          _type: 'paragraph',
+          _key: insertedBlockKey,
+          children: [
+            {_type: 'span', _key: insertedSpanKey, text: 'bar', marks: []},
+          ],
+          markDefs: [],
+          style: 'normal',
+          listItem: 'bullet',
+          level: 1,
+        },
+      ],
+      placement: 'after',
+      at: {
+        anchor: {
+          path: [
+            {_key: containerKey},
+            'content',
+            {_key: blockAKey},
+            'children',
+            {_key: spanAKey},
+          ],
+          offset: 3,
+        },
+        focus: {
+          path: [
+            {_key: containerKey},
+            'content',
+            {_key: blockAKey},
+            'children',
+            {_key: spanAKey},
+          ],
+          offset: 3,
+        },
+      },
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: 'k0',
+          content: [
+            {
+              _type: 'paragraph',
+              _key: 'k1',
+              children: [{_type: 'span', _key: 'k2', text: 'foo', marks: []}],
+              markDefs: [],
+              style: 'normal',
+              listItem: 'bullet',
+              level: 2,
+            },
+            {
+              _type: 'paragraph',
+              _key: 'k3',
+              children: [{_type: 'span', _key: 'k4', text: 'bar', marks: []}],
+              markDefs: [],
+              style: 'normal',
+              listItem: 'bullet',
+              level: 2,
+            },
+          ],
+        },
+      ])
+    })
+  })
+
+  test('Scenario: Inserted list blocks take the list type of the list item they are inserted after in a field that renames the text block', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const containerKey = keyGenerator()
+    const blockAKey = keyGenerator()
+    const spanAKey = keyGenerator()
+    const insertedBlockKey = keyGenerator()
+    const insertedSpanKey = keyGenerator()
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: listsRenamedSchemaDefinition,
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: containerKey,
+          content: [
+            {
+              _type: 'paragraph',
+              _key: blockAKey,
+              children: [
+                {_type: 'span', _key: spanAKey, text: 'foo', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+              listItem: 'bullet',
+              level: 1,
+            },
+          ],
+        },
+      ],
+      children: <NodePlugin nodes={[renamedCalloutContainer]} />,
+    })
+
+    await userEvent.click(locator)
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {
+          path: [
+            {_key: containerKey},
+            'content',
+            {_key: blockAKey},
+            'children',
+            {_key: spanAKey},
+          ],
+          offset: 3,
+        },
+        focus: {
+          path: [
+            {_key: containerKey},
+            'content',
+            {_key: blockAKey},
+            'children',
+            {_key: spanAKey},
+          ],
+          offset: 3,
+        },
+      },
+    })
+    editor.send({
+      type: 'insert.blocks',
+      blocks: [
+        {
+          _type: 'paragraph',
+          _key: insertedBlockKey,
+          children: [
+            {_type: 'span', _key: insertedSpanKey, text: 'bar', marks: []},
+          ],
+          markDefs: [],
+          style: 'normal',
+          listItem: 'number',
+          level: 1,
+        },
+      ],
+      placement: 'after',
+      at: {
+        anchor: {
+          path: [
+            {_key: containerKey},
+            'content',
+            {_key: blockAKey},
+            'children',
+            {_key: spanAKey},
+          ],
+          offset: 3,
+        },
+        focus: {
+          path: [
+            {_key: containerKey},
+            'content',
+            {_key: blockAKey},
+            'children',
+            {_key: spanAKey},
+          ],
+          offset: 3,
+        },
+      },
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: 'k0',
+          content: [
+            {
+              _type: 'paragraph',
+              _key: 'k1',
+              children: [{_type: 'span', _key: 'k2', text: 'foo', marks: []}],
+              markDefs: [],
+              style: 'normal',
+              listItem: 'bullet',
+              level: 1,
+            },
+            {
+              _type: 'paragraph',
+              _key: 'k3',
+              children: [{_type: 'span', _key: 'k4', text: 'bar', marks: []}],
+              markDefs: [],
+              style: 'normal',
+              listItem: 'bullet',
+              level: 1,
+            },
+          ],
+        },
+      ])
+    })
+  })
+
+  test('Scenario: Inserted list blocks keep their list type after an empty list item in a field that renames the text block', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const containerKey = keyGenerator()
+    const blockAKey = keyGenerator()
+    const spanAKey = keyGenerator()
+    const insertedBlockKey = keyGenerator()
+    const insertedSpanKey = keyGenerator()
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: listsRenamedSchemaDefinition,
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: containerKey,
+          content: [
+            {
+              _type: 'paragraph',
+              _key: blockAKey,
+              children: [{_type: 'span', _key: spanAKey, text: '', marks: []}],
+              markDefs: [],
+              style: 'normal',
+              listItem: 'bullet',
+              level: 1,
+            },
+          ],
+        },
+      ],
+      children: <NodePlugin nodes={[renamedCalloutContainer]} />,
+    })
+
+    await userEvent.click(locator)
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {
+          path: [
+            {_key: containerKey},
+            'content',
+            {_key: blockAKey},
+            'children',
+            {_key: spanAKey},
+          ],
+          offset: 0,
+        },
+        focus: {
+          path: [
+            {_key: containerKey},
+            'content',
+            {_key: blockAKey},
+            'children',
+            {_key: spanAKey},
+          ],
+          offset: 0,
+        },
+      },
+    })
+    editor.send({
+      type: 'insert.blocks',
+      blocks: [
+        {
+          _type: 'paragraph',
+          _key: insertedBlockKey,
+          children: [
+            {_type: 'span', _key: insertedSpanKey, text: 'bar', marks: []},
+          ],
+          markDefs: [],
+          style: 'normal',
+          listItem: 'number',
+          level: 1,
+        },
+      ],
+      placement: 'auto',
+      at: {
+        anchor: {
+          path: [
+            {_key: containerKey},
+            'content',
+            {_key: blockAKey},
+            'children',
+            {_key: spanAKey},
+          ],
+          offset: 0,
+        },
+        focus: {
+          path: [
+            {_key: containerKey},
+            'content',
+            {_key: blockAKey},
+            'children',
+            {_key: spanAKey},
+          ],
+          offset: 0,
+        },
+      },
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: 'k0',
+          content: [
+            {
+              _type: 'paragraph',
+              _key: 'k3',
+              children: [{_type: 'span', _key: 'k4', text: 'bar', marks: []}],
+              markDefs: [],
+              style: 'normal',
+              listItem: 'number',
+              level: 1,
+            },
+          ],
+        },
+      ])
+    })
+  })
+
+  test('Scenario: A list item is an active list item in a field that renames the text block', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const containerKey = keyGenerator()
+    const blockAKey = keyGenerator()
+    const spanAKey = keyGenerator()
+    const editorRef: RefObject<PortableTextEditor | null> = createRef()
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: listsRenamedSchemaDefinition,
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: containerKey,
+          content: [
+            {
+              _type: 'paragraph',
+              _key: blockAKey,
+              children: [
+                {_type: 'span', _key: spanAKey, text: 'foo', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+              listItem: 'bullet',
+              level: 1,
+            },
+          ],
+        },
+      ],
+      children: (
+        <>
+          <NodePlugin nodes={[renamedCalloutContainer]} />
+          <InternalPortableTextEditorRefPlugin ref={editorRef} />
+        </>
+      ),
+    })
+
+    await userEvent.click(locator)
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {
+          path: [
+            {_key: containerKey},
+            'content',
+            {_key: blockAKey},
+            'children',
+            {_key: spanAKey},
+          ],
+          offset: 1,
+        },
+        focus: {
+          path: [
+            {_key: containerKey},
+            'content',
+            {_key: blockAKey},
+            'children',
+            {_key: spanAKey},
+          ],
+          offset: 1,
+        },
+      },
+    })
+
+    await vi.waitFor(() => {
+      expect(
+        PortableTextEditor.hasListStyle(editorRef.current!, 'bullet'),
+      ).toBe(true)
+    })
+  })
+
+  test('Scenario: Inserted blocks that start with a text block adjust the list items after it in a field that renames the text block', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const containerKey = keyGenerator()
+    const blockAKey = keyGenerator()
+    const spanAKey = keyGenerator()
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: listsRenamedSchemaDefinition,
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: containerKey,
+          content: [
+            {
+              _type: 'paragraph',
+              _key: blockAKey,
+              children: [
+                {_type: 'span', _key: spanAKey, text: 'foo', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+              listItem: 'bullet',
+              level: 2,
+            },
+          ],
+        },
+      ],
+      children: <NodePlugin nodes={[renamedCalloutContainer]} />,
+    })
+
+    const spanPath = [
+      {_key: containerKey},
+      'content',
+      {_key: blockAKey},
+      'children',
+      {_key: spanAKey},
+    ]
+
+    await userEvent.click(locator)
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {path: spanPath, offset: 3},
+        focus: {path: spanPath, offset: 3},
+      },
+    })
+    editor.send({
+      type: 'insert.blocks',
+      blocks: [
+        {
+          _type: 'paragraph',
+          _key: 'p0',
+          children: [{_type: 'span', _key: 's0', text: 'intro', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+        {
+          _type: 'paragraph',
+          _key: 'p1',
+          children: [{_type: 'span', _key: 's1', text: 'one', marks: []}],
+          markDefs: [],
+          style: 'normal',
+          listItem: 'number',
+          level: 1,
+        },
+        {
+          _type: 'paragraph',
+          _key: 'p2',
+          children: [{_type: 'span', _key: 's2', text: 'two', marks: []}],
+          markDefs: [],
+          style: 'normal',
+          listItem: 'number',
+          level: 2,
+        },
+        {
+          _type: 'paragraph',
+          _key: 'p3',
+          children: [{_type: 'span', _key: 's3', text: 'outro', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+        {
+          _type: 'paragraph',
+          _key: 'p4',
+          children: [{_type: 'span', _key: 's4', text: 'after', marks: []}],
+          markDefs: [],
+          style: 'normal',
+          listItem: 'number',
+          level: 1,
+        },
+      ],
+      placement: 'after',
+      at: {
+        anchor: {path: spanPath, offset: 3},
+        focus: {path: spanPath, offset: 3},
+      },
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: 'k0',
+          content: [
+            {
+              _type: 'paragraph',
+              _key: 'k1',
+              children: [{_type: 'span', _key: 'k2', text: 'foo', marks: []}],
+              markDefs: [],
+              style: 'normal',
+              listItem: 'bullet',
+              level: 2,
+            },
+            {
+              _type: 'paragraph',
+              _key: 'p0',
+              children: [{_type: 'span', _key: 's0', text: 'intro', marks: []}],
+              markDefs: [],
+              style: 'normal',
+            },
+            {
+              _type: 'paragraph',
+              _key: 'p1',
+              children: [{_type: 'span', _key: 's1', text: 'one', marks: []}],
+              markDefs: [],
+              style: 'normal',
+              listItem: 'bullet',
+              level: 2,
+            },
+            {
+              _type: 'paragraph',
+              _key: 'p2',
+              children: [{_type: 'span', _key: 's2', text: 'two', marks: []}],
+              markDefs: [],
+              style: 'normal',
+              listItem: 'number',
+              level: 3,
+            },
+            {
+              _type: 'paragraph',
+              _key: 'p3',
+              children: [{_type: 'span', _key: 's3', text: 'outro', marks: []}],
+              markDefs: [],
+              style: 'normal',
+            },
+            {
+              _type: 'paragraph',
+              _key: 'p4',
+              children: [{_type: 'span', _key: 's4', text: 'after', marks: []}],
+              markDefs: [],
+              style: 'normal',
+              listItem: 'number',
+              level: 1,
+            },
+          ],
+        },
+      ])
+    })
+  })
+
+  test('Scenario: A selection over a list item and a text block is not an active list item in a field that renames the text block', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const containerKey = keyGenerator()
+    const blockAKey = keyGenerator()
+    const spanAKey = keyGenerator()
+    const blockBKey = keyGenerator()
+    const spanBKey = keyGenerator()
+    const editorRef: RefObject<PortableTextEditor | null> = createRef()
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: listsRenamedSchemaDefinition,
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: containerKey,
+          content: [
+            {
+              _type: 'paragraph',
+              _key: blockAKey,
+              children: [
+                {_type: 'span', _key: spanAKey, text: 'foo', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+              listItem: 'bullet',
+              level: 1,
+            },
+            {
+              _type: 'paragraph',
+              _key: blockBKey,
+              children: [
+                {_type: 'span', _key: spanBKey, text: 'bar', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ],
+      children: (
+        <>
+          <NodePlugin nodes={[renamedCalloutContainer]} />
+          <InternalPortableTextEditorRefPlugin ref={editorRef} />
+        </>
+      ),
+    })
+
+    await userEvent.click(locator)
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {
+          path: [
+            {_key: containerKey},
+            'content',
+            {_key: blockAKey},
+            'children',
+            {_key: spanAKey},
+          ],
+          offset: 1,
+        },
+        focus: {
+          path: [
+            {_key: containerKey},
+            'content',
+            {_key: blockBKey},
+            'children',
+            {_key: spanBKey},
+          ],
+          offset: 2,
+        },
+      },
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.selection?.focus.offset).toBe(2)
+    })
+    expect(PortableTextEditor.hasListStyle(editorRef.current!, 'bullet')).toBe(
+      false,
+    )
+  })
+
+  test('Scenario: Backspace at the start of a block after an empty list item merges into the list item in a field that keeps the text block name', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const containerKey = keyGenerator()
+    const blockAKey = keyGenerator()
+    const spanAKey = keyGenerator()
+    const blockBKey = keyGenerator()
+    const spanBKey = keyGenerator()
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: listsUnrenamedSchemaDefinition,
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: containerKey,
+          content: [
+            {
+              _type: 'block',
+              _key: blockAKey,
+              children: [{_type: 'span', _key: spanAKey, text: '', marks: []}],
+              markDefs: [],
+              style: 'normal',
+              listItem: 'bullet',
+              level: 1,
+            },
+            {
+              _type: 'block',
+              _key: blockBKey,
+              children: [
+                {_type: 'span', _key: spanBKey, text: 'foo', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ],
+      children: <NodePlugin nodes={[unrenamedCalloutContainer]} />,
+    })
+
+    await userEvent.click(locator)
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {
+          path: [
+            {_key: containerKey},
+            'content',
+            {_key: blockBKey},
+            'children',
+            {_key: spanBKey},
+          ],
+          offset: 0,
+        },
+        focus: {
+          path: [
+            {_key: containerKey},
+            'content',
+            {_key: blockBKey},
+            'children',
+            {_key: spanBKey},
+          ],
+          offset: 0,
+        },
+      },
+    })
+    await userEvent.keyboard('{Backspace}')
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: 'k0',
+          content: [
+            {
+              _type: 'block',
+              _key: 'k7',
+              children: [{_type: 'span', _key: 'k4', text: 'foo', marks: []}],
+              markDefs: [],
+              style: 'normal',
+              listItem: 'bullet',
+              level: 1,
+            },
+          ],
+        },
+      ])
+    })
+  })
+
+  test('Scenario: Deleting from the start of a list item into another list item keeps the first list item in a field that keeps the text block name', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const containerKey = keyGenerator()
+    const blockAKey = keyGenerator()
+    const spanAKey = keyGenerator()
+    const blockBKey = keyGenerator()
+    const spanBKey = keyGenerator()
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: listsUnrenamedSchemaDefinition,
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: containerKey,
+          content: [
+            {
+              _type: 'block',
+              _key: blockAKey,
+              children: [
+                {_type: 'span', _key: spanAKey, text: 'foo', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+              listItem: 'bullet',
+              level: 2,
+            },
+            {
+              _type: 'block',
+              _key: blockBKey,
+              children: [
+                {_type: 'span', _key: spanBKey, text: 'bar', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+              listItem: 'number',
+              level: 1,
+            },
+          ],
+        },
+      ],
+      children: <NodePlugin nodes={[unrenamedCalloutContainer]} />,
+    })
+
+    await userEvent.click(locator)
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {
+          path: [
+            {_key: containerKey},
+            'content',
+            {_key: blockAKey},
+            'children',
+            {_key: spanAKey},
+          ],
+          offset: 0,
+        },
+        focus: {
+          path: [
+            {_key: containerKey},
+            'content',
+            {_key: blockBKey},
+            'children',
+            {_key: spanBKey},
+          ],
+          offset: 1,
+        },
+      },
+    })
+    editor.send({type: 'delete'})
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: 'k0',
+          content: [
+            {
+              _type: 'block',
+              _key: 'k1',
+              children: [{_type: 'span', _key: 'k2', text: 'ar', marks: []}],
+              markDefs: [],
+              style: 'normal',
+              listItem: 'bullet',
+              level: 2,
+            },
+          ],
+        },
+      ])
+    })
+  })
+
+  test('Scenario: Tab raises the level of a list item in a field that keeps the text block name', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const containerKey = keyGenerator()
+    const blockAKey = keyGenerator()
+    const spanAKey = keyGenerator()
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: listsUnrenamedSchemaDefinition,
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: containerKey,
+          content: [
+            {
+              _type: 'block',
+              _key: blockAKey,
+              children: [
+                {_type: 'span', _key: spanAKey, text: 'foo', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+              listItem: 'bullet',
+              level: 1,
+            },
+          ],
+        },
+      ],
+      children: <NodePlugin nodes={[unrenamedCalloutContainer]} />,
+    })
+
+    await userEvent.click(locator)
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {
+          path: [
+            {_key: containerKey},
+            'content',
+            {_key: blockAKey},
+            'children',
+            {_key: spanAKey},
+          ],
+          offset: 3,
+        },
+        focus: {
+          path: [
+            {_key: containerKey},
+            'content',
+            {_key: blockAKey},
+            'children',
+            {_key: spanAKey},
+          ],
+          offset: 3,
+        },
+      },
+    })
+    await userEvent.keyboard('{Tab}')
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: 'k0',
+          content: [
+            {
+              _type: 'block',
+              _key: 'k1',
+              children: [{_type: 'span', _key: 'k2', text: 'foo', marks: []}],
+              markDefs: [],
+              style: 'normal',
+              listItem: 'bullet',
+              level: 2,
+            },
+          ],
+        },
+      ])
+    })
+  })
+
+  test('Scenario: Shift+Tab lowers the level of a list item in a field that keeps the text block name', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const containerKey = keyGenerator()
+    const blockAKey = keyGenerator()
+    const spanAKey = keyGenerator()
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: listsUnrenamedSchemaDefinition,
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: containerKey,
+          content: [
+            {
+              _type: 'block',
+              _key: blockAKey,
+              children: [
+                {_type: 'span', _key: spanAKey, text: 'foo', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+              listItem: 'bullet',
+              level: 2,
+            },
+          ],
+        },
+      ],
+      children: <NodePlugin nodes={[unrenamedCalloutContainer]} />,
+    })
+
+    await userEvent.click(locator)
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {
+          path: [
+            {_key: containerKey},
+            'content',
+            {_key: blockAKey},
+            'children',
+            {_key: spanAKey},
+          ],
+          offset: 3,
+        },
+        focus: {
+          path: [
+            {_key: containerKey},
+            'content',
+            {_key: blockAKey},
+            'children',
+            {_key: spanAKey},
+          ],
+          offset: 3,
+        },
+      },
+    })
+    await userEvent.keyboard('{Shift>}{Tab}{/Shift}')
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: 'k0',
+          content: [
+            {
+              _type: 'block',
+              _key: 'k1',
+              children: [{_type: 'span', _key: 'k2', text: 'foo', marks: []}],
+              markDefs: [],
+              style: 'normal',
+              listItem: 'bullet',
+              level: 1,
+            },
+          ],
+        },
+      ])
+    })
+  })
+
+  test('Scenario: Inserted list blocks take the level of the list item they are inserted after in a field that keeps the text block name', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const containerKey = keyGenerator()
+    const blockAKey = keyGenerator()
+    const spanAKey = keyGenerator()
+    const insertedBlockKey = keyGenerator()
+    const insertedSpanKey = keyGenerator()
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: listsUnrenamedSchemaDefinition,
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: containerKey,
+          content: [
+            {
+              _type: 'block',
+              _key: blockAKey,
+              children: [
+                {_type: 'span', _key: spanAKey, text: 'foo', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+              listItem: 'bullet',
+              level: 2,
+            },
+          ],
+        },
+      ],
+      children: <NodePlugin nodes={[unrenamedCalloutContainer]} />,
+    })
+
+    await userEvent.click(locator)
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {
+          path: [
+            {_key: containerKey},
+            'content',
+            {_key: blockAKey},
+            'children',
+            {_key: spanAKey},
+          ],
+          offset: 3,
+        },
+        focus: {
+          path: [
+            {_key: containerKey},
+            'content',
+            {_key: blockAKey},
+            'children',
+            {_key: spanAKey},
+          ],
+          offset: 3,
+        },
+      },
+    })
+    editor.send({
+      type: 'insert.blocks',
+      blocks: [
+        {
+          _type: 'block',
+          _key: insertedBlockKey,
+          children: [
+            {_type: 'span', _key: insertedSpanKey, text: 'bar', marks: []},
+          ],
+          markDefs: [],
+          style: 'normal',
+          listItem: 'bullet',
+          level: 1,
+        },
+      ],
+      placement: 'after',
+      at: {
+        anchor: {
+          path: [
+            {_key: containerKey},
+            'content',
+            {_key: blockAKey},
+            'children',
+            {_key: spanAKey},
+          ],
+          offset: 3,
+        },
+        focus: {
+          path: [
+            {_key: containerKey},
+            'content',
+            {_key: blockAKey},
+            'children',
+            {_key: spanAKey},
+          ],
+          offset: 3,
+        },
+      },
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: 'k0',
+          content: [
+            {
+              _type: 'block',
+              _key: 'k1',
+              children: [{_type: 'span', _key: 'k2', text: 'foo', marks: []}],
+              markDefs: [],
+              style: 'normal',
+              listItem: 'bullet',
+              level: 2,
+            },
+            {
+              _type: 'block',
+              _key: 'k3',
+              children: [{_type: 'span', _key: 'k4', text: 'bar', marks: []}],
+              markDefs: [],
+              style: 'normal',
+              listItem: 'bullet',
+              level: 2,
+            },
+          ],
+        },
+      ])
+    })
+  })
+
+  test('Scenario: Inserted list blocks take the list type of the list item they are inserted after in a field that keeps the text block name', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const containerKey = keyGenerator()
+    const blockAKey = keyGenerator()
+    const spanAKey = keyGenerator()
+    const insertedBlockKey = keyGenerator()
+    const insertedSpanKey = keyGenerator()
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: listsUnrenamedSchemaDefinition,
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: containerKey,
+          content: [
+            {
+              _type: 'block',
+              _key: blockAKey,
+              children: [
+                {_type: 'span', _key: spanAKey, text: 'foo', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+              listItem: 'bullet',
+              level: 1,
+            },
+          ],
+        },
+      ],
+      children: <NodePlugin nodes={[unrenamedCalloutContainer]} />,
+    })
+
+    await userEvent.click(locator)
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {
+          path: [
+            {_key: containerKey},
+            'content',
+            {_key: blockAKey},
+            'children',
+            {_key: spanAKey},
+          ],
+          offset: 3,
+        },
+        focus: {
+          path: [
+            {_key: containerKey},
+            'content',
+            {_key: blockAKey},
+            'children',
+            {_key: spanAKey},
+          ],
+          offset: 3,
+        },
+      },
+    })
+    editor.send({
+      type: 'insert.blocks',
+      blocks: [
+        {
+          _type: 'block',
+          _key: insertedBlockKey,
+          children: [
+            {_type: 'span', _key: insertedSpanKey, text: 'bar', marks: []},
+          ],
+          markDefs: [],
+          style: 'normal',
+          listItem: 'number',
+          level: 1,
+        },
+      ],
+      placement: 'after',
+      at: {
+        anchor: {
+          path: [
+            {_key: containerKey},
+            'content',
+            {_key: blockAKey},
+            'children',
+            {_key: spanAKey},
+          ],
+          offset: 3,
+        },
+        focus: {
+          path: [
+            {_key: containerKey},
+            'content',
+            {_key: blockAKey},
+            'children',
+            {_key: spanAKey},
+          ],
+          offset: 3,
+        },
+      },
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: 'k0',
+          content: [
+            {
+              _type: 'block',
+              _key: 'k1',
+              children: [{_type: 'span', _key: 'k2', text: 'foo', marks: []}],
+              markDefs: [],
+              style: 'normal',
+              listItem: 'bullet',
+              level: 1,
+            },
+            {
+              _type: 'block',
+              _key: 'k3',
+              children: [{_type: 'span', _key: 'k4', text: 'bar', marks: []}],
+              markDefs: [],
+              style: 'normal',
+              listItem: 'bullet',
+              level: 1,
+            },
+          ],
+        },
+      ])
+    })
+  })
+
+  test('Scenario: Inserted list blocks keep their list type after an empty list item in a field that keeps the text block name', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const containerKey = keyGenerator()
+    const blockAKey = keyGenerator()
+    const spanAKey = keyGenerator()
+    const insertedBlockKey = keyGenerator()
+    const insertedSpanKey = keyGenerator()
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: listsUnrenamedSchemaDefinition,
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: containerKey,
+          content: [
+            {
+              _type: 'block',
+              _key: blockAKey,
+              children: [{_type: 'span', _key: spanAKey, text: '', marks: []}],
+              markDefs: [],
+              style: 'normal',
+              listItem: 'bullet',
+              level: 1,
+            },
+          ],
+        },
+      ],
+      children: <NodePlugin nodes={[unrenamedCalloutContainer]} />,
+    })
+
+    await userEvent.click(locator)
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {
+          path: [
+            {_key: containerKey},
+            'content',
+            {_key: blockAKey},
+            'children',
+            {_key: spanAKey},
+          ],
+          offset: 0,
+        },
+        focus: {
+          path: [
+            {_key: containerKey},
+            'content',
+            {_key: blockAKey},
+            'children',
+            {_key: spanAKey},
+          ],
+          offset: 0,
+        },
+      },
+    })
+    editor.send({
+      type: 'insert.blocks',
+      blocks: [
+        {
+          _type: 'block',
+          _key: insertedBlockKey,
+          children: [
+            {_type: 'span', _key: insertedSpanKey, text: 'bar', marks: []},
+          ],
+          markDefs: [],
+          style: 'normal',
+          listItem: 'number',
+          level: 1,
+        },
+      ],
+      placement: 'auto',
+      at: {
+        anchor: {
+          path: [
+            {_key: containerKey},
+            'content',
+            {_key: blockAKey},
+            'children',
+            {_key: spanAKey},
+          ],
+          offset: 0,
+        },
+        focus: {
+          path: [
+            {_key: containerKey},
+            'content',
+            {_key: blockAKey},
+            'children',
+            {_key: spanAKey},
+          ],
+          offset: 0,
+        },
+      },
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: 'k0',
+          content: [
+            {
+              _type: 'block',
+              _key: 'k3',
+              children: [{_type: 'span', _key: 'k4', text: 'bar', marks: []}],
+              markDefs: [],
+              style: 'normal',
+              listItem: 'number',
+              level: 1,
+            },
+          ],
+        },
+      ])
+    })
+  })
+
+  test('Scenario: A list item is an active list item in a field that keeps the text block name', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const containerKey = keyGenerator()
+    const blockAKey = keyGenerator()
+    const spanAKey = keyGenerator()
+    const editorRef: RefObject<PortableTextEditor | null> = createRef()
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: listsUnrenamedSchemaDefinition,
+      initialValue: [
+        {
+          _type: 'callout',
+          _key: containerKey,
+          content: [
+            {
+              _type: 'block',
+              _key: blockAKey,
+              children: [
+                {_type: 'span', _key: spanAKey, text: 'foo', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+              listItem: 'bullet',
+              level: 1,
+            },
+          ],
+        },
+      ],
+      children: (
+        <>
+          <NodePlugin nodes={[unrenamedCalloutContainer]} />
+          <InternalPortableTextEditorRefPlugin ref={editorRef} />
+        </>
+      ),
+    })
+
+    await userEvent.click(locator)
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {
+          path: [
+            {_key: containerKey},
+            'content',
+            {_key: blockAKey},
+            'children',
+            {_key: spanAKey},
+          ],
+          offset: 1,
+        },
+        focus: {
+          path: [
+            {_key: containerKey},
+            'content',
+            {_key: blockAKey},
+            'children',
+            {_key: spanAKey},
+          ],
+          offset: 1,
+        },
+      },
+    })
+
+    await vi.waitFor(() => {
+      expect(
+        PortableTextEditor.hasListStyle(editorRef.current!, 'bullet'),
+      ).toBe(true)
     })
   })
 })
