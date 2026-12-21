@@ -1,11 +1,15 @@
 import {applyAll, type Patch} from '@portabletext/patches'
 import {defineSchema} from '@portabletext/schema'
 import {createTestKeyGenerator} from '@portabletext/test'
+import {createRef} from 'react'
 import {describe, expect, test, vi} from 'vitest'
+import {buildIndexMaps} from '../src/internal-utils/build-index-maps'
 import {EventListenerPlugin} from '../src/plugins/plugin.event-listener'
+import {InternalEditorEngineRefPlugin} from '../src/plugins/plugin.internal.editor-engine-ref'
 import {NodePlugin} from '../src/plugins/plugin.node'
 import {defineContainer} from '../src/renderers/renderer.types'
 import {createTestEditor} from '../src/test/vitest'
+import type {PortableTextEditorEngine} from '../src/types/editor-engine'
 
 const schemaDefinition = defineSchema({
   blockObjects: [
@@ -833,6 +837,271 @@ describe('insert.block inside a container', () => {
   })
 })
 
+describe('insert.block at an empty container field', () => {
+  test.fails.each(['auto', 'before', 'after'] as const)(
+    'Scenario: Inserting a text block with placement %s at the field point lands in the field',
+    async (placement) => {
+      const {editor, calloutKey} = await createEmptyCalloutEditor()
+
+      editor.send({
+        type: 'insert.block',
+        block: {_type: 'block', children: [{_type: 'span', text: 'foo'}]},
+        placement,
+      })
+
+      await vi.waitFor(() => {
+        expect(editor.getSnapshot().context.value).toEqual([
+          {
+            _type: 'callout',
+            _key: calloutKey,
+            content: [
+              {
+                _type: 'block',
+                _key: 'editk0',
+                children: [
+                  {_type: 'span', _key: 'editk1', text: 'foo', marks: []},
+                ],
+                markDefs: [],
+                style: 'normal',
+              },
+            ],
+          },
+        ])
+      })
+    },
+  )
+
+  test.fails('Scenario: Inserting a block with placement auto at the field point selects it', async () => {
+    const {editor, calloutKey} = await createEmptyCalloutEditor()
+
+    editor.send({
+      type: 'insert.block',
+      block: {_type: 'block', children: [{_type: 'span', text: 'foo'}]},
+      placement: 'auto',
+      select: 'end',
+    })
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.selection).toEqual({
+        anchor: {
+          path: [
+            {_key: calloutKey},
+            'content',
+            {_key: 'editk0'},
+            'children',
+            {_key: 'editk1'},
+          ],
+          offset: 3,
+        },
+        focus: {
+          path: [
+            {_key: calloutKey},
+            'content',
+            {_key: 'editk0'},
+            'children',
+            {_key: 'editk1'},
+          ],
+          offset: 3,
+        },
+        backward: false,
+      })
+    })
+  })
+
+  test.fails('Scenario: Inserting a span at the field point lands in the field', async () => {
+    const {editor, calloutKey} = await createEmptyCalloutEditor()
+
+    editor.send({type: 'insert.span', text: 'foo'})
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: calloutKey,
+          content: [
+            {
+              _type: 'block',
+              _key: 'editk0',
+              children: [
+                {_type: 'span', _key: 'editk1', text: 'foo', marks: []},
+              ],
+              markDefs: [],
+              style: 'normal',
+            },
+          ],
+        },
+      ])
+    })
+  })
+
+  test.fails.each(['auto', 'before', 'after'] as const)(
+    'Scenario: Inserting blocks with placement %s at the field point lands them in the field',
+    async (placement) => {
+      const {editor, calloutKey} = await createEmptyCalloutEditor()
+
+      editor.send({
+        type: 'insert.blocks',
+        blocks: [
+          {_type: 'block', children: [{_type: 'span', text: 'foo'}]},
+          {_type: 'block', children: [{_type: 'span', text: 'bar'}]},
+        ],
+        placement,
+      })
+
+      await vi.waitFor(() => {
+        expect(editor.getSnapshot().context.value).toEqual([
+          {
+            _type: 'callout',
+            _key: calloutKey,
+            content: [
+              textBlock('editk0', 'editk2', 'foo'),
+              textBlock('editk1', 'editk3', 'bar'),
+            ],
+          },
+        ])
+      })
+      expect(editor.getSnapshot().context.selection).toEqual({
+        anchor: {
+          path: [
+            {_key: calloutKey},
+            'content',
+            {_key: 'editk1'},
+            'children',
+            {_key: 'editk3'},
+          ],
+          offset: 3,
+        },
+        focus: {
+          path: [
+            {_key: calloutKey},
+            'content',
+            {_key: 'editk1'},
+            'children',
+            {_key: 'editk3'},
+          ],
+          offset: 3,
+        },
+        backward: false,
+      })
+    },
+  )
+
+  test.fails.each(['auto', 'before', 'after'] as const)(
+    'Scenario: Inserting blocks with placement %s at the field point keeps them in the field when a block follows the container',
+    async (placement) => {
+      const {editor, calloutKey} = await createEmptyCalloutEditor({
+        trailingBlock: textBlock('trailk', 'trailsk', 'trail'),
+      })
+
+      editor.send({
+        type: 'insert.blocks',
+        blocks: [
+          {_type: 'block', children: [{_type: 'span', text: 'foo'}]},
+          {_type: 'block', children: [{_type: 'span', text: 'bar'}]},
+        ],
+        placement,
+      })
+
+      await vi.waitFor(() => {
+        expect(editor.getSnapshot().context.value).toEqual([
+          {
+            _type: 'callout',
+            _key: calloutKey,
+            content: [
+              textBlock('editk0', 'editk2', 'foo'),
+              textBlock('editk1', 'editk3', 'bar'),
+            ],
+          },
+          textBlock('trailk', 'trailsk', 'trail'),
+        ])
+      })
+      expect(editor.getSnapshot().context.selection).toEqual({
+        anchor: {
+          path: [
+            {_key: calloutKey},
+            'content',
+            {_key: 'editk1'},
+            'children',
+            {_key: 'editk3'},
+          ],
+          offset: 3,
+        },
+        focus: {
+          path: [
+            {_key: calloutKey},
+            'content',
+            {_key: 'editk1'},
+            'children',
+            {_key: 'editk3'},
+          ],
+          offset: 3,
+        },
+        backward: false,
+      })
+    },
+  )
+
+  test.fails('Scenario: Inserting a block the field does not accept at the field point does nothing', async () => {
+    const {editor, calloutKey} = await createEmptyCalloutEditor()
+
+    editor.send({
+      type: 'insert.block',
+      block: {_type: 'callout', content: []},
+      placement: 'auto',
+    })
+
+    expect(editor.getSnapshot().context.value).toEqual([
+      {_type: 'callout', _key: calloutKey, content: []},
+    ])
+  })
+
+  test.fails('Scenario: Inserting text at the field point leaves the field untouched', async () => {
+    const {editor, calloutKey} = await createEmptyCalloutEditor()
+
+    editor.send({type: 'insert.text', text: 'foo'})
+
+    expect(editor.getSnapshot().context.value).toEqual([
+      {_type: 'callout', _key: calloutKey, content: []},
+    ])
+  })
+})
+
+async function createEmptyCalloutEditor(options?: {
+  trailingBlock?: ReturnType<typeof textBlock>
+}) {
+  const keyGenerator = createTestKeyGenerator()
+  const calloutKey = keyGenerator()
+  const engineRef = createRef<PortableTextEditorEngine>()
+  const {editor} = await createTestEditor({
+    keyGenerator,
+    schemaDefinition,
+    children: (
+      <>
+        <NodePlugin nodes={renderedCalloutContainer} />
+        <InternalEditorEngineRefPlugin ref={engineRef} />
+      </>
+    ),
+  })
+  const engine = engineRef.current!
+  const {context} = engine.snapshot
+  // The load correction refills an empty field, so set it directly.
+  context.value = [
+    {_type: 'callout', _key: calloutKey, content: []},
+    ...(options?.trailingBlock ? [options.trailingBlock] : []),
+  ]
+  const fieldPoint = {path: [{_key: calloutKey}, 'content'], offset: 0}
+  context.selection = {anchor: fieldPoint, focus: fieldPoint, backward: false}
+  context.keyGenerator = createTestKeyGenerator('edit')
+  buildIndexMaps(context, {indexMap: engine.indexMap})
+  engine.forceRender?.()
+  await vi.waitFor(() => {
+    expect(
+      engine.domElement?.querySelector('[data-testid="callout"]')?.innerHTML,
+    ).toEqual('')
+  })
+  return {editor, calloutKey}
+}
+
 function textBlock(blockKey: string, spanKey: string, text: string) {
   return {
     _type: 'block',
@@ -871,3 +1140,15 @@ function section(
 ) {
   return {_type: 'section', _key: key, content}
 }
+
+const renderedCalloutContainer = [
+  defineContainer({
+    type: 'callout',
+    arrayField: 'content',
+    render: ({attributes, children}) => (
+      <div {...attributes} data-testid="callout">
+        {children}
+      </div>
+    ),
+  }),
+]
