@@ -22,11 +22,15 @@ import {
 } from '../src'
 import {raise} from '../src/behaviors/behavior.types.action'
 import {defineBehavior} from '../src/behaviors/behavior.types.behavior'
+import {buildIndexMaps} from '../src/internal-utils/build-index-maps'
 import {createPlaceholderBlock} from '../src/internal-utils/create-placeholder-block'
+import {IS_MAC} from '../src/internal-utils/is-hotkey'
 import {EventListenerPlugin, EditorRefPlugin, NodePlugin} from '../src/plugins'
 import {BehaviorPlugin} from '../src/plugins/plugin.behavior'
+import {InternalEditorEngineRefPlugin} from '../src/plugins/plugin.internal.editor-engine-ref'
 import {defineContainer} from '../src/renderers/renderer.types'
 import {createTestEditor} from '../src/test/vitest'
+import type {PortableTextEditorEngine} from '../src/types/editor-engine'
 
 describe(createPlaceholderBlock.name, () => {
   test('Scenario: Initial value resembling placeholder block', async () => {
@@ -4007,6 +4011,7 @@ test('Scenario: A collaborator emptying a callout keeps the nested empty block i
 })
 
 const fieldPointSchemaDefinition = defineSchema({
+  styles: [{name: 'normal'}, {name: 'h1'}],
   decorators: [{name: 'strong'}],
   annotations: [{name: 'link', fields: [{name: 'href', type: 'string'}]}],
   blockObjects: [
@@ -4026,6 +4031,272 @@ const fieldPointCalloutContainer = defineContainer({
     </div>
   ),
 })
+
+describe('empty field points', () => {
+  test('Scenario: Deserializing pasted text writes into the first paragraph', async () => {
+    const {editor, engine} = await createEmptyFieldEditor('root')
+    const dataTransfer = new DataTransfer()
+    dataTransfer.setData('text/plain', 'foo')
+    editor.send({
+      type: 'deserialize.data',
+      mimeType: 'text/plain',
+      data: 'foo',
+      originEvent: {
+        type: 'clipboard.paste',
+        originEvent: {dataTransfer},
+        position: {selection: engine.snapshot.context.selection!},
+      },
+    })
+    const key = createTestKeyGenerator('edit')
+    expect(editor.getSnapshot().context.value).toEqual([
+      {
+        _type: 'block',
+        _key: key(),
+        style: 'normal',
+        markDefs: [],
+        children: [{_type: 'span', _key: key(), text: 'foo', marks: []}],
+      },
+    ])
+  })
+
+  test('Scenario: An explicit decorator at the empty field marks the first text', async () => {
+    const {editor, engine} = await createEmptyFieldEditor('root')
+    editor.send({
+      type: 'decorator.toggle',
+      decorator: 'strong',
+      at: engine.snapshot.context.selection!,
+    })
+    editor.send({type: 'insert.text', text: 'foo'})
+    const key = createTestKeyGenerator('edit')
+    expect(editor.getSnapshot().context.value).toEqual([
+      {
+        _type: 'block',
+        _key: key(),
+        style: 'normal',
+        markDefs: [],
+        children: [
+          {_type: 'span', _key: key(), text: 'foo', marks: ['strong']},
+        ],
+      },
+    ])
+  })
+
+  for (const type of ['insert', 'insert.block'] as const) {
+    test(`Scenario: ${type} supplies its own block at the empty root`, async () => {
+      const {editor} = await createEmptyFieldEditor('root')
+      const key = createTestKeyGenerator('foo')
+      const block = {
+        _type: 'block',
+        _key: key(),
+        style: 'normal',
+        markDefs: [],
+        children: [{_type: 'span', _key: key(), text: 'foo', marks: []}],
+      }
+      if (type === 'insert') {
+        editor.send({type, at: [0], position: 'before', value: block})
+      } else {
+        editor.send({type, block, placement: 'auto'})
+      }
+      expect(editor.getSnapshot().context.value).toEqual([block])
+    })
+  }
+
+  for (const field of ['root'] as const) {
+    for (const type of ['insert.block', 'insert.blocks'] as const) {
+      for (const placement of ['before', 'after'] as const) {
+        test(`Scenario: ${type} placed ${placement} at the empty ${field} adds no empty paragraph`, async () => {
+          const {editor} = await createEmptyFieldEditor(field)
+          const key = createTestKeyGenerator('foo')
+          const block = {
+            _type: 'block',
+            _key: key(),
+            style: 'normal',
+            markDefs: [],
+            children: [{_type: 'span', _key: key(), text: 'foo', marks: []}],
+          }
+          if (type === 'insert.block') {
+            editor.send({type, block, placement})
+          } else {
+            editor.send({type, blocks: [block], placement})
+          }
+          expect(editor.getSnapshot().context.value).toEqual([block])
+        })
+      }
+    }
+  }
+
+  test('Scenario: delete.text at the empty field point leaves the field empty', async () => {
+    const {editor, engine} = await createEmptyFieldEditor('root')
+    editor.send({type: 'delete.text', at: engine.snapshot.context.selection!})
+    expect(editor.getSnapshot().context.value).toEqual([])
+    expect(engine.history.undos).toEqual([])
+  })
+
+  for (const field of ['root', 'container'] as const) {
+    for (const action of ['type', 'Enter', 'H1', 'bold', 'paste'] as const) {
+      test(`Scenario: ${action} in an empty ${field} field`, async () => {
+        const {editor, engine, owner} = await createEmptyFieldEditor(field)
+        if (action === 'bold' || (action === 'Enter' && field === 'root')) {
+          editor.send({type: 'focus'})
+          await vi.waitFor(() => expect(engine.focused).toEqual(true))
+        }
+        if (action === 'paste') {
+          const dataTransfer = new DataTransfer()
+          dataTransfer.setData('text/plain', 'foo')
+          editor.send({
+            type: 'clipboard.paste',
+            originEvent: {dataTransfer},
+            position: {selection: engine.snapshot.context.selection!},
+          })
+        } else if (action === 'Enter') {
+          if (field === 'container') {
+            // Native keyboard input in an empty container fires no `beforeinput`,
+            // because the empty container renders nothing to hold the caret.
+            editor.send({type: 'insert.break'})
+          } else {
+            await userEvent.keyboard('{Enter}')
+          }
+        } else {
+          if (action === 'H1') {
+            editor.send({type: 'style.toggle', style: 'h1'})
+            expect(engine.history.undos.length).toEqual(1)
+          } else if (action === 'bold') {
+            await userEvent.keyboard(
+              IS_MAC ? '{Meta>}b{/Meta}' : '{Control>}b{/Control}',
+            )
+            expect(engine.history.undos.length).toEqual(1)
+          }
+          editor.send({type: 'insert.text', text: 'f'})
+        }
+        const key = createTestKeyGenerator('edit')
+        const blocks = [
+          {
+            _type: 'block',
+            _key: key(),
+            style: action === 'H1' ? 'h1' : 'normal',
+            markDefs: [],
+            children: [
+              {
+                _type: 'span',
+                _key: key(),
+                text:
+                  action === 'Enter' ? '' : action === 'paste' ? 'foo' : 'f',
+                marks: action === 'bold' ? ['strong'] : [],
+              },
+            ],
+          },
+        ]
+        if (action === 'Enter') {
+          blocks.push({
+            _type: 'block',
+            _key: key(),
+            style: 'normal',
+            markDefs: [],
+            children: [{_type: 'span', _key: key(), text: '', marks: []}],
+          })
+        }
+        await vi.waitFor(() => {
+          expect(editor.getSnapshot().context.value).toEqual(
+            field === 'root'
+              ? blocks
+              : [{_type: 'callout', _key: owner, content: blocks}],
+          )
+          expect(engine.history.undos.length).toEqual(
+            action === 'bold' || action === 'H1' ? 2 : 1,
+          )
+        })
+      })
+    }
+  }
+
+  for (const action of [
+    'focus',
+    'click',
+    'clipboard.copy',
+    'clipboard.cut',
+  ] as const) {
+    test(`Scenario: ${action} leaves an empty field untouched`, async () => {
+      const {editor, engine, locator} = await createEmptyFieldEditor('root')
+      const patches: Array<Patch> = []
+      editor.on('change', (event) => {
+        if (event.origin === 'local') {
+          patches.push(...event.patches)
+        }
+      })
+      if (action === 'focus' || action === 'click') {
+        if (action === 'focus') {
+          editor.send({type: 'focus'})
+        } else {
+          await userEvent.click(locator)
+        }
+        await vi.waitFor(() => expect(engine.focused).toEqual(true))
+      } else {
+        editor.send({
+          type: action,
+          originEvent: {dataTransfer: new DataTransfer()},
+          position: {selection: engine.snapshot.context.selection!},
+        })
+      }
+      expect(editor.getSnapshot().context.value).toEqual([])
+      expect(patches).toEqual([])
+    })
+  }
+
+  for (const event of [
+    {type: 'insert.text', text: ''},
+    {type: 'decorator.toggle', decorator: 'unknown'},
+    {type: 'style.toggle', style: 'unknown'},
+    {type: 'list item.toggle', listItem: 'unknown'},
+    {type: 'move.forward', distance: 1},
+    {type: 'move.backward', distance: 1},
+    {type: 'delete.backward', unit: 'character'},
+    {type: 'delete.forward', unit: 'character'},
+  ] as const) {
+    test(`Scenario: ${event.type} without a valid edit leaves an empty field untouched`, async () => {
+      const {editor, engine} = await createEmptyFieldEditor('root')
+      editor.send(event)
+      expect(editor.getSnapshot().context.value).toEqual([])
+      expect(engine.history.undos).toEqual([])
+    })
+  }
+})
+
+async function createEmptyFieldEditor(field: 'root' | 'container') {
+  const ref = createRef<PortableTextEditorEngine>()
+  const keyGenerator = createTestKeyGenerator()
+  const owner = keyGenerator()
+  const {editor, locator} = await createTestEditor({
+    keyGenerator,
+    schemaDefinition: fieldPointSchemaDefinition,
+    children: (
+      <>
+        <NodePlugin nodes={[fieldPointCalloutContainer]} />
+        <InternalEditorEngineRefPlugin ref={ref} />
+      </>
+    ),
+  })
+  const engine = ref.current!
+  const {context} = engine.snapshot
+  context.value =
+    field === 'root' ? [] : [{_type: 'callout', _key: owner, content: []}]
+  const path = field === 'root' ? [] : [{_key: owner}, 'content']
+  context.selection = {
+    anchor: {path, offset: 0},
+    focus: {path, offset: 0},
+    backward: false,
+  }
+  context.keyGenerator = createTestKeyGenerator('edit')
+  buildIndexMaps(context, {indexMap: engine.indexMap})
+  engine.forceRender?.()
+  await vi.waitFor(() => {
+    const element =
+      field === 'root'
+        ? engine.domElement
+        : engine.domElement?.querySelector('[data-testid="callout"]')
+    expect(element?.innerHTML).toEqual('')
+  })
+  return {editor, engine, locator, owner}
+}
 
 describe('the first edit in an empty root field', () => {
   test('Scenario: Typing a character creates the text block holding it', async () => {

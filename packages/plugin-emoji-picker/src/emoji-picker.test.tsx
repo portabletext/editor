@@ -12,7 +12,7 @@ import {
   type Context,
 } from '@portabletext/editor/test/vitest'
 import {defineSchema} from '@portabletext/schema'
-import {createTestKeyGenerator} from '@portabletext/test'
+import {createTestKeyGenerator, toTextspec} from '@portabletext/test'
 import {Before, Then} from 'racejar'
 import {Feature} from 'racejar/vitest'
 import {expect, test, vi} from 'vitest'
@@ -63,6 +63,26 @@ Feature({
     ),
   ],
   parameterTypes,
+})
+
+test('Scenario: Typing :joy: in an empty field inserts 😂', async () => {
+  const {editor} = await createTestEditor({
+    keyGenerator: createTestKeyGenerator(),
+    children: <EmojiPickerPlugin />,
+  })
+  const {context} = editor.getSnapshot()
+  context.value = []
+  context.selection = {
+    anchor: {path: [], offset: 0},
+    focus: {path: [], offset: 0},
+    backward: false,
+  }
+  for (const text of ':joy:') {
+    editor.send({type: 'insert.text', text})
+  }
+  await vi.waitFor(() => {
+    expect(toTextspec(editor.getSnapshot().context)).toEqual('B: 😂|')
+  })
 })
 
 test('Scenario: `insert.text` of a colon at a position in another block does not trigger the picker at the caret', async () => {

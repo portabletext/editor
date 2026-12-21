@@ -1,5 +1,6 @@
 import {createTestKeyGenerator, toTextspec} from '@portabletext/test'
 import {getNode} from '@portabletext/traversal'
+import {createRef} from 'react'
 import {describe, expect, onTestFinished, test, vi} from 'vitest'
 import {userEvent} from 'vitest/browser'
 import {defineSchema, type EditorEmittedEvent} from '../src'
@@ -13,9 +14,11 @@ import {
 import {defineBehavior} from '../src/behaviors/behavior.types.behavior'
 import {BehaviorPlugin} from '../src/plugins/plugin.behavior'
 import {EventListenerPlugin} from '../src/plugins/plugin.event-listener'
+import {InternalEditorEngineRefPlugin} from '../src/plugins/plugin.internal.editor-engine-ref'
 import {NodePlugin} from '../src/plugins/plugin.node'
 import {defineContainer, defineTextBlock} from '../src/renderers/renderer.types'
 import {createTestEditor} from '../src/test/vitest'
+import type {PortableTextEditorEngine} from '../src/types/editor-engine'
 import {
   textBlockDepthsContainers,
   textBlockDepthsSchemaDefinition,
@@ -23,6 +26,394 @@ import {
 import {getSelectionAfterText} from '../test-utils/text-selection'
 
 describe('Behavior API', () => {
+  for (const action of [
+    'no actions',
+    'empty actions',
+    'effect',
+    'throwing guard',
+    'throwing action',
+    'throwing effect',
+    'reselect',
+    'deselect',
+  ] as const) {
+    test(`Scenario: The first insert.text guard cannot veto paragraph creation with ${action}`, async () => {
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+      onTestFinished(() => {
+        error.mockRestore()
+      })
+      const {editor} = await createTestEditor({
+        keyGenerator: createTestKeyGenerator(),
+        children: (
+          <BehaviorPlugin
+            behaviors={[
+              defineBehavior({
+                on: 'insert.text',
+                guard: () => {
+                  if (action === 'throwing guard') {
+                    throw new Error('foo')
+                  }
+                  return true
+                },
+                actions:
+                  action === 'no actions'
+                    ? []
+                    : [
+                        ({snapshot}) => {
+                          switch (action) {
+                            case 'throwing action':
+                              throw new Error('foo')
+                            case 'throwing effect':
+                              return [
+                                effect(() => {
+                                  throw new Error('foo')
+                                }),
+                              ]
+                            case 'effect':
+                              return [effect(() => {})]
+                            case 'reselect':
+                              return [
+                                raise({
+                                  type: 'select',
+                                  at: snapshot.context.selection,
+                                }),
+                              ]
+                            case 'deselect':
+                              return [raise({type: 'select', at: null})]
+                            default:
+                              return []
+                          }
+                        },
+                      ],
+              }),
+            ]}
+          />
+        ),
+      })
+      const {context} = editor.getSnapshot()
+      context.value = []
+      context.selection = {
+        anchor: {path: [], offset: 0},
+        focus: {path: [], offset: 0},
+        backward: false,
+      }
+      context.keyGenerator = createTestKeyGenerator('edit')
+      editor.send({type: 'insert.text', text: 'foo'})
+      const key = createTestKeyGenerator('edit')
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'block',
+          _key: key(),
+          style: 'normal',
+          markDefs: [],
+          children: [
+            {
+              _type: 'span',
+              _key: key(),
+              text: action === 'throwing guard' ? 'foo' : '',
+              marks: [],
+            },
+          ],
+        },
+      ])
+      expect(error.mock.calls.length).toEqual(
+        action.startsWith('throwing') ? 1 : 0,
+      )
+    })
+  }
+
+  test('Scenario: The first insert.text guard sees the empty paragraph exactly once', async () => {
+    const selections: unknown[] = []
+    const {editor} = await createTestEditor({
+      keyGenerator: createTestKeyGenerator(),
+      children: (
+        <BehaviorPlugin
+          behaviors={[
+            defineBehavior({
+              on: 'insert.text',
+              guard: ({snapshot}) => {
+                selections.push(snapshot.context.selection)
+                return false
+              },
+              actions: [],
+            }),
+          ]}
+        />
+      ),
+    })
+    const {context} = editor.getSnapshot()
+    context.value = []
+    context.selection = {
+      anchor: {path: [], offset: 0},
+      focus: {path: [], offset: 0},
+      backward: false,
+    }
+    context.keyGenerator = createTestKeyGenerator('edit')
+    editor.send({type: 'insert.text', text: 'f'})
+    const key = createTestKeyGenerator('edit')
+    const path = [{_key: key()}, 'children', {_key: key()}]
+    expect(selections).toEqual([
+      {anchor: {path, offset: 0}, focus: {path, offset: 0}, backward: false},
+    ])
+  })
+
+  for (const mode of [
+    'raise',
+    'execute',
+    'forward',
+    'successive actions',
+  ] as const) {
+    test(`Scenario: ${mode} adds no extra undo step for the first paragraph`, async () => {
+      const ref = createRef<PortableTextEditorEngine>()
+      const {editor} = await createTestEditor({
+        keyGenerator: createTestKeyGenerator(),
+        children: (
+          <>
+            <InternalEditorEngineRefPlugin ref={ref} />
+            <BehaviorPlugin
+              behaviors={[
+                defineBehavior({
+                  on: 'custom.foo',
+                  actions:
+                    mode === 'successive actions'
+                      ? [
+                          () => [execute({type: 'insert.text', text: 'foo'})],
+                          () => [execute({type: 'insert.text', text: 'bar'})],
+                        ]
+                      : [
+                          () => {
+                            const dispatch =
+                              mode === 'raise'
+                                ? raise
+                                : mode === 'forward'
+                                  ? forward
+                                  : execute
+                            return [
+                              dispatch({type: 'insert.text', text: 'foo'}),
+                              dispatch({type: 'insert.text', text: 'bar'}),
+                            ]
+                          },
+                        ],
+                }),
+              ]}
+            />
+          </>
+        ),
+      })
+      const {context} = editor.getSnapshot()
+      context.value = []
+      context.selection = {
+        anchor: {path: [], offset: 0},
+        focus: {path: [], offset: 0},
+        backward: false,
+      }
+      context.keyGenerator = createTestKeyGenerator('edit')
+      editor.send({type: 'custom.foo'})
+      const key = createTestKeyGenerator('edit')
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'block',
+          _key: key(),
+          style: 'normal',
+          markDefs: [],
+          children: [{_type: 'span', _key: key(), text: 'foobar', marks: []}],
+        },
+      ])
+      expect(ref.current!.history.undos.length).toEqual(
+        mode === 'successive actions' ? 2 : 1,
+      )
+    })
+  }
+
+  test('Scenario: A Behavior executing the first typed character shares one undo step with the paragraph', async () => {
+    const ref = createRef<PortableTextEditorEngine>()
+    const {editor} = await createTestEditor({
+      keyGenerator: createTestKeyGenerator(),
+      children: (
+        <>
+          <InternalEditorEngineRefPlugin ref={ref} />
+          <BehaviorPlugin
+            behaviors={[
+              defineBehavior({
+                on: 'insert.text',
+                actions: [
+                  ({event}) => [
+                    execute({type: 'insert.text', text: event.text}),
+                  ],
+                ],
+              }),
+            ]}
+          />
+        </>
+      ),
+    })
+    const {context} = editor.getSnapshot()
+    context.value = []
+    context.selection = {
+      anchor: {path: [], offset: 0},
+      focus: {path: [], offset: 0},
+      backward: false,
+    }
+    context.keyGenerator = createTestKeyGenerator('edit')
+    editor.send({type: 'insert.text', text: 'b'})
+    const key = createTestKeyGenerator('edit')
+    expect(editor.getSnapshot().context.value).toEqual([
+      {
+        _type: 'block',
+        _key: key(),
+        style: 'normal',
+        markDefs: [],
+        children: [{_type: 'span', _key: key(), text: 'b', marks: []}],
+      },
+    ])
+    expect(ref.current!.history.undos.length).toEqual(1)
+    editor.send({type: 'history.undo'})
+    expect(editor.getSnapshot().context.value).toEqual([
+      {
+        _type: 'block',
+        _key: key(),
+        style: 'normal',
+        markDefs: [],
+        children: [{_type: 'span', _key: key(), text: '', marks: []}],
+      },
+    ])
+  })
+
+  test.fails('Scenario: A later action set executing the first typed character is undone together with the paragraph', async () => {
+    const {editor} = await createTestEditor({
+      keyGenerator: createTestKeyGenerator(),
+      children: (
+        <BehaviorPlugin
+          behaviors={[
+            defineBehavior({
+              on: 'insert.text',
+              actions: [() => [], ({event}) => [execute(event)]],
+            }),
+          ]}
+        />
+      ),
+    })
+    const {context} = editor.getSnapshot()
+    context.value = []
+    context.selection = {
+      anchor: {path: [], offset: 0},
+      focus: {path: [], offset: 0},
+      backward: false,
+    }
+    context.keyGenerator = createTestKeyGenerator('edit')
+    editor.send({type: 'insert.text', text: 'b'})
+    editor.send({type: 'history.undo'})
+    expect(editor.getSnapshot().context.value).toEqual([])
+  })
+
+  test.fails('Scenario: An effect-only action set before executing the first typed character is undone together with the paragraph', async () => {
+    const {editor} = await createTestEditor({
+      keyGenerator: createTestKeyGenerator(),
+      children: (
+        <BehaviorPlugin
+          behaviors={[
+            defineBehavior({
+              on: 'insert.text',
+              actions: [
+                () => [effect(() => {})],
+                ({event}) => [execute(event)],
+              ],
+            }),
+          ]}
+        />
+      ),
+    })
+    const {context} = editor.getSnapshot()
+    context.value = []
+    context.selection = {
+      anchor: {path: [], offset: 0},
+      focus: {path: [], offset: 0},
+      backward: false,
+    }
+    context.keyGenerator = createTestKeyGenerator('edit')
+    editor.send({type: 'insert.text', text: 'b'})
+    editor.send({type: 'history.undo'})
+    expect(editor.getSnapshot().context.value).toEqual([])
+  })
+
+  test.fails('Scenario: A raised event executing the first typed character is undone together with the paragraph', async () => {
+    const {editor} = await createTestEditor({
+      keyGenerator: createTestKeyGenerator(),
+      children: (
+        <BehaviorPlugin
+          behaviors={[
+            defineBehavior({
+              on: 'insert.text',
+              actions: [() => [raise({type: 'custom.foo'})]],
+            }),
+            defineBehavior({
+              on: 'custom.foo',
+              actions: [() => [execute({type: 'insert.text', text: 'b'})]],
+            }),
+          ]}
+        />
+      ),
+    })
+    const {context} = editor.getSnapshot()
+    context.value = []
+    context.selection = {
+      anchor: {path: [], offset: 0},
+      focus: {path: [], offset: 0},
+      backward: false,
+    }
+    context.keyGenerator = createTestKeyGenerator('edit')
+    editor.send({type: 'insert.text', text: 'b'})
+    editor.send({type: 'history.undo'})
+    expect(editor.getSnapshot().context.value).toEqual([])
+  })
+
+  test('Scenario: Sending the first typed character leaves no undo step open', async () => {
+    const ref = createRef<PortableTextEditorEngine>()
+    const {editor} = await createTestEditor({
+      keyGenerator: createTestKeyGenerator(),
+      children: <InternalEditorEngineRefPlugin ref={ref} />,
+    })
+    const {context} = editor.getSnapshot()
+    context.value = []
+    context.selection = {
+      anchor: {path: [], offset: 0},
+      focus: {path: [], offset: 0},
+      backward: false,
+    }
+    context.keyGenerator = createTestKeyGenerator('edit')
+    editor.send({type: 'insert.text', text: 'f'})
+    expect(ref.current!.undoStepId).toEqual(undefined)
+  })
+
+  test('Scenario: Forwarding the first typed character leaves no undo step open', async () => {
+    const ref = createRef<PortableTextEditorEngine>()
+    const {editor} = await createTestEditor({
+      keyGenerator: createTestKeyGenerator(),
+      children: (
+        <>
+          <InternalEditorEngineRefPlugin ref={ref} />
+          <BehaviorPlugin
+            behaviors={[
+              defineBehavior({
+                on: 'insert.text',
+                actions: [({event}) => [forward(event)]],
+              }),
+            ]}
+          />
+        </>
+      ),
+    })
+    const {context} = editor.getSnapshot()
+    context.value = []
+    context.selection = {
+      anchor: {path: [], offset: 0},
+      focus: {path: [], offset: 0},
+      backward: false,
+    }
+    context.keyGenerator = createTestKeyGenerator('edit')
+    editor.send({type: 'insert.text', text: 'f'})
+    expect(ref.current!.undoStepId).toEqual(undefined)
+  })
+
   test('Scenario: Suppressing raised events while executing', async () => {
     const {editor, locator} = await createTestEditor({
       children: (

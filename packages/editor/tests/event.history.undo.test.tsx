@@ -11,6 +11,7 @@ import {
   raise,
 } from '../src/behaviors/behavior.types.action'
 import {defineBehavior} from '../src/behaviors/behavior.types.behavior'
+import {UNDO_STEP_LIMIT} from '../src/history'
 import {IS_MAC} from '../src/internal-utils/is-hotkey'
 import {BehaviorPlugin} from '../src/plugins/plugin.behavior'
 import {EventListenerPlugin} from '../src/plugins/plugin.event-listener'
@@ -43,6 +44,79 @@ const childrenFieldSchemaDefinition = defineSchema({
 })
 
 describe('event.history.undo', () => {
+  for (const history of ['redo', 'full undo'] as const) {
+    test(`Scenario: A non-writing event preserves ${history} history until the first edit`, async () => {
+      const ref = React.createRef<PortableTextEditorEngine>()
+      const {editor} = await createTestEditor({
+        keyGenerator: createTestKeyGenerator(),
+        children: <InternalEditorEngineRefPlugin ref={ref} />,
+      })
+      const engine = ref.current!
+      const {context} = engine.snapshot
+      context.value = []
+      context.selection = {
+        anchor: {path: [], offset: 0},
+        focus: {path: [], offset: 0},
+        backward: false,
+      }
+      const undos = Array.from(
+        {length: history === 'full undo' ? UNDO_STEP_LIMIT : 0},
+        (_, index) => ({operations: [], timestamp: new Date(index)}),
+      )
+      const redos =
+        history === 'redo' ? [{operations: [], timestamp: new Date(0)}] : []
+      engine.history = structuredClone({undos, redos})
+      editor.send({type: 'insert.text', text: ''})
+      expect(engine.history).toEqual({undos, redos})
+      expect(editor.getSnapshot().context.value).toEqual([])
+      editor.send({type: 'insert.text', text: 'foo'})
+      expect(toTextspec(editor.getSnapshot().context)).toEqual('B: foo|')
+      expect(engine.history.redos).toEqual([])
+      expect(engine.history.undos.slice(0, -1)).toEqual(undos.slice(1))
+      expect(engine.history.undos.length).toEqual(
+        history === 'redo' ? 1 : UNDO_STEP_LIMIT,
+      )
+    })
+  }
+
+  test('Scenario: Undoing the first edit leaves an empty paragraph', async () => {
+    const ref = React.createRef<PortableTextEditorEngine>()
+    const {editor} = await createTestEditor({
+      keyGenerator: createTestKeyGenerator(),
+      children: <InternalEditorEngineRefPlugin ref={ref} />,
+    })
+    const {context} = editor.getSnapshot()
+    context.value = []
+    context.selection = {
+      anchor: {path: [], offset: 0},
+      focus: {path: [], offset: 0},
+      backward: false,
+    }
+    context.keyGenerator = createTestKeyGenerator('edit')
+    editor.send({type: 'insert.text', text: 'foo'})
+    expect(ref.current!.history.undos.length).toEqual(1)
+    const key = createTestKeyGenerator('edit')
+    expect(editor.getSnapshot().context.value).toEqual([
+      {
+        _type: 'block',
+        _key: key(),
+        style: 'normal',
+        markDefs: [],
+        children: [{_type: 'span', _key: key(), text: 'foo', marks: []}],
+      },
+    ])
+    editor.send({type: 'history.undo'})
+    expect(editor.getSnapshot().context.value).toEqual([
+      {
+        _type: 'block',
+        _key: key(),
+        style: 'normal',
+        markDefs: [],
+        children: [{_type: 'span', _key: key(), text: '', marks: []}],
+      },
+    ])
+  })
+
   test('Scenario: Undoing action sets', async () => {
     const {editor, locator} = await createTestEditor({
       children: (

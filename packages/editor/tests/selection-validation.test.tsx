@@ -618,7 +618,7 @@ describe('selection validation', () => {
     ).toEqual({path: [{_key: calloutKey}, 'content'], offset: 0})
   })
 
-  test('Scenario: A `beforeinput` on an empty root resolves to the root field point', async () => {
+  test('Scenario: A `beforeinput` at the root field point moves the caret into the first paragraph', async () => {
     const keyGenerator = createTestKeyGenerator()
     const editorEngineRef = createRef<PortableTextEditorEngine>()
     const {editor, locator} = await createTestEditor({
@@ -656,13 +656,16 @@ describe('selection validation', () => {
       window.removeEventListener('error', onError)
     })
 
+    editorEngine.snapshot.context.keyGenerator = createTestKeyGenerator('edit')
     await userEvent.keyboard('f')
 
     await vi.waitFor(() => {
+      const key = createTestKeyGenerator('edit')
+      const path = [{_key: key()}, 'children', {_key: key()}]
       expect(pageErrors).toEqual([])
       expect(editor.getSnapshot().context.selection).toEqual({
-        anchor: {path: [], offset: 0},
-        focus: {path: [], offset: 0},
+        anchor: {path, offset: 1},
+        focus: {path, offset: 1},
         backward: false,
       })
     })

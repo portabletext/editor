@@ -4,12 +4,17 @@ import {createTestKeyGenerator} from '@portabletext/test'
 import {createRef, type RefObject} from 'react'
 import {describe, expect, test, vi} from 'vitest'
 import {userEvent} from 'vitest/browser'
+import {defineBehavior, raise} from '../src/behaviors'
 import {PortableTextEditor} from '../src/editor/PortableTextEditor'
+import {buildIndexMaps} from '../src/internal-utils/build-index-maps'
+import {BehaviorPlugin} from '../src/plugins/plugin.behavior'
 import {EventListenerPlugin} from '../src/plugins/plugin.event-listener'
+import {InternalEditorEngineRefPlugin} from '../src/plugins/plugin.internal.editor-engine-ref'
 import {InternalPortableTextEditorRefPlugin} from '../src/plugins/plugin.internal.portable-text-editor-ref'
 import {NodePlugin} from '../src/plugins/plugin.node'
 import {defineContainer, defineTextBlock} from '../src/renderers/renderer.types'
 import {createTestEditor} from '../src/test/vitest'
+import type {PortableTextEditorEngine} from '../src/types/editor-engine'
 
 const schemaDefinition = defineSchema({
   blockObjects: [
@@ -55,6 +60,390 @@ const childrenFieldNodes = [
     render: ({attributes, children}) => <div {...attributes}>{children}</div>,
   }),
 ]
+
+describe('empty container field points', () => {
+  test('Scenario: Formatting an object-only field does not create a paragraph', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const owner = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: defineSchema({
+        styles: [{name: 'normal'}, {name: 'h1'}],
+        blockObjects: [
+          {
+            name: 'callout',
+            fields: [
+              {
+                name: 'content',
+                type: 'array',
+                of: [
+                  {
+                    type: 'object',
+                    name: 'item',
+                    fields: [{name: 'title', type: 'string'}],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+      children: <NodePlugin nodes={[calloutContainer]} />,
+    })
+    const {context} = editor.getSnapshot()
+    context.value = [{_type: 'callout', _key: owner, content: []}]
+    const path = [{_key: owner}, 'content']
+    context.selection = {
+      anchor: {path, offset: 0},
+      focus: {path, offset: 0},
+      backward: false,
+    }
+    editor.send({type: 'style.toggle', style: 'h1'})
+    expect(editor.getSnapshot().context.value).toEqual([
+      {_type: 'callout', _key: owner, content: []},
+    ])
+  })
+
+  test('Scenario: Raised edits in different empty fields share one undo step', async () => {
+    const engine = createRef<PortableTextEditorEngine>()
+    const keyGenerator = createTestKeyGenerator()
+    const first = keyGenerator()
+    const second = keyGenerator()
+    const next = [{_key: second}, 'content']
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition,
+      initialValue: [
+        {_type: 'callout', _key: first, content: []},
+        {_type: 'callout', _key: second, content: []},
+      ],
+      children: (
+        <>
+          <NodePlugin nodes={[calloutContainer]} />
+          <InternalEditorEngineRefPlugin ref={engine} />
+          <BehaviorPlugin
+            behaviors={[
+              defineBehavior({
+                on: 'custom.foo',
+                actions: [
+                  () => [
+                    raise({type: 'insert.text', text: 'foo'}),
+                    raise({
+                      type: 'select',
+                      at: {
+                        anchor: {path: next, offset: 0},
+                        focus: {path: next, offset: 0},
+                        backward: false,
+                      },
+                    }),
+                    raise({type: 'insert.text', text: 'bar'}),
+                  ],
+                ],
+              }),
+            ]}
+          />
+        </>
+      ),
+    })
+    const current = engine.current!
+    const path = [{_key: first}, 'content']
+    current.snapshot.context.value = [
+      {_type: 'callout', _key: first, content: []},
+      {_type: 'callout', _key: second, content: []},
+    ]
+    current.snapshot.context.selection = {
+      anchor: {path, offset: 0},
+      focus: {path, offset: 0},
+      backward: false,
+    }
+    buildIndexMaps(current.snapshot.context, {indexMap: current.indexMap})
+    current.snapshot.context.keyGenerator = createTestKeyGenerator('edit')
+    editor.send({type: 'custom.foo'})
+    const key = createTestKeyGenerator('edit')
+    expect(editor.getSnapshot().context.value).toEqual([
+      {
+        _type: 'callout',
+        _key: first,
+        content: [
+          {
+            _type: 'block',
+            _key: key(),
+            style: 'normal',
+            markDefs: [],
+            children: [{_type: 'span', _key: key(), text: 'foo', marks: []}],
+          },
+        ],
+      },
+      {
+        _type: 'callout',
+        _key: second,
+        content: [
+          {
+            _type: 'block',
+            _key: key(),
+            style: 'normal',
+            markDefs: [],
+            children: [{_type: 'span', _key: key(), text: 'bar', marks: []}],
+          },
+        ],
+      },
+    ])
+    expect(current.history.undos.length).toEqual(1)
+  })
+
+  for (const action of [
+    'move.block',
+    'set',
+    'unset',
+    'remove.text',
+    'select',
+    'decorator.toggle',
+    'insert.text',
+  ] as const) {
+    test(`Scenario: ${action} elsewhere leaves the empty container untouched`, async () => {
+      const keyGenerator = createTestKeyGenerator()
+      const owner = keyGenerator()
+      const first = keyGenerator()
+      const span = keyGenerator()
+      const second = keyGenerator()
+      const otherSpan = keyGenerator()
+      const ref = createRef<PortableTextEditorEngine>()
+      const {editor} = await createTestEditor({
+        keyGenerator,
+        schemaDefinition: defineSchema({
+          ...schemaDefinition,
+          decorators: [{name: 'strong'}],
+        }),
+        children: (
+          <>
+            <NodePlugin nodes={[calloutContainer]} />
+            <InternalEditorEngineRefPlugin ref={ref} />
+          </>
+        ),
+      })
+      const engine = ref.current!
+      const {context} = engine.snapshot
+      const empty = {_type: 'callout', _key: owner, content: []}
+      const foo = {
+        _type: 'block',
+        _key: first,
+        style: 'normal',
+        markDefs: [],
+        children: [{_type: 'span', _key: span, text: 'foo', marks: []}],
+      }
+      const bar = {
+        _type: 'block',
+        _key: second,
+        style: 'normal',
+        markDefs: [],
+        children: [{_type: 'span', _key: otherSpan, text: 'bar', marks: []}],
+      }
+      context.value = [
+        empty,
+        action === 'unset' ? {...foo, foo: 'bar'} : foo,
+        bar,
+      ]
+      const caret = {path: [{_key: owner}, 'content'], offset: 0}
+      context.selection = {anchor: caret, focus: caret, backward: false}
+      buildIndexMaps(context, {indexMap: engine.indexMap})
+      const path = [{_key: first}, 'children', {_key: span}]
+      const point = {path, offset: 3}
+      const at = {anchor: point, focus: point, backward: false}
+      if (action === 'insert.text') {
+        editor.send({type: action, at: path, offset: 0, text: 'baz'})
+        expect(editor.getSnapshot().context.value).toEqual([
+          empty,
+          {
+            ...foo,
+            children: [{_type: 'span', _key: span, text: 'bazfoo', marks: []}],
+          },
+          bar,
+        ])
+      } else if (action === 'move.block') {
+        editor.send({type: action, at: [{_key: first}], to: [{_key: second}]})
+        expect(editor.getSnapshot().context.value).toEqual([empty, bar, foo])
+      } else if (action === 'set') {
+        editor.send({type: action, at: [{_key: first}, 'foo'], value: 'bar'})
+        expect(editor.getSnapshot().context.value).toEqual([
+          empty,
+          {...foo, foo: 'bar'},
+          bar,
+        ])
+      } else if (action === 'remove.text') {
+        editor.send({type: action, at: path, offset: 0, text: 'foo'})
+        expect(editor.getSnapshot().context.value).toEqual([
+          empty,
+          {
+            ...foo,
+            children: [{_type: 'span', _key: span, text: '', marks: []}],
+          },
+          bar,
+        ])
+      } else {
+        if (action === 'unset') {
+          editor.send({type: action, at: [{_key: first}, 'foo']})
+        } else if (action === 'select') {
+          editor.send({type: action, at})
+          expect(engine.history.undos.length).toEqual(1)
+          expect(editor.getSnapshot().context.selection).toEqual(at)
+        } else {
+          editor.send({type: action, decorator: 'strong', at})
+          expect(editor.getSnapshot().context.selection).toEqual({
+            anchor: caret,
+            focus: caret,
+            backward: false,
+          })
+        }
+        expect(editor.getSnapshot().context.value).toEqual([empty, foo, bar])
+      }
+    })
+  }
+
+  test('Scenario: insert.text without an offset writes in the empty field at the caret', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const owner = keyGenerator()
+    const block = keyGenerator()
+    const span = keyGenerator()
+    const ref = createRef<PortableTextEditorEngine>()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition,
+      children: (
+        <>
+          <NodePlugin nodes={[calloutContainer]} />
+          <InternalEditorEngineRefPlugin ref={ref} />
+        </>
+      ),
+    })
+    const engine = ref.current!
+    const {context} = engine.snapshot
+    const foo = {
+      _type: 'block',
+      _key: block,
+      style: 'normal',
+      markDefs: [],
+      children: [{_type: 'span', _key: span, text: 'foo', marks: []}],
+    }
+    context.value = [{_type: 'callout', _key: owner, content: []}, foo]
+    const path = [{_key: owner}, 'content']
+    context.selection = {
+      anchor: {path, offset: 0},
+      focus: {path, offset: 0},
+      backward: false,
+    }
+    context.keyGenerator = createTestKeyGenerator('edit')
+    buildIndexMaps(context, {indexMap: engine.indexMap})
+    editor.send({
+      type: 'insert.text',
+      at: [{_key: block}, 'children', {_key: span}],
+      text: 'f',
+    })
+    const key = createTestKeyGenerator('edit')
+    expect(editor.getSnapshot().context.value).toEqual([
+      {
+        _type: 'callout',
+        _key: owner,
+        content: [
+          {
+            _type: 'block',
+            _key: key(),
+            style: 'normal',
+            markDefs: [],
+            children: [{_type: 'span', _key: key(), text: 'f', marks: []}],
+          },
+        ],
+      },
+      foo,
+    ])
+  })
+
+  for (const action of ['type', 'style', 'renamed block'] as const) {
+    test(`Scenario: ${action} two containers deep uses the inner schema`, async () => {
+      const keyGenerator = createTestKeyGenerator()
+      const outer = keyGenerator()
+      const inner = keyGenerator()
+      const name = action === 'renamed block' ? 'paragraph' : 'block'
+      const ref = createRef<PortableTextEditorEngine>()
+      const {editor} = await createTestEditor({
+        keyGenerator,
+        schemaDefinition: defineSchema({
+          blockObjects: [
+            {
+              name: 'callout',
+              fields: [
+                {
+                  name: 'content',
+                  type: 'array',
+                  of: [
+                    {type: 'callout'},
+                    {type: 'block', name, styles: [{name: 'h1'}, {name: 'h2'}]},
+                  ],
+                },
+              ],
+            },
+          ],
+        }),
+        children: (
+          <>
+            <NodePlugin nodes={[calloutContainer]} />
+            <InternalEditorEngineRefPlugin ref={ref} />
+          </>
+        ),
+      })
+      const engine = ref.current!
+      const {context} = engine.snapshot
+      context.value = [
+        {
+          _type: 'callout',
+          _key: outer,
+          content: [{_type: 'callout', _key: inner, content: []}],
+        },
+      ]
+      const path = [{_key: outer}, 'content', {_key: inner}, 'content']
+      context.selection = {
+        anchor: {path, offset: 0},
+        focus: {path, offset: 0},
+        backward: false,
+      }
+      context.keyGenerator = createTestKeyGenerator('edit')
+      buildIndexMaps(context, {indexMap: engine.indexMap})
+      if (action === 'style') {
+        editor.send({type: 'style.toggle', style: 'h2'})
+      } else {
+        editor.send({type: 'insert.text', text: 'foo'})
+      }
+      const key = createTestKeyGenerator('edit')
+      expect(editor.getSnapshot().context.value).toEqual([
+        {
+          _type: 'callout',
+          _key: outer,
+          content: [
+            {
+              _type: 'callout',
+              _key: inner,
+              content: [
+                {
+                  _type: name,
+                  _key: key(),
+                  style: action === 'style' ? 'h2' : 'h1',
+                  markDefs: [],
+                  children: [
+                    {
+                      _type: 'span',
+                      _key: key(),
+                      text: action === 'style' ? '' : 'foo',
+                      marks: [],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ])
+    })
+  }
+})
 
 describe('typing inside containers', () => {
   test('Scenario: Multi-character keyboard input inside a container lands in the container', async () => {
