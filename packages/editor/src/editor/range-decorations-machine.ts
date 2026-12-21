@@ -440,7 +440,7 @@ function movePropDecoratedRanges(
     )
 
     if (
-      (newRange && newRange !== currentSelection) ||
+      (newRange && !hasSameAnchorAndFocus(newRange, currentSelection)) ||
       (newRange === null && currentSelection)
     ) {
       rangeDecoration.onMoved?.({
@@ -592,7 +592,7 @@ function moveRegisteredDecoratedRanges(
       continue
     }
 
-    const moved = newRange !== currentRange
+    const moved = !hasSameAnchorAndFocus(newRange, currentRange)
 
     if (moved || contentTouched) {
       mappings.push({

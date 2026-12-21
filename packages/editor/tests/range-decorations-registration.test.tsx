@@ -1182,7 +1182,7 @@ describe('registerDecorations: death by collapse', () => {
     })
   })
 
-  test.fails('Scenario: a decoration collapsed by configuration never dies from an edit that keeps it collapsed', async () => {
+  test('Scenario: a decoration collapsed by configuration never dies from an edit that keeps it collapsed', async () => {
     const keyGenerator = createTestKeyGenerator()
     const blockKey = keyGenerator()
     const spanKey = keyGenerator()
@@ -1490,7 +1490,7 @@ describe('registerDecorations: onMapped and getDecorations', () => {
     expect(mappings[0].newRange).not.toBe(mappings[0].previousRange)
   })
 
-  test.fails('Scenario: deleting text right after a decoration does not report it', async () => {
+  test('Scenario: deleting text right after a decoration does not report it', async () => {
     const keyGenerator = createTestKeyGenerator()
     const blockKey = keyGenerator()
     const spanKey = keyGenerator()
