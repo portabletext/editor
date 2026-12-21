@@ -1,5 +1,6 @@
 import {createTestKeyGenerator, toTextspec} from '@portabletext/test'
 import {getNode} from '@portabletext/traversal'
+import {createRef} from 'react'
 import {describe, expect, onTestFinished, test, vi} from 'vitest'
 import {userEvent} from 'vitest/browser'
 import {defineSchema, type EditorEmittedEvent} from '../src'
@@ -13,9 +14,11 @@ import {
 import {defineBehavior} from '../src/behaviors/behavior.types.behavior'
 import {BehaviorPlugin} from '../src/plugins/plugin.behavior'
 import {EventListenerPlugin} from '../src/plugins/plugin.event-listener'
+import {InternalEditorEngineRefPlugin} from '../src/plugins/plugin.internal.editor-engine-ref'
 import {NodePlugin} from '../src/plugins/plugin.node'
 import {defineContainer, defineTextBlock} from '../src/renderers/renderer.types'
 import {createTestEditor} from '../src/test/vitest'
+import type {PortableTextEditorEngine} from '../src/types/editor-engine'
 import {
   textBlockDepthsContainers,
   textBlockDepthsSchemaDefinition,
@@ -8236,4 +8239,337 @@ test('Scenario: a Behavior group sees an inserted keyless node keyed before its 
   expect(seen).toEqual([
     {node: {_key: 'k4', _type: 'image'}, path: [{_key: 'k4'}]},
   ])
+})
+
+describe('Behavior API undo step lifetime', () => {
+  const actionSetsByShape = {
+    'raise': [() => [raise({type: 'insert.text', text: 'bar'})]],
+    'forward': [() => [forward({type: 'insert.text', text: 'bar'})]],
+    'execute': [() => [execute({type: 'insert.text', text: 'bar'})]],
+    'successive executing sets': [
+      () => [execute({type: 'insert.text', text: 'bar'})],
+      () => [execute({type: 'insert.text', text: 'baz'})],
+    ],
+  }
+
+  for (const [shape, actions] of Object.entries(actionSetsByShape)) {
+    test(`Scenario: a custom event that ${shape}s leaves no undo step open`, async () => {
+      const editorEngineRef = createRef<PortableTextEditorEngine>()
+      const keyGenerator = createTestKeyGenerator()
+      const blockKey = keyGenerator()
+      const spanKey = keyGenerator()
+      const {editor} = await createTestEditor({
+        keyGenerator,
+        initialValue: [
+          {
+            _type: 'block',
+            _key: blockKey,
+            style: 'normal',
+            markDefs: [],
+            children: [{_type: 'span', _key: spanKey, text: 'foo', marks: []}],
+          },
+        ],
+        children: (
+          <>
+            <InternalEditorEngineRefPlugin ref={editorEngineRef} />
+            <BehaviorPlugin
+              behaviors={[defineBehavior({on: 'custom.foo', actions})]}
+            />
+          </>
+        ),
+      })
+
+      editor.send({
+        type: 'select',
+        at: {
+          anchor: {
+            path: [{_key: blockKey}, 'children', {_key: spanKey}],
+            offset: 3,
+          },
+          focus: {
+            path: [{_key: blockKey}, 'children', {_key: spanKey}],
+            offset: 3,
+          },
+        },
+      })
+      editor.send({type: 'custom.foo'})
+
+      expect(editorEngineRef.current?.undoStepId).toEqual(undefined)
+    })
+  }
+
+  test('Scenario: native input right after a raising custom event is its own undo step', async () => {
+    const editorEngineRef = createRef<PortableTextEditorEngine>()
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      initialValue: [
+        {
+          _type: 'block',
+          _key: blockKey,
+          style: 'normal',
+          markDefs: [],
+          children: [{_type: 'span', _key: spanKey, text: 'foo', marks: []}],
+        },
+      ],
+      children: (
+        <>
+          <InternalEditorEngineRefPlugin ref={editorEngineRef} />
+          <BehaviorPlugin
+            behaviors={[
+              defineBehavior({
+                on: 'custom.foo',
+                actions: [() => [raise({type: 'insert.text', text: 'bar'})]],
+              }),
+            ]}
+          />
+        </>
+      ),
+    })
+
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {
+          path: [{_key: blockKey}, 'children', {_key: spanKey}],
+          offset: 3,
+        },
+        focus: {
+          path: [{_key: blockKey}, 'children', {_key: spanKey}],
+          offset: 3,
+        },
+      },
+    })
+    await vi.waitFor(() => {
+      expect(editorEngineRef.current?.operations.length).toEqual(0)
+    })
+    const undosBefore = editorEngineRef.current?.history.undos.length
+
+    editor.send({type: 'custom.foo'})
+
+    const dataTransfer = new DataTransfer()
+    dataTransfer.setData('text/plain', 'baz')
+    editor.send({type: 'input.*', originEvent: {dataTransfer}})
+
+    expect(editor.getSnapshot().context.value).toEqual([
+      {
+        _type: 'block',
+        _key: blockKey,
+        style: 'normal',
+        markDefs: [],
+        children: [
+          {_type: 'span', _key: spanKey, text: 'foobarbaz', marks: []},
+        ],
+      },
+    ])
+    expect(editorEngineRef.current?.history.undos.length).toEqual(
+      (undosBefore ?? 0) + 2,
+    )
+
+    editor.send({type: 'history.undo'})
+
+    expect(editor.getSnapshot().context.value).toEqual([
+      {
+        _type: 'block',
+        _key: blockKey,
+        style: 'normal',
+        markDefs: [],
+        children: [{_type: 'span', _key: spanKey, text: 'foobar', marks: []}],
+      },
+    ])
+  })
+
+  test('Scenario: several keystrokes after a raising custom event settled merge into its undo step like after an executing one', async () => {
+    const editorEngineRef = createRef<PortableTextEditorEngine>()
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      initialValue: [
+        {
+          _type: 'block',
+          _key: blockKey,
+          style: 'normal',
+          markDefs: [],
+          children: [{_type: 'span', _key: spanKey, text: 'foo', marks: []}],
+        },
+      ],
+      children: (
+        <>
+          <InternalEditorEngineRefPlugin ref={editorEngineRef} />
+          <BehaviorPlugin
+            behaviors={[
+              defineBehavior({
+                on: 'custom.foo',
+                actions: [() => [raise({type: 'insert.text', text: 'bar'})]],
+              }),
+            ]}
+          />
+        </>
+      ),
+    })
+
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {
+          path: [{_key: blockKey}, 'children', {_key: spanKey}],
+          offset: 3,
+        },
+        focus: {
+          path: [{_key: blockKey}, 'children', {_key: spanKey}],
+          offset: 3,
+        },
+      },
+    })
+    await vi.waitFor(() => {
+      expect(editorEngineRef.current?.operations.length).toEqual(0)
+    })
+    const undosBefore = editorEngineRef.current?.history.undos.length
+
+    editor.send({type: 'custom.foo'})
+    await vi.waitFor(() => {
+      expect(editorEngineRef.current?.operations.length).toEqual(0)
+    })
+
+    for (const text of ['baz', 'qux', 'quux']) {
+      const dataTransfer = new DataTransfer()
+      dataTransfer.setData('text/plain', text)
+      editor.send({type: 'input.*', originEvent: {dataTransfer}})
+    }
+
+    expect(editor.getSnapshot().context.value).toEqual([
+      {
+        _type: 'block',
+        _key: blockKey,
+        style: 'normal',
+        markDefs: [],
+        children: [
+          {_type: 'span', _key: spanKey, text: 'foobarbazquxquux', marks: []},
+        ],
+      },
+    ])
+    expect(editorEngineRef.current?.history.undos.length).toEqual(
+      (undosBefore ?? 0) + 1,
+    )
+
+    editor.send({type: 'history.undo'})
+
+    expect(editor.getSnapshot().context.value).toEqual([
+      {
+        _type: 'block',
+        _key: blockKey,
+        style: 'normal',
+        markDefs: [],
+        children: [{_type: 'span', _key: spanKey, text: 'foo', marks: []}],
+      },
+    ])
+  })
+
+  test('Scenario: an action that throws after an executing set leaves no undo step open', async () => {
+    const editorEngineRef = createRef<PortableTextEditorEngine>()
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      initialValue: [
+        {
+          _type: 'block',
+          _key: blockKey,
+          style: 'normal',
+          markDefs: [],
+          children: [{_type: 'span', _key: spanKey, text: 'foo', marks: []}],
+        },
+      ],
+      children: (
+        <>
+          <InternalEditorEngineRefPlugin ref={editorEngineRef} />
+          <BehaviorPlugin
+            behaviors={[
+              defineBehavior({
+                on: 'custom.foo',
+                actions: [
+                  () => [execute({type: 'insert.text', text: 'bar'})],
+                  () => [
+                    execute({
+                      type: 'insert.text',
+                      get text(): string {
+                        throw new Error('boom')
+                      },
+                    }),
+                  ],
+                ],
+              }),
+            ]}
+          />
+        </>
+      ),
+    })
+
+    editor.send({
+      type: 'select',
+      at: {
+        anchor: {
+          path: [{_key: blockKey}, 'children', {_key: spanKey}],
+          offset: 3,
+        },
+        focus: {
+          path: [{_key: blockKey}, 'children', {_key: spanKey}],
+          offset: 3,
+        },
+      },
+    })
+
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => consoleError.mockRestore())
+
+    editor.send({type: 'custom.foo'})
+
+    expect(consoleError).toHaveBeenCalledWith(
+      new Error('Raising "custom.foo" failed due to: boom'),
+    )
+    expect(editorEngineRef.current?.undoStepId).toEqual(undefined)
+  })
+
+  test('Scenario: a raised child that throws leaves no undo step open', async () => {
+    const editorEngineRef = createRef<PortableTextEditorEngine>()
+    const {editor} = await createTestEditor({
+      keyGenerator: createTestKeyGenerator(),
+      children: (
+        <>
+          <InternalEditorEngineRefPlugin ref={editorEngineRef} />
+          <BehaviorPlugin
+            behaviors={[
+              defineBehavior({
+                on: 'custom.foo',
+                actions: [
+                  () => [
+                    raise({
+                      type: 'insert.text',
+                      get text(): string {
+                        throw new Error('boom')
+                      },
+                    }),
+                  ],
+                ],
+              }),
+            ]}
+          />
+        </>
+      ),
+    })
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => consoleError.mockRestore())
+
+    editor.send({type: 'custom.foo'})
+
+    expect(consoleError).toHaveBeenCalledWith(
+      new Error('Raising "custom.foo" failed due to: boom'),
+    )
+    expect(editorEngineRef.current?.undoStepId).toEqual(undefined)
+  })
 })

@@ -104,328 +104,334 @@ export function performEvent({
     return
   }
 
-  if (mode === 'send' && !isNativeBehaviorEvent(event)) {
-    editor.undoStepId = defaultKeyGenerator()
-  }
-
-  if (debug.behaviors.enabled) {
-    debug.behaviors(
-      `(${mode}:${eventCategory(event)})`,
-      safeStringify(event, 2),
-    )
-  }
-
-  const eventBehaviors = [
-    ...remainingEventBehaviors,
-    ...abstractBehaviors,
-  ].filter((behavior) => {
-    // Catches all events
-    if (behavior.on === '*') {
-      return true
+  try {
+    if (mode === 'send' && !isNativeBehaviorEvent(event)) {
+      editor.undoStepId = defaultKeyGenerator()
     }
 
-    const [listenedNamespace] =
-      behavior.on.includes('*') && behavior.on.includes('.')
-        ? behavior.on.split('.')
-        : [undefined]
-    const [eventNamespace] = event.type.includes('.')
-      ? event.type.split('.')
-      : [undefined]
-
-    // Handles scenarios like a Behavior listening for `select.*` and the event
-    // `select.block` is fired.
-    if (
-      listenedNamespace !== undefined &&
-      eventNamespace !== undefined &&
-      listenedNamespace === eventNamespace
-    ) {
-      return true
-    }
-
-    // Handles scenarios like a Behavior listening for `select.*` and the event
-    // `select` is fired.
-    if (
-      listenedNamespace !== undefined &&
-      eventNamespace === undefined &&
-      listenedNamespace === event.type
-    ) {
-      return true
-    }
-
-    return behavior.on === event.type
-  })
-
-  if (eventBehaviors.length === 0 && isSyntheticBehaviorEvent(event)) {
-    nativeEvent?.preventDefault()
-
-    if (mode === 'send') {
-      editor.undoStepId = undefined
-    }
-
-    withPerformingBehaviorOperation(editor, () => {
-      if (debug.operation.enabled) {
-        debug.operation(safeStringify(event, 2))
-      }
-
-      performOperation({
-        snapshot: editor.snapshot,
-        operation: {
-          ...event,
-          editor,
-        },
-      })
-    })
-
-    if (mode === 'send') {
-      editor.onChange()
-    }
-
-    return
-  }
-
-  const guardSnapshot = createEditorSnapshot({
-    converters,
-    editor,
-    keyGenerator,
-    readOnly,
-    schema,
-  })
-
-  let nativeEventPrevented = false
-  let defaultBehaviorOverwritten = false
-  let eventBehaviorIndex = -1
-
-  for (const eventBehavior of eventBehaviors) {
-    eventBehaviorIndex++
-
-    let shouldRun = false
-
-    try {
-      shouldRun =
-        eventBehavior.guard === undefined ||
-        eventBehavior.guard({
-          snapshot: guardSnapshot,
-          event,
-          dom: createEditorDom(sendBack, editor),
-        })
-    } catch (error) {
-      console.error(
-        new Error(
-          `Evaluating guard for "${event.type}" failed due to: ${error instanceof Error ? error.message : error}`,
-        ),
+    if (debug.behaviors.enabled) {
+      debug.behaviors(
+        `(${mode}:${eventCategory(event)})`,
+        safeStringify(event, 2),
       )
     }
 
-    if (!shouldRun) {
-      continue
+    const eventBehaviors = [
+      ...remainingEventBehaviors,
+      ...abstractBehaviors,
+    ].filter((behavior) => {
+      // Catches all events
+      if (behavior.on === '*') {
+        return true
+      }
+
+      const [listenedNamespace] =
+        behavior.on.includes('*') && behavior.on.includes('.')
+          ? behavior.on.split('.')
+          : [undefined]
+      const [eventNamespace] = event.type.includes('.')
+        ? event.type.split('.')
+        : [undefined]
+
+      // Handles scenarios like a Behavior listening for `select.*` and the event
+      // `select.block` is fired.
+      if (
+        listenedNamespace !== undefined &&
+        eventNamespace !== undefined &&
+        listenedNamespace === eventNamespace
+      ) {
+        return true
+      }
+
+      // Handles scenarios like a Behavior listening for `select.*` and the event
+      // `select` is fired.
+      if (
+        listenedNamespace !== undefined &&
+        eventNamespace === undefined &&
+        listenedNamespace === event.type
+      ) {
+        return true
+      }
+
+      return behavior.on === event.type
+    })
+
+    if (eventBehaviors.length === 0 && isSyntheticBehaviorEvent(event)) {
+      nativeEvent?.preventDefault()
+
+      if (mode === 'send') {
+        editor.undoStepId = undefined
+      }
+
+      withPerformingBehaviorOperation(editor, () => {
+        if (debug.operation.enabled) {
+          debug.operation(safeStringify(event, 2))
+        }
+
+        performOperation({
+          snapshot: editor.snapshot,
+          operation: {
+            ...event,
+            editor,
+          },
+        })
+      })
+
+      if (mode === 'send') {
+        editor.onChange()
+      }
+
+      return
     }
 
-    // This Behavior now "owns" the event and we can consider the default
-    // action prevented
-    defaultBehaviorOverwritten = true
+    const guardSnapshot = createEditorSnapshot({
+      converters,
+      editor,
+      keyGenerator,
+      readOnly,
+      schema,
+    })
 
-    nativeEventPrevented = true
+    let nativeEventPrevented = false
+    let defaultBehaviorOverwritten = false
+    let eventBehaviorIndex = -1
 
-    let actionSetIndex = -1
+    for (const eventBehavior of eventBehaviors) {
+      eventBehaviorIndex++
 
-    for (const actionSet of eventBehavior.actions) {
-      actionSetIndex++
-
-      const actionsSnapshot =
-        actionSetIndex === 0
-          ? guardSnapshot
-          : createEditorSnapshot({
-              converters,
-              editor,
-              keyGenerator,
-              readOnly,
-              schema,
-            })
-
-      let actions: Array<BehaviorAction> = []
+      let shouldRun = false
 
       try {
-        actions = actionSet(
-          {
-            snapshot: actionsSnapshot,
+        shouldRun =
+          eventBehavior.guard === undefined ||
+          eventBehavior.guard({
+            snapshot: guardSnapshot,
             event,
             dom: createEditorDom(sendBack, editor),
-          },
-          shouldRun,
-        )
+          })
       } catch (error) {
         console.error(
           new Error(
-            `Evaluating actions for "${event.type}" failed due to: ${error instanceof Error ? error.message : error}`,
+            `Evaluating guard for "${event.type}" failed due to: ${error instanceof Error ? error.message : error}`,
           ),
         )
       }
 
-      if (actions.length === 0) {
+      if (!shouldRun) {
         continue
       }
 
-      nativeEventPrevented =
-        actions.some(
-          (action) => action.type === 'raise' || action.type === 'execute',
-        ) || !actions.some((action) => action.type === 'forward')
+      // This Behavior now "owns" the event and we can consider the default
+      // action prevented
+      defaultBehaviorOverwritten = true
 
-      let undoStepCreated = false
+      nativeEventPrevented = true
 
-      if (actionSetIndex > 0) {
-        // Since there are multiple action sets
-        editor.undoStepId = defaultKeyGenerator()
+      let actionSetIndex = -1
 
-        undoStepCreated = true
-      }
+      for (const actionSet of eventBehavior.actions) {
+        actionSetIndex++
 
-      if (
-        !undoStepCreated &&
-        actions.some((action) => action.type === 'execute')
-      ) {
-        // Since at least one action is about to `execute` changes in the editor,
-        // we set up a new undo step.
-        // All actions performed recursively from now will be squashed into this
-        // undo step
-        editor.undoStepId = defaultKeyGenerator()
+        const actionsSnapshot =
+          actionSetIndex === 0
+            ? guardSnapshot
+            : createEditorSnapshot({
+                converters,
+                editor,
+                keyGenerator,
+                readOnly,
+                schema,
+              })
 
-        undoStepCreated = true
-      }
+        let actions: Array<BehaviorAction> = []
 
-      const actionTypes = actions.map((action) => action.type)
-      const uniqueActionTypes = new Set(actionTypes)
+        try {
+          actions = actionSet(
+            {
+              snapshot: actionsSnapshot,
+              event,
+              dom: createEditorDom(sendBack, editor),
+            },
+            shouldRun,
+          )
+        } catch (error) {
+          console.error(
+            new Error(
+              `Evaluating actions for "${event.type}" failed due to: ${error instanceof Error ? error.message : error}`,
+            ),
+          )
+        }
 
-      // The set of actions are all `raise` actions
-      const raiseGroup =
-        actionTypes.length > 1 &&
-        uniqueActionTypes.size === 1 &&
-        uniqueActionTypes.has('raise')
+        if (actions.length === 0) {
+          continue
+        }
 
-      // The set of actions are all `execute` actions
-      const executeGroup =
-        actionTypes.length > 1 &&
-        uniqueActionTypes.size === 1 &&
-        uniqueActionTypes.has('execute')
+        nativeEventPrevented =
+          actions.some(
+            (action) => action.type === 'raise' || action.type === 'execute',
+          ) || !actions.some((action) => action.type === 'forward')
 
-      withoutNormalizingConditional(
-        editor,
-        () => raiseGroup || executeGroup,
-        () => {
-          for (const action of actions) {
-            if (action.type === 'effect') {
-              try {
-                action.effect({
-                  send: sendBack,
-                })
-              } catch (error) {
-                console.error(
-                  new Error(
-                    `Executing effect as a result of "${event.type}" failed due to: ${error instanceof Error ? error.message : error}`,
-                  ),
-                )
+        let undoStepCreated = false
+
+        if (actionSetIndex > 0) {
+          // Since there are multiple action sets
+          editor.undoStepId = defaultKeyGenerator()
+
+          undoStepCreated = true
+        }
+
+        if (
+          !undoStepCreated &&
+          actions.some((action) => action.type === 'execute')
+        ) {
+          // Since at least one action is about to `execute` changes in the editor,
+          // we set up a new undo step.
+          // All actions performed recursively from now will be squashed into this
+          // undo step
+          editor.undoStepId = defaultKeyGenerator()
+
+          undoStepCreated = true
+        }
+
+        const actionTypes = actions.map((action) => action.type)
+        const uniqueActionTypes = new Set(actionTypes)
+
+        // The set of actions are all `raise` actions
+        const raiseGroup =
+          actionTypes.length > 1 &&
+          uniqueActionTypes.size === 1 &&
+          uniqueActionTypes.has('raise')
+
+        // The set of actions are all `execute` actions
+        const executeGroup =
+          actionTypes.length > 1 &&
+          uniqueActionTypes.size === 1 &&
+          uniqueActionTypes.has('execute')
+
+        withoutNormalizingConditional(
+          editor,
+          () => raiseGroup || executeGroup,
+          () => {
+            for (const action of actions) {
+              if (action.type === 'effect') {
+                try {
+                  action.effect({
+                    send: sendBack,
+                  })
+                } catch (error) {
+                  console.error(
+                    new Error(
+                      `Executing effect as a result of "${event.type}" failed due to: ${error instanceof Error ? error.message : error}`,
+                    ),
+                  )
+                }
+
+                continue
               }
 
-              continue
-            }
+              if (action.type === 'forward') {
+                const remainingEventBehaviors = eventBehaviors.slice(
+                  eventBehaviorIndex + 1,
+                )
 
-            if (action.type === 'forward') {
-              const remainingEventBehaviors = eventBehaviors.slice(
-                eventBehaviorIndex + 1,
-              )
+                performEvent({
+                  mode: mode === 'execute' ? 'execute' : 'forward',
+                  behaviors,
+                  remainingEventBehaviors,
+                  event: action.event,
+                  editor,
+                  converters,
+                  keyGenerator,
+                  readOnly,
+                  schema,
+                  nativeEvent,
+                  sendBack,
+                  depth: depth + 1,
+                })
+
+                continue
+              }
+
+              if (action.type === 'raise') {
+                performEvent({
+                  mode: mode === 'execute' ? 'execute' : 'raise',
+                  behaviors,
+                  remainingEventBehaviors:
+                    mode === 'execute' ? remainingEventBehaviors : behaviors,
+                  event: action.event,
+                  editor,
+                  converters,
+                  keyGenerator,
+                  readOnly,
+                  schema,
+                  nativeEvent,
+                  sendBack,
+                  depth: depth + 1,
+                })
+
+                continue
+              }
 
               performEvent({
-                mode: mode === 'execute' ? 'execute' : 'forward',
+                mode: 'execute',
                 behaviors,
-                remainingEventBehaviors,
+                remainingEventBehaviors: [],
                 event: action.event,
                 editor,
                 converters,
                 keyGenerator,
                 readOnly,
                 schema,
-                nativeEvent,
+                nativeEvent: undefined,
                 sendBack,
                 depth: depth + 1,
               })
-
-              continue
             }
+          },
+        )
 
-            if (action.type === 'raise') {
-              performEvent({
-                mode: mode === 'execute' ? 'execute' : 'raise',
-                behaviors,
-                remainingEventBehaviors:
-                  mode === 'execute' ? remainingEventBehaviors : behaviors,
-                event: action.event,
-                editor,
-                converters,
-                keyGenerator,
-                readOnly,
-                schema,
-                nativeEvent,
-                sendBack,
-                depth: depth + 1,
-              })
+        if (undoStepCreated) {
+          editor.undoStepId = undefined
+        }
+      }
 
-              continue
-            }
+      break
+    }
 
-            performEvent({
-              mode: 'execute',
-              behaviors,
-              remainingEventBehaviors: [],
-              event: action.event,
-              editor,
-              converters,
-              keyGenerator,
-              readOnly,
-              schema,
-              nativeEvent: undefined,
-              sendBack,
-              depth: depth + 1,
-            })
-          }
-        },
-      )
+    if (!defaultBehaviorOverwritten && isSyntheticBehaviorEvent(event)) {
+      nativeEvent?.preventDefault()
 
-      if (undoStepCreated) {
+      if (mode === 'send') {
         editor.undoStepId = undefined
       }
+
+      withPerformingBehaviorOperation(editor, () => {
+        if (debug.operation.enabled) {
+          debug.operation(safeStringify(event, 2))
+        }
+
+        performOperation({
+          snapshot: editor.snapshot,
+          operation: {
+            ...event,
+            editor,
+          },
+        })
+      })
+
+      if (mode === 'send') {
+        editor.onChange()
+      }
+    } else if (nativeEventPrevented) {
+      nativeEvent?.preventDefault()
+
+      if (mode === 'send') {
+        editor.onChange()
+      }
     }
-
-    break
-  }
-
-  if (!defaultBehaviorOverwritten && isSyntheticBehaviorEvent(event)) {
-    nativeEvent?.preventDefault()
-
+  } finally {
     if (mode === 'send') {
       editor.undoStepId = undefined
-    }
-
-    withPerformingBehaviorOperation(editor, () => {
-      if (debug.operation.enabled) {
-        debug.operation(safeStringify(event, 2))
-      }
-
-      performOperation({
-        snapshot: editor.snapshot,
-        operation: {
-          ...event,
-          editor,
-        },
-      })
-    })
-
-    if (mode === 'send') {
-      editor.onChange()
-    }
-  } else if (nativeEventPrevented) {
-    nativeEvent?.preventDefault()
-
-    if (mode === 'send') {
-      editor.onChange()
     }
   }
 }
