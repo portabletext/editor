@@ -1,5 +1,5 @@
-import {isSpan, isTextBlock, type PortableTextBlock} from '@portabletext/schema'
-import type {RegisteredContainer} from '@portabletext/traversal'
+import {isSpan, type PortableTextBlock} from '@portabletext/schema'
+import {isTextBlockIn, type RegisteredContainer} from '@portabletext/traversal'
 import type {EditorSelector} from '../editor/editor-selector'
 import type {EditorContext} from '../editor/editor-snapshot'
 import type {Node} from '../engine/interfaces/node'
@@ -23,7 +23,7 @@ function collectText(
   let text = ''
 
   for (const block of blocks) {
-    if (isTextBlock(context, block)) {
+    if (isTextBlockIn(context.schema, parent?.field.of, block)) {
       for (const child of block.children) {
         if (isSpan(context, child)) {
           text += child.text
