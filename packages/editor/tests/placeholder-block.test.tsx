@@ -8,7 +8,7 @@ import {
   type Patch,
 } from '@portabletext/patches'
 import {type PortableTextBlock} from '@portabletext/schema'
-import {createTestKeyGenerator} from '@portabletext/test'
+import {createTestKeyGenerator, toTextspec} from '@portabletext/test'
 import {createRef} from 'react'
 import {describe, expect, test, vi} from 'vitest'
 import {render} from 'vitest-browser-react'
@@ -4437,6 +4437,12 @@ describe('the first edit in an empty container field', () => {
 
     await userEvent.click(calloutElement)
 
+    await vi.waitFor(() => {
+      expect(toTextspec(editor.getSnapshot().context)).toEqual(
+        'CALLOUT:\n  B: |',
+      )
+    })
+
     const dataTransfer = new DataTransfer()
     dataTransfer.setData('text/plain', 'foo')
     editor.send({
@@ -4723,6 +4729,12 @@ describe('the first edit in an empty container field', () => {
 
     await userEvent.click(calloutElement)
 
+    await vi.waitFor(() => {
+      expect(toTextspec(editor.getSnapshot().context)).toEqual(
+        'CALLOUT:\n  B: |',
+      )
+    })
+
     editor.send({type: 'decorator.toggle', decorator: 'strong'})
 
     await userEvent.keyboard('f')
@@ -4793,6 +4805,12 @@ describe('the first edit in an empty container field', () => {
     })
 
     await userEvent.click(calloutElement)
+
+    await vi.waitFor(() => {
+      expect(toTextspec(editor.getSnapshot().context)).toEqual(
+        'CALLOUT:\n  B: |',
+      )
+    })
 
     editor.send({
       type: 'annotation.add',
@@ -4865,6 +4883,12 @@ describe('the first edit in an empty container field', () => {
     })
 
     await userEvent.click(calloutElement)
+
+    await vi.waitFor(() => {
+      expect(toTextspec(editor.getSnapshot().context)).toEqual(
+        'CALLOUT:\n  B: |',
+      )
+    })
 
     editor.send({type: 'insert.child', child: {_type: 'span', text: 'foo'}})
 
