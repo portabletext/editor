@@ -3,7 +3,12 @@ import {createTestKeyGenerator, toTextspec} from '@portabletext/test'
 import {describe, expect, onTestFinished, test, vi} from 'vitest'
 import {userEvent} from 'vitest/browser'
 import {defineSchema, type EditorEmittedEvent} from '../src'
-import {effect, execute, forward} from '../src/behaviors/behavior.types.action'
+import {
+  effect,
+  execute,
+  forward,
+  raise,
+} from '../src/behaviors/behavior.types.action'
 import {defineBehavior} from '../src/behaviors/behavior.types.behavior'
 import type {BehaviorEvent} from '../src/behaviors/behavior.types.event'
 import {IS_MAC} from '../src/internal-utils/is-hotkey'
@@ -319,6 +324,55 @@ describe('event.insert.text', () => {
         'B: foo bar baz|',
       )
     })
+  })
+
+  test('Scenario: Inserting text right after the only block is deleted', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const spanKey = keyGenerator()
+    const {editor} = await createTestEditor({
+      keyGenerator,
+      initialValue: [
+        {
+          _type: 'block',
+          _key: blockKey,
+          children: [{_type: 'span', _key: spanKey, text: 'foo', marks: []}],
+          markDefs: [],
+          style: 'normal',
+        },
+      ],
+      children: (
+        <BehaviorPlugin
+          behaviors={[
+            defineBehavior({
+              on: 'custom.replace all',
+              actions: [
+                () => [
+                  raise({type: 'delete.block', at: [{_key: blockKey}]}),
+                  raise({type: 'insert.text', text: 'bar'}),
+                ],
+              ],
+            }),
+          ]}
+        />
+      ),
+    })
+
+    editor.send({type: 'custom.replace all'})
+
+    expect(toTextspec(editor.getSnapshot().context)).toEqual('B: bar|')
+
+    editor.send({type: 'history.undo'})
+
+    expect(editor.getSnapshot().context.value).toEqual([
+      {
+        _type: 'block',
+        _key: blockKey,
+        children: [{_type: 'span', _key: spanKey, text: 'foo', marks: []}],
+        markDefs: [],
+        style: 'normal',
+      },
+    ])
   })
 
   test('Scenario: Inserting text on a block object is a no-op', async () => {

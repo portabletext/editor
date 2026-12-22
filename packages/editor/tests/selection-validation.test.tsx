@@ -1,5 +1,5 @@
 import {insert} from '@portabletext/patches'
-import {createTestKeyGenerator} from '@portabletext/test'
+import {createTestKeyGenerator, toTextspec} from '@portabletext/test'
 import {createRef} from 'react'
 import {describe, expect, onTestFinished, test, vi} from 'vitest'
 import {render} from 'vitest-browser-react'
@@ -618,7 +618,7 @@ describe('selection validation', () => {
     ).toEqual({path: [{_key: calloutKey}, 'content'], offset: 0})
   })
 
-  test('Scenario: A `beforeinput` on an empty root resolves to the root field point', async () => {
+  test('Scenario: Typing in an empty root inserts the text', async () => {
     const keyGenerator = createTestKeyGenerator()
     const editorEngineRef = createRef<PortableTextEditorEngine>()
     const {editor, locator} = await createTestEditor({
@@ -660,11 +660,7 @@ describe('selection validation', () => {
 
     await vi.waitFor(() => {
       expect(pageErrors).toEqual([])
-      expect(editor.getSnapshot().context.selection).toEqual({
-        anchor: {path: [], offset: 0},
-        focus: {path: [], offset: 0},
-        backward: false,
-      })
+      expect(toTextspec(editor.getSnapshot().context)).toEqual('B: f|')
     })
   })
 

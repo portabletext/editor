@@ -577,6 +577,33 @@ export const abstractInsertBehaviors = [
     ],
   }),
 
+  defineBehavior({
+    on: 'insert.text',
+    guard: ({snapshot, event}) =>
+      (event.at === undefined || event.offset === undefined) &&
+      snapshot.context.value.length === 0,
+    actions: [
+      ({snapshot, event}) => [
+        raise({
+          type: 'insert.block',
+          block: {
+            _type: snapshot.context.schema.block.name,
+            children: [
+              {
+                _type: snapshot.context.schema.span.name,
+                text: '',
+                marks: [],
+              },
+            ],
+          },
+          placement: 'auto',
+          select: 'end',
+        }),
+        raise(event),
+      ],
+    ],
+  }),
+
   /**
    * When the selection is on an inline object, move the selection past it
    * before inserting text.
