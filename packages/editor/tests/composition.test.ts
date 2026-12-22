@@ -6,7 +6,7 @@ import {
   type PortableTextBlock,
   type PortableTextTextBlock,
 } from '@portabletext/schema'
-import {createTestKeyGenerator} from '@portabletext/test'
+import {createTestKeyGenerator, toTextspec} from '@portabletext/test'
 import React from 'react'
 import {describe, expect, test, vi} from 'vitest'
 import {cdp, server, userEvent} from 'vitest/browser'
@@ -86,6 +86,35 @@ function getFirstTextBlock(
 }
 
 describe.skipIf(!isChromium)('Composition (IME)', () => {
+  test('Scenario: composition replaces the range selected just before composition starts', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      initialValue: [
+        {
+          _type: 'block',
+          _key: keyGenerator(),
+          children: [{_type: 'span', _key: keyGenerator(), text: 'foobar'}],
+        },
+      ],
+    })
+    const editable = locator.element()
+    const text = editable.querySelector('[data-pt-text]')!.firstChild!
+    editable.focus()
+    const selection = document.getSelection()!
+    selection.setBaseAndExtent(text, 3, text, 6)
+    await vi.waitFor(() => {
+      expect(toTextspec(editor.getSnapshot().context)).toEqual('B: foo^bar|')
+    })
+
+    selection.setBaseAndExtent(text, 0, text, 3)
+    editable.dispatchEvent(
+      new CompositionEvent('compositionstart', {bubbles: true}),
+    )
+
+    expect(toTextspec(editor.getSnapshot().context)).toEqual('B: |bar')
+  })
+
   describe('Japanese IME', () => {
     test('type "すし" (sushi) into empty editor', async () => {
       const keyGenerator = createTestKeyGenerator()

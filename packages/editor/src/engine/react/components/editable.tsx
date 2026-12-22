@@ -385,6 +385,14 @@ export const Editable = forwardRef(
       [onDOMSelectionChange],
     )
 
+    const flushDOMSelectionChange = useCallback(() => {
+      scheduleOnDOMSelectionChange.flush()
+      if (!(IS_WEBKIT && ref.current?.getRootNode() instanceof ShadowRoot)) {
+        onDOMSelectionChange()
+      }
+      onDOMSelectionChange.flush()
+    }, [onDOMSelectionChange, scheduleOnDOMSelectionChange])
+
     androidInputManagerRef.current = useAndroidInputManager({
       editorActor,
       node: ref as React.RefObject<HTMLElement>,
@@ -673,8 +681,7 @@ export const Editable = forwardRef(
           // Some IMEs/Chrome extensions like e.g. Grammarly set the selection immediately before
           // triggering a `beforeinput` expecting the change to be applied to the immediately before
           // set selection.
-          scheduleOnDOMSelectionChange.flush()
-          onDOMSelectionChange.flush()
+          flushDOMSelectionChange()
 
           const {selection} = editor.snapshot.context
           const {inputType: type} = event
@@ -1031,11 +1038,10 @@ export const Editable = forwardRef(
       [
         editor,
         editorActor,
-        onDOMSelectionChange,
+        flushDOMSelectionChange,
         onUserInput,
         propsOnDOMBeforeInput,
         readOnly,
-        scheduleOnDOMSelectionChange,
       ],
     )
 
@@ -1470,6 +1476,10 @@ export const Editable = forwardRef(
                       event,
                     )
 
+                    if (!IS_ANDROID) {
+                      flushDOMSelectionChange()
+                    }
+
                     if (
                       isEventHandled(event, attributes.onCompositionStart) ||
                       IS_ANDROID
@@ -1488,10 +1498,33 @@ export const Editable = forwardRef(
                     }
                   }
                 },
-                [attributes.onCompositionStart, editor, editorActor],
+                [
+                  attributes.onCompositionStart,
+                  editor,
+                  editorActor,
+                  flushDOMSelectionChange,
+                ],
               )}
-              onCopy={attributes.onCopy}
-              onCut={attributes.onCut}
+              onCopy={useCallback(
+                (event: React.ClipboardEvent<HTMLDivElement>) => {
+                  if (DOMEditor.hasSelectableTarget(editor, event.target)) {
+                    flushDOMSelectionChange()
+                    attributes.onCopy?.(event)
+                  }
+                },
+                [attributes.onCopy, editor, flushDOMSelectionChange],
+              )}
+              onCut={useCallback(
+                (event: React.ClipboardEvent<HTMLDivElement>) => {
+                  if (DOMEditor.hasSelectableTarget(editor, event.target)) {
+                    if (!readOnly) {
+                      flushDOMSelectionChange()
+                    }
+                    attributes.onCut?.(event)
+                  }
+                },
+                [attributes.onCut, editor, flushDOMSelectionChange, readOnly],
+              )}
               onDragOver={attributes.onDragOver}
               onDragStart={attributes.onDragStart}
               onDrop={attributes.onDrop}
@@ -1541,6 +1574,10 @@ export const Editable = forwardRef(
                     // aren't composing any more.
                     if (editor.composing && nativeEvent.isComposing === false) {
                       editor.composing = false
+                    }
+
+                    if (!editor.composing) {
+                      flushDOMSelectionChange()
                     }
 
                     if (
@@ -1884,15 +1921,25 @@ export const Editable = forwardRef(
                     }
                   }
                 },
-                [readOnly, editor, editorActor, attributes.onKeyDown],
+                [
+                  readOnly,
+                  editor,
+                  editorActor,
+                  attributes.onKeyDown,
+                  flushDOMSelectionChange,
+                ],
               )}
               onPaste={useCallback(
                 (event: React.ClipboardEvent<HTMLDivElement>) => {
                   if (
                     !readOnly &&
-                    DOMEditor.hasEditableTarget(editor, event.target) &&
-                    !isEventHandled(event, attributes.onPaste)
+                    DOMEditor.hasEditableTarget(editor, event.target)
                   ) {
+                    flushDOMSelectionChange()
+                    if (isEventHandled(event, attributes.onPaste)) {
+                      return
+                    }
+
                     // COMPAT: Certain browsers don't support the `beforeinput` event, so we
                     // fall back to React's `onPaste` here instead.
                     // COMPAT: Firefox, Chrome and Safari don't emit `beforeinput` events
@@ -1917,7 +1964,13 @@ export const Editable = forwardRef(
                     }
                   }
                 },
-                [readOnly, editor, editorActor, attributes.onPaste],
+                [
+                  readOnly,
+                  editor,
+                  editorActor,
+                  attributes.onPaste,
+                  flushDOMSelectionChange,
+                ],
               )}
             >
               <Children

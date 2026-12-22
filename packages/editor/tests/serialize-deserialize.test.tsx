@@ -11,6 +11,89 @@ import {createTestEditor} from '../src/test/vitest'
 import {getTextSelection} from '../test-utils/text-selection'
 
 describe('Serialize/Deserialize', () => {
+  test.each([
+    {type: 'copy', readOnly: false, result: 'B: ^foo|bar'},
+    {type: 'copy', readOnly: true, result: 'B: ^foo|bar'},
+    {type: 'cut', readOnly: false, result: 'B: |bar'},
+    {type: 'paste', readOnly: false, result: 'B: baz|bar'},
+  ] as const)(
+    'Scenario: native $type uses the latest DOM range (readOnly: $readOnly)',
+    async ({type, readOnly, result}) => {
+      const keyGenerator = createTestKeyGenerator()
+      const blockKey = keyGenerator()
+      const spanKey = keyGenerator()
+      const positions: unknown[] = []
+      const {editor, locator} = await createTestEditor({
+        keyGenerator,
+        initialValue: [
+          {
+            _type: 'block',
+            _key: blockKey,
+            children: [{_type: 'span', _key: spanKey, text: 'foobar'}],
+          },
+        ],
+        children: (
+          <BehaviorPlugin
+            behaviors={[
+              defineBehavior({
+                on: `clipboard.${type}`,
+                actions: [
+                  ({event}) => {
+                    positions.push(event.position)
+                    return [forward(event)]
+                  },
+                ],
+              }),
+            ]}
+          />
+        ),
+      })
+      const editable = locator.element()
+      if (readOnly) {
+        editor.send({type: 'update readOnly', readOnly: true})
+        await vi.waitFor(() => {
+          expect(editable.getAttribute('contenteditable')).toEqual('false')
+        })
+      } else {
+        editable.focus()
+      }
+      const text = editable.querySelector('[data-pt-text]')!.firstChild!
+      const selection = document.getSelection()!
+      selection.setBaseAndExtent(text, 3, text, 6)
+      await vi.waitFor(() => {
+        expect(toTextspec(editor.getSnapshot().context)).toEqual('B: foo^bar|')
+      })
+
+      const clipboardData = new DataTransfer()
+      if (type === 'paste') {
+        clipboardData.setData('text/plain', 'baz')
+      }
+      selection.setBaseAndExtent(text, 0, text, 3)
+      editable.dispatchEvent(
+        new ClipboardEvent(type, {
+          clipboardData,
+          bubbles: true,
+          cancelable: true,
+        }),
+      )
+
+      const path = [{_key: blockKey}, 'children', {_key: spanKey}]
+      expect(positions).toEqual([
+        {
+          selection: {
+            anchor: {path, offset: 0},
+            focus: {path, offset: 3},
+            backward: false,
+          },
+        },
+      ])
+      if (type !== 'paste') {
+        expect(clipboardData.getData('text/plain')).toEqual('foo')
+      }
+      expect(toTextspec(editor.getSnapshot().context)).toEqual(result)
+    },
+  )
+
   test('Scenario: Custom text/html deserializer', async () => {
     const keyGenerator = createTestKeyGenerator()
     const blockKey = keyGenerator()
