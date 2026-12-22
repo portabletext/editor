@@ -3,7 +3,7 @@ import {
   defineSchema,
   type SchemaDefinition,
 } from '@portabletext/schema'
-import {JSDOM} from 'jsdom'
+import {JSDOM, VirtualConsole} from 'jsdom'
 import {assert, expect} from 'vitest'
 import type {ObjectMatcher} from '../../index'
 import {htmlToPortableText} from '../../index'
@@ -78,7 +78,8 @@ export function transform(
       schema: schemaDefinition
         ? compileSchema(schemaDefinition)
         : defaultSchema,
-      parseHtml: (html) => new JSDOM(html).window.document,
+      parseHtml: (html) =>
+        new JSDOM(html, {virtualConsole: new VirtualConsole()}).window.document,
       keyGenerator: createTestKeyGenerator('k'),
       whitespaceMode: 'normalize',
       types: {
