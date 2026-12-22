@@ -67,6 +67,12 @@ export const insertTextOperationImplementation: OperationImplementation<
     }
   }
 
+  // Text goes into a span. A caret on an empty field names the field, and
+  // `getNode` resolves that path to the field's owner, which holds no text.
+  if (!getSpan(editor.snapshot, path)) {
+    return
+  }
+
   if (operation.text.length > 0) {
     editor.apply({
       type: 'insert.text',

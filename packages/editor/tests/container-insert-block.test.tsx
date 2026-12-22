@@ -3,7 +3,9 @@ import {defineSchema} from '@portabletext/schema'
 import {createTestKeyGenerator} from '@portabletext/test'
 import {createRef} from 'react'
 import {describe, expect, test, vi} from 'vitest'
+import {defineBehavior, raise} from '../src/behaviors'
 import {buildIndexMaps} from '../src/internal-utils/build-index-maps'
+import {BehaviorPlugin} from '../src/plugins/plugin.behavior'
 import {EventListenerPlugin} from '../src/plugins/plugin.event-listener'
 import {InternalEditorEngineRefPlugin} from '../src/plugins/plugin.internal.editor-engine-ref'
 import {NodePlugin} from '../src/plugins/plugin.node'
@@ -838,7 +840,59 @@ describe('insert.block inside a container', () => {
 })
 
 describe('insert.block at an empty container field', () => {
-  test.fails.each(['auto', 'before', 'after'] as const)(
+  test('Scenario: A Behavior that deletes the only block and inserts at the emptied field replaces the block', async () => {
+    const paragraph = {path: [{_key: 'c0'}, 'content', {_key: 'b0'}], offset: 0}
+    const field = {path: [{_key: 'c0'}, 'content'], offset: 0}
+    const {editor} = await createTestEditor({
+      keyGenerator: createTestKeyGenerator(),
+      schemaDefinition,
+      initialValue: [
+        {_type: 'callout', _key: 'c0', content: [textBlock('b0', 's0', 'foo')]},
+        textBlock('b1', 's1', 'bar'),
+      ],
+      children: (
+        <>
+          <NodePlugin nodes={renderedCalloutContainer} />
+          <BehaviorPlugin
+            behaviors={[
+              defineBehavior<{}, 'custom.replace content'>({
+                on: 'custom.replace content',
+                actions: [
+                  () => [
+                    raise({
+                      type: 'delete',
+                      unit: 'block',
+                      at: {anchor: paragraph, focus: paragraph},
+                    }),
+                    raise({
+                      type: 'insert.block',
+                      placement: 'auto',
+                      at: {anchor: field, focus: field},
+                      block: {
+                        _type: 'block',
+                        children: [{_type: 'span', text: 'new'}],
+                      },
+                    }),
+                  ],
+                ],
+              }),
+            ]}
+          />
+        </>
+      ),
+    })
+
+    editor.send({type: 'custom.replace content'})
+
+    await vi.waitFor(() => {
+      expect(editor.getSnapshot().context.value).toEqual([
+        {_type: 'callout', _key: 'c0', content: [textBlock('k2', 'k3', 'new')]},
+        textBlock('b1', 's1', 'bar'),
+      ])
+    })
+  })
+
+  test.each(['auto', 'before', 'after'] as const)(
     'Scenario: Inserting a text block with placement %s at the field point lands in the field',
     async (placement) => {
       const {editor, calloutKey} = await createEmptyCalloutEditor()
@@ -871,7 +925,7 @@ describe('insert.block at an empty container field', () => {
     },
   )
 
-  test.fails('Scenario: Inserting a block with placement auto at the field point selects it', async () => {
+  test('Scenario: Inserting a block with placement auto at the field point selects it', async () => {
     const {editor, calloutKey} = await createEmptyCalloutEditor()
 
     editor.send({
@@ -908,7 +962,7 @@ describe('insert.block at an empty container field', () => {
     })
   })
 
-  test.fails('Scenario: Inserting a span at the field point lands in the field', async () => {
+  test('Scenario: Inserting a span at the field point lands in the field', async () => {
     const {editor, calloutKey} = await createEmptyCalloutEditor()
 
     editor.send({type: 'insert.span', text: 'foo'})
@@ -934,7 +988,7 @@ describe('insert.block at an empty container field', () => {
     })
   })
 
-  test.fails.each(['auto', 'before', 'after'] as const)(
+  test.each(['auto', 'before', 'after'] as const)(
     'Scenario: Inserting blocks with placement %s at the field point lands them in the field',
     async (placement) => {
       const {editor, calloutKey} = await createEmptyCalloutEditor()
@@ -986,7 +1040,7 @@ describe('insert.block at an empty container field', () => {
     },
   )
 
-  test.fails.each(['auto', 'before', 'after'] as const)(
+  test.each(['auto', 'before', 'after'] as const)(
     'Scenario: Inserting blocks with placement %s at the field point keeps them in the field when a block follows the container',
     async (placement) => {
       const {editor, calloutKey} = await createEmptyCalloutEditor({
@@ -1041,7 +1095,7 @@ describe('insert.block at an empty container field', () => {
     },
   )
 
-  test.fails('Scenario: Inserting a block the field does not accept at the field point does nothing', async () => {
+  test('Scenario: Inserting a block the field does not accept at the field point does nothing', async () => {
     const {editor, calloutKey} = await createEmptyCalloutEditor()
 
     editor.send({
@@ -1055,7 +1109,7 @@ describe('insert.block at an empty container field', () => {
     ])
   })
 
-  test.fails('Scenario: Inserting text at the field point leaves the field untouched', async () => {
+  test('Scenario: Inserting text at the field point leaves the field untouched', async () => {
     const {editor, calloutKey} = await createEmptyCalloutEditor()
 
     editor.send({type: 'insert.text', text: 'foo'})

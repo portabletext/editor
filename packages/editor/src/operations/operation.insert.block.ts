@@ -2,10 +2,13 @@ import {
   isSpan,
   isTextBlock,
   type PortableTextTextBlock,
+  getSubSchema,
   type Schema,
 } from '@portabletext/schema'
 import {
+  getAncestors,
   getEnclosingBlock,
+  getNode,
   getParent,
   getPathSubSchema,
   getSibling,
@@ -26,6 +29,7 @@ import type {Range} from '../engine/interfaces/range'
 import {parentPath} from '../engine/path/parent-path'
 import {siblingPath} from '../engine/path/sibling-path'
 import {pointEquals} from '../engine/point/point-equals'
+import {isCollapsedRange} from '../engine/range/is-collapsed-range'
 import {isExpandedRange} from '../engine/range/is-expanded-range'
 import {rangeEdges} from '../engine/range/range-edges'
 import {rangeEnd} from '../engine/range/range-end'
@@ -40,8 +44,13 @@ import {
   isEqualChildren,
   isEqualMarks,
 } from '../internal-utils/equality'
+import {resolveFieldPoint} from '../internal-utils/field-point'
 import {toEngineBlock} from '../internal-utils/values'
-import {getDeclarationsInScope} from '../schema/declarations-in-scope'
+import {
+  collectDeclarations,
+  getDeclarationsInScope,
+} from '../schema/declarations-in-scope'
+import {resolveContainerAt} from '../schema/resolve-container-at'
 import type {EditorSelection} from '../types/editor'
 import type {PortableTextEditorEngine} from '../types/editor-engine'
 import {parseBlock} from '../utils/parse-blocks'
@@ -92,6 +101,25 @@ export const insertBlockOperationImplementation: OperationImplementation<
     resolved && operation.at && operation.placement !== 'auto'
       ? operation.at
       : resolved
+
+  // A collapsed selection on a container's empty field names the field
+  // itself, not a block in it, so the block goes into that field whatever
+  // the placement: there is no block to place it before or after.
+  const fieldPoint =
+    at && isCollapsedRange(at)
+      ? resolveFieldPoint(editor.snapshot, at.focus)
+      : undefined
+
+  if (fieldPoint && fieldPoint.path.length > 0) {
+    insertIntoEmptyField({
+      editor,
+      context,
+      block: operation.block,
+      select: operation.select ?? 'start',
+      fieldPath: fieldPoint.path,
+    })
+    return
+  }
 
   // Derive the sub-schema scope at the destination so the inserted block is
   // validated against the container it's about to land in. `placement: 'before'`
@@ -148,6 +176,62 @@ export const insertBlockOperationImplementation: OperationImplementation<
     block,
     target,
     select: operation.select ?? 'start',
+    selectionAtEntry: editor.snapshot.context.selection,
+  })
+}
+
+/**
+ * Insert the block as the first child of the empty container field at
+ * `fieldPath`, validated against that field's own `of`.
+ */
+function insertIntoEmptyField(args: {
+  editor: PortableTextEditorEngine
+  context: OperationSnapshot['context']
+  block: Parameters<typeof parseBlock>[0]['block']
+  select: 'start' | 'end' | 'none'
+  fieldPath: Path
+}): void {
+  const {editor, context, select, fieldPath} = args
+  const container = resolveContainerAt(editor.snapshot, fieldPath)
+
+  if (!container || !('field' in container)) {
+    return
+  }
+
+  const owner = getNode(editor.snapshot, fieldPath)
+
+  if (!owner) {
+    return
+  }
+
+  const ownerPath = owner.path
+  const parsedBlock = parseBlock({
+    block: args.block,
+    keyGenerator: context.keyGenerator,
+    profile: 'strict',
+    schema: getSubSchema(context.schema, container.field.of),
+    scope: collectDeclarations(
+      context.schema,
+      [...getAncestors(editor.snapshot, ownerPath).reverse(), owner].map(
+        (entry) => ({
+          type: entry.node._type,
+          field: fieldPath[entry.path.length],
+        }),
+      ),
+    ),
+  })
+
+  if (!parsedBlock) {
+    // Block's type is not allowed in the field. Noop.
+    return
+  }
+
+  dispatchInsert({
+    editor,
+    context,
+    block: toEngineBlock(parsedBlock, {schemaTypes: context.schema}),
+    target: {kind: 'first-child', insertAt: [...fieldPath, 0]},
+    select,
     selectionAtEntry: editor.snapshot.context.selection,
   })
 }

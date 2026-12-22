@@ -2,7 +2,7 @@ import {isTextBlockNode} from '@portabletext/schema'
 import {getNode} from '@portabletext/traversal'
 import type {EditorSnapshot} from '../editor/editor-snapshot'
 import type {Path} from '../engine/interfaces/path'
-import {siblingPath} from '../engine/path/sibling-path'
+import {resolveFieldPoint} from '../internal-utils/field-point'
 import {serializePath} from '../paths/serialize-path'
 import {isSelectionExpanded} from '../selectors'
 import {getFocusBlock} from '../selectors/selector.get-focus-block'
@@ -53,13 +53,43 @@ function selectionAt(path: Path): {
 }
 
 /**
- * Build the canonical path for a new block about to be inserted as a sibling
- * of `referencePath`, or as a root-level block when `referencePath` is empty.
+ * Build the canonical path for a new block inserted into the array at
+ * `arrayPath`, where the empty path is the document root.
  */
-function newBlockPath(referencePath: Path, key: string): Path {
-  return referencePath.length === 0
-    ? [{_key: key}]
-    : siblingPath(referencePath, key)
+function newBlockPath(arrayPath: Path, key: string): Path {
+  return [...arrayPath, {_key: key}]
+}
+
+/**
+ * The array that blocks inserted relative to `referenceSelection` end up in.
+ * A collapsed caret on a container's empty field names that field, which is
+ * where the operation puts the block; otherwise it is the array holding the
+ * focus block, and the root when there is none.
+ */
+function getInsertArrayPath(
+  snapshot: EditorSnapshot,
+  referenceSelection: EditorSnapshot['context']['selection'],
+): Path {
+  if (!referenceSelection) {
+    return []
+  }
+
+  if (
+    isEqualSelectionPoints(referenceSelection.anchor, referenceSelection.focus)
+  ) {
+    const fieldPoint = resolveFieldPoint(snapshot, referenceSelection.focus)
+
+    if (fieldPoint && fieldPoint.path.length > 0) {
+      return fieldPoint.path
+    }
+  }
+
+  const referenceBlock = getFocusBlock({
+    ...snapshot,
+    context: {...snapshot.context, selection: referenceSelection},
+  })
+
+  return referenceBlock ? referenceBlock.path.slice(0, -1) : []
 }
 
 export const abstractInsertBehaviors = [
@@ -95,25 +125,19 @@ export const abstractInsertBehaviors = [
         return false
       }
 
-      const referenceSelection = event.at ?? snapshot.context.selection
+      const arrayPath = getInsertArrayPath(
+        snapshot,
+        event.at ?? snapshot.context.selection,
+      )
 
-      const referenceBlock = referenceSelection
-        ? getFocusBlock({
-            ...snapshot,
-            context: {...snapshot.context, selection: referenceSelection},
-          })
-        : undefined
-
-      const referenceBlockPath: Path = referenceBlock ? referenceBlock.path : []
-
-      return {referenceBlockPath}
+      return {arrayPath}
     },
     actions: [
-      ({snapshot, event}, {referenceBlockPath}) => {
+      ({snapshot, event}, {arrayPath}) => {
         const {actions, firstBlockPath, lastBlockPath} = raiseSequentialInserts(
           snapshot,
           event,
-          referenceBlockPath,
+          arrayPath,
         )
 
         const select = event.select ?? 'end'
@@ -224,7 +248,7 @@ export const abstractInsertBehaviors = [
           originalSelection,
         },
       ) => {
-        const referenceBlockPath = focusTextBlock.path
+        const arrayPath = focusTextBlock.path.slice(0, -1)
         let previousBlockPath: Path | undefined
         let firstBlockPath: Path | undefined
         const actions: Array<BehaviorAction> = []
@@ -257,7 +281,7 @@ export const abstractInsertBehaviors = [
               firstBlockPath = focusTextBlock.path
               previousBlockPath = focusTextBlock.path
             } else {
-              firstBlockPath = newBlockPath(referenceBlockPath, key)
+              firstBlockPath = newBlockPath(arrayPath, key)
               previousBlockPath = firstBlockPath
             }
 
@@ -290,7 +314,7 @@ export const abstractInsertBehaviors = [
               }),
             )
 
-            previousBlockPath = newBlockPath(referenceBlockPath, lastKey)
+            previousBlockPath = newBlockPath(arrayPath, lastKey)
 
             continue
           }
@@ -309,7 +333,7 @@ export const abstractInsertBehaviors = [
             }),
           )
 
-          previousBlockPath = newBlockPath(referenceBlockPath, key)
+          previousBlockPath = newBlockPath(arrayPath, key)
         }
 
         if (!isEmptyTextBlock(snapshot.context, focusTextBlockAfter)) {
@@ -370,28 +394,22 @@ export const abstractInsertBehaviors = [
         return false
       }
 
-      const referenceSelection = event.at ?? snapshot.context.selection
-
-      const referenceBlock = referenceSelection
-        ? getFocusBlock({
-            ...snapshot,
-            context: {...snapshot.context, selection: referenceSelection},
-          })
-        : undefined
-
-      const referenceBlockPath: Path = referenceBlock ? referenceBlock.path : []
+      const arrayPath = getInsertArrayPath(
+        snapshot,
+        event.at ?? snapshot.context.selection,
+      )
 
       return {
-        referenceBlockPath,
+        arrayPath,
         originalSelection: snapshot.context.selection,
       }
     },
     actions: [
-      ({snapshot, event}, {referenceBlockPath, originalSelection}) => {
+      ({snapshot, event}, {arrayPath, originalSelection}) => {
         const {actions, firstBlockPath, lastBlockPath} = raiseSequentialInserts(
           snapshot,
           event,
-          referenceBlockPath,
+          arrayPath,
         )
 
         const select = event.select ?? 'end'
@@ -654,7 +672,7 @@ export const abstractInsertBehaviors = [
 function raiseSequentialInserts(
   snapshot: EditorSnapshot,
   event: PickFromUnion<SyntheticBehaviorEvent, 'type', 'insert.blocks'>,
-  referenceBlockPath: Path,
+  arrayPath: Path,
 ): {
   actions: Array<BehaviorAction>
   firstBlockPath: Path | undefined
@@ -669,7 +687,7 @@ function raiseSequentialInserts(
   for (const block of event.blocks) {
     index++
     const key = getUniqueBlockKey(snapshot, block._key)
-    const blockPath: Path = newBlockPath(referenceBlockPath, key)
+    const blockPath: Path = newBlockPath(arrayPath, key)
 
     if (index === 0) {
       firstBlockPath = blockPath
