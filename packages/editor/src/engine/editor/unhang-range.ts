@@ -5,8 +5,8 @@ import {
   getSibling,
   isLeafObject,
   getNodes,
-  type TraversalSnapshot,
 } from '@portabletext/traversal'
+import type {EditorSnapshot} from '../../editor/editor-snapshot'
 import type {Range} from '../interfaces/range'
 import {isAncestorPath} from '../path/is-ancestor-path'
 import {isCollapsedRange} from '../range/is-collapsed-range'
@@ -28,7 +28,7 @@ import {rangeEdges} from '../range/range-edges'
  *   between the endpoints and a non-empty one (the empty blocks were part
  *   of the user's selection and must remain in the deletion range)
  */
-export function unhangRange(snapshot: TraversalSnapshot, range: Range): Range {
+export function unhangRange(snapshot: EditorSnapshot, range: Range): Range {
   const {context} = snapshot
   const [start, end] = rangeEdges(range, {value: context.value})
 

@@ -1,6 +1,9 @@
 import {walkPath, type TraversalSnapshot} from '@portabletext/traversal'
+import type {Node} from '../engine/interfaces/node'
 import type {Path} from '../engine/interfaces/path'
 import type {Point} from '../engine/interfaces/point'
+
+type ArrayRootSnapshot = TraversalSnapshot & {context: {value: Array<Node>}}
 
 /**
  * Whether `point` names an empty array field rather than a node: the
@@ -9,7 +12,7 @@ import type {Point} from '../engine/interfaces/point'
  * the field has, so it is a position in its own right.
  */
 export function isValidFieldPoint(
-  snapshot: TraversalSnapshot,
+  snapshot: ArrayRootSnapshot,
   point: {path: Path; offset: number},
 ): boolean {
   return resolveFieldPoint(snapshot, point) !== undefined
@@ -21,7 +24,7 @@ export function isValidFieldPoint(
  * something else.
  */
 export function resolveFieldPoint(
-  snapshot: TraversalSnapshot,
+  snapshot: ArrayRootSnapshot,
   point: {path: Path; offset: number},
 ): Point | undefined {
   if (point.offset !== 0) {
@@ -63,7 +66,7 @@ export function resolveFieldPoint(
  * empty, and a container owns one while its child array is.
  */
 export function fieldPointAt(
-  snapshot: TraversalSnapshot,
+  snapshot: ArrayRootSnapshot,
   ownerPath: Path,
 ): Point | undefined {
   if (ownerPath.length === 0) {
