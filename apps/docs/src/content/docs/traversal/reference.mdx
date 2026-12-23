@@ -21,7 +21,7 @@ import * as traversal from '@portabletext/traversal'
 
 ## Snapshots and schema compilation
 
-- `TraversalSnapshot` - The `{context: {schema, containers, value}}` shape every lookup takes
+- `TraversalSnapshot` - The `{context: {schema, containers, value}}` shape every lookup takes. Pass `value: undefined` for an unset field
 - `compileContainers` - Resolve container declarations against a schema into the `Containers` map a snapshot carries
 - `isTextBlockIn` - Check whether a node is a text block in a given array field, or at the document root
 

@@ -16,7 +16,9 @@ type EditorContext = TraversalSnapshot['context']
  * by `transform-index-map` helpers.
  */
 export function buildIndexMaps(
-  context: Pick<EditorContext, 'schema' | 'value' | 'containers'>,
+  context: Pick<EditorContext, 'schema' | 'containers'> & {
+    value: ReadonlyArray<Node>
+  },
   {
     indexMap,
   }: {

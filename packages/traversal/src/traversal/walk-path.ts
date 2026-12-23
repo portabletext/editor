@@ -85,7 +85,8 @@ export type PathWalk<TParent = RegisteredContainer> =
   | {status: 'invalid'}
 
 /**
- * Walk `path` from the editor root, one node at a time.
+ * Walk `path` from the root, one node at a time. An unset root is still
+ * addressable at `[]`, but has no children.
  *
  * After a node segment, the next segment must be a field name. When it is
  * the node's structural child field and a node segment follows, the walk
@@ -227,7 +228,7 @@ type KindOf<TParent> = (
 ) => NodeKind | undefined
 
 function walkPathImpl<TParent>(
-  value: Array<Node>,
+  value: Array<Node> = [],
   path: Path,
   childField: ChildField<TParent>,
   indexMap: ReadonlyMap<string, number> = new Map(),
@@ -566,7 +567,7 @@ export function walkedNode<TParent>(
  * the paths `walkPath` would give them.
  */
 export function childEntries(
-  value: Array<Node>,
+  value: Array<Node> = [],
   parent: WalkedNode | undefined,
 ): Array<{node: Node; path: Path}> {
   if (!parent) {
