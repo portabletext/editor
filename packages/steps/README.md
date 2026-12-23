@@ -91,7 +91,11 @@ npm install @portabletext/steps
 | `mapPath(steps, path)`                           | the node's path after the change, or `null` when the node is gone                                                                                                                                                      |
 | `mapOperation(steps, operation, {affinity?})`    | the operation as it applies after the change; `[]` when what it acts on is gone; a text removal can come back as several; inserted text lands after text inserted at the same offset unless `affinity` is `'backward'` |
 
-`snapshot` is the document before the change: `{context: {schema, containers, value}}`, where `value` is JSON data like any Sanity document, with `schema` from `compileSchema` in `@portabletext/schema` and `containers` from `compileContainers` in `@portabletext/traversal`. Call `interpretPatches` once per change, and pass the document as it was before that change. Both interpreters read the change one patch or operation at a time against the document the earlier ones left, never change their input and never create keys.
+`Snapshot` is an alias for `TraversalSnapshot`. Pass the document before the change as `{context: {schema, containers, value}}`, with `schema` from `compileSchema` in `@portabletext/schema` and `containers` from `compileContainers` in `@portabletext/traversal`. `value` is required. Pass the array of blocks as plain JSON data, or `undefined` for an unset field.
+
+Pass all the patches from one change to `interpretPatches` together. Both interpreters read edits in order without changing the input or generating keys.
+
+An insert before `[0]` works on `[]` but is ignored on an unset field, including after a root `unset`. To insert there, initialize the field first with `{type: 'set', path: [], value: []}`. For patches, `{type: 'setIfMissing', path: [], value: []}` also works and is read as that `set`.
 
 ### Affinity and fallback
 
