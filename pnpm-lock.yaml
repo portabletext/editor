@@ -47,8 +47,8 @@ catalogs:
       version: 5.33.2
   tooling:
     '@portabletext/react':
-      specifier: ^8.0.2
-      version: 8.0.2
+      specifier: ^8.0.3
+      version: 8.0.3
     '@sanity/pkg-utils':
       specifier: ^12.3.0
       version: 12.3.0
@@ -261,7 +261,7 @@ importers:
         version: link:../../packages/plugin-typography
       '@portabletext/react':
         specifier: catalog:tooling
-        version: 8.0.2(react@19.3.1)
+        version: 8.0.3(react@19.3.1)
       '@portabletext/repair':
         specifier: workspace:*
         version: link:../../packages/repair
@@ -354,7 +354,7 @@ importers:
         version: link:../../packages/plugin-typography
       '@portabletext/react':
         specifier: catalog:tooling
-        version: 8.0.2(react@19.3.1)
+        version: 8.0.3(react@19.3.1)
       '@portabletext/toolbar':
         specifier: workspace:*
         version: link:../../packages/toolbar
@@ -496,7 +496,7 @@ importers:
         version: link:../../packages/plugin-typography
       '@portabletext/react':
         specifier: catalog:tooling
-        version: 8.0.2(react@19.3.1)
+        version: 8.0.3(react@19.3.1)
       '@portabletext/toolbar':
         specifier: workspace:*
         version: link:../../packages/toolbar
@@ -4702,14 +4702,14 @@ packages:
     resolution: {integrity: sha512-8SjSlgftp+RD2YiomBQw7speHVfRuTM2IOfMPgIqq5hUvUyAvmi6N9D4ZSAZfkir31bv8f6JkHeX+61xbizAVQ==}
     engines: {node: '>=22.12'}
 
-  '@portabletext/react@8.0.1':
-    resolution: {integrity: sha512-Fy9UxVhppgEckEvczZytg4bBxiPcZIM49NrJ3sizEoz19aNzJWEYoUj7f3TI94907psEk0yfR145eoOgkedM2A==}
+  '@portabletext/react@8.0.2':
+    resolution: {integrity: sha512-D825eu342QAQ379bzUXcSR1XGfwRtORsVZaAA86JCKLlShKjELUedzyd0r2B+FBsD4iJsJELKLwTQFglGdL+tw==}
     engines: {node: '>=22.12'}
     peerDependencies:
       react: ^19
 
-  '@portabletext/react@8.0.2':
-    resolution: {integrity: sha512-D825eu342QAQ379bzUXcSR1XGfwRtORsVZaAA86JCKLlShKjELUedzyd0r2B+FBsD4iJsJELKLwTQFglGdL+tw==}
+  '@portabletext/react@8.0.3':
+    resolution: {integrity: sha512-jbY0YJP32by9iDCCNBMkby4Kitr8NlMpltpGUZDHZyFGJBReGTr7Uthi9nufjKH/G/aXl2j0aa8yF9xxHODkig==}
     engines: {node: '>=22.12'}
     peerDependencies:
       react: ^19
@@ -15110,13 +15110,13 @@ snapshots:
       linkify-it: 6.1.0
       markdown-it: 15.0.3
 
-  '@portabletext/react@8.0.1(react@19.3.1)':
+  '@portabletext/react@8.0.2(react@19.3.1)':
     dependencies:
       '@portabletext/toolkit': 6.1.1
       '@portabletext/types': 4.0.3
       react: 19.3.1
 
-  '@portabletext/react@8.0.2(react@19.3.1)':
+  '@portabletext/react@8.0.3(react@19.3.1)':
     dependencies:
       '@portabletext/toolkit': 6.1.1
       '@portabletext/types': 4.0.3
@@ -15146,7 +15146,7 @@ snapshots:
 
   '@portabletext/toolkit@6.0.0':
     dependencies:
-      '@portabletext/types': 4.0.2
+      '@portabletext/types': 4.0.3
 
   '@portabletext/toolkit@6.1.1':
     dependencies:
@@ -22051,7 +22051,7 @@ snapshots:
       '@portabletext/plugin-paste-link': link:packages/plugin-paste-link
       '@portabletext/plugin-table': link:packages/plugin-table
       '@portabletext/plugin-typography': link:packages/plugin-typography
-      '@portabletext/react': 8.0.1(react@19.3.1)
+      '@portabletext/react': 8.0.2(react@19.3.1)
       '@portabletext/sanity-bridge': 4.1.5(@types/react@19.3.0)(vitest@5.0.5)
       '@portabletext/to-html': 6.0.0
       '@portabletext/toolkit': 6.0.0
