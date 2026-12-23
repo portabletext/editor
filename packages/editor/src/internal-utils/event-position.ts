@@ -29,6 +29,11 @@ export type EventPosition = {
    * Did the event originate from an editable container's DOM node itself (for
    * example a code block or a table cell), rather than from a block inside the
    * container?
+   *
+   * For `mouse.click`, `selection` points to the container's direct child at
+   * the click and `block` is the side of that child the click is on. A click
+   * that does not resolve to a child produces no event. Drag events still
+   * point `selection` to the container itself.
    */
   isContainer: boolean
   selection: NonNullable<EditorSelection>
@@ -63,12 +68,27 @@ export function getEventPosition({
   const eventBlockEntry = getEnclosingBlock(editorEngine.snapshot, eventPath)
   const eventBlock = eventBlockEntry?.node
   const eventBlockPath = eventBlockEntry?.path
-  const eventPositionBlock = getEventPositionBlock({
-    nodePath: eventPath,
-    editorEngine,
-    event,
-  })
   const eventSelection = getSelectionFromEvent(editorEngine, event) ?? null
+  const isSurfaceClick =
+    event.type === 'click' &&
+    isEventContainer(editorEngine, eventNode, eventPath)
+  const surfaceChild = isSurfaceClick
+    ? getSurfaceChild({
+        editorEngine,
+        eventNode,
+        eventPath,
+        eventSelection,
+        event,
+      })
+    : undefined
+
+  if (isSurfaceClick && !surfaceChild) {
+    return undefined
+  }
+
+  const eventPositionBlock =
+    surfaceChild?.block ??
+    getEventPositionBlock({nodePath: eventPath, editorEngine, event})
 
   if (
     eventBlockPath &&
@@ -95,12 +115,11 @@ export function getEventPosition({
     eventPositionBlock &&
     !isEditor(eventNode) &&
     isEditableContainer(editorEngine.snapshot, eventNode, eventPath) &&
-    (isDragEvent(event) || event.type === 'click')
+    isDragEvent(event)
   ) {
     // Point the selection at the container so downstream consumers resolve
     // the container that was interacted with, not whatever leaf
-    // `caretPositionFromPoint` would land on. The selection names what was
-    // hit: a leaf for text, the container itself for its own surface.
+    // `caretPositionFromPoint` would land on.
     return {
       block: eventPositionBlock,
       isEditor: false,
@@ -108,6 +127,18 @@ export function getEventPosition({
       selection: {
         anchor: {path: eventPath, offset: 0},
         focus: {path: eventPath, offset: 0},
+      },
+    }
+  }
+
+  if (surfaceChild && !isEditor(eventNode)) {
+    return {
+      block: surfaceChild.block,
+      isEditor: false,
+      isContainer: true,
+      selection: {
+        anchor: {path: surfaceChild.path, offset: 0},
+        focus: {path: surfaceChild.path, offset: 0},
       },
     }
   }
@@ -228,6 +259,54 @@ function getEventNode({
   }
 
   return undefined
+}
+
+/**
+ * The direct child of the clicked surface (the editor or an editable
+ * container) that holds the click's point, and which side of that child the
+ * point is on. `undefined` when the point does not resolve to a child of this
+ * surface.
+ */
+function getSurfaceChild({
+  editorEngine,
+  eventNode,
+  eventPath,
+  eventSelection,
+  event,
+}: {
+  editorEngine: PortableTextEditorEngine
+  eventNode: Node | PortableTextEditorEngine
+  eventPath: Path
+  eventSelection: NonNullable<EditorSelection> | null
+  event: MouseEvent
+}): {path: Path; block: EventPositionBlock} | undefined {
+  if (!eventSelection) {
+    return undefined
+  }
+
+  const pointPath = eventSelection.focus.path
+
+  if (!isEditor(eventNode) && !isAncestorPath(eventPath, pointPath)) {
+    return undefined
+  }
+
+  // Past the surface's own path come its field name, then the child's key.
+  const path = pointPath.slice(
+    0,
+    eventPath.length + (isEditor(eventNode) ? 1 : 2),
+  )
+  const element = getDomNode(editorEngine, path)
+
+  if (!element) {
+    return undefined
+  }
+
+  const rect = element.getBoundingClientRect()
+
+  return {
+    path,
+    block: event.clientY < rect.top + rect.height / 2 ? 'start' : 'end',
+  }
 }
 
 function getEventPositionBlock({
