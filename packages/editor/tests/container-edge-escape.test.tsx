@@ -260,6 +260,11 @@ describe('escaping a container at the document edge', () => {
   })
 
   test('Scenario: Clicking below a lonely container nested in a container inserts a block inside the outer one', async () => {
+    const fixtureKey = createTestKeyGenerator('fixture-')
+    const outerKey = fixtureKey()
+    const innerKey = fixtureKey()
+    const blockKey = fixtureKey()
+    const spanKey = fixtureKey()
     const {editor} = await createTestEditor({
       keyGenerator: createTestKeyGenerator(),
       schemaDefinition: defineSchema({
@@ -283,19 +288,19 @@ describe('escaping a container at the document edge', () => {
       initialValue: [
         {
           _type: 'callout',
-          _key: 'outer',
+          _key: outerKey,
           content: [
             {
               _type: 'box',
-              _key: 'inner',
+              _key: innerKey,
               content: [
                 {
                   _type: 'block',
-                  _key: 'ib0',
+                  _key: blockKey,
                   style: 'normal',
                   markDefs: [],
                   children: [
-                    {_type: 'span', _key: 'is0', text: 'AA', marks: []},
+                    {_type: 'span', _key: spanKey, text: 'foo', marks: []},
                   ],
                 },
               ],
@@ -315,13 +320,13 @@ describe('escaping a container at the document edge', () => {
     editor.send({type: 'focus'})
     const innerLeaf = {
       path: [
-        {_key: 'outer'},
+        {_key: outerKey},
         'content',
-        {_key: 'inner'},
+        {_key: innerKey},
         'content',
-        {_key: 'ib0'},
+        {_key: blockKey},
         'children',
-        {_key: 'is0'},
+        {_key: spanKey},
       ],
       offset: 1,
     }
@@ -330,8 +335,6 @@ describe('escaping a container at the document edge', () => {
       expect(editor.getSnapshot().context.selection?.focus.offset).toBe(1)
     })
 
-    // A click on the outer container's surface below the inner one: the
-    // position's selection points at the clicked container itself.
     editor.send({
       type: 'mouse.click',
       position: {
@@ -339,8 +342,14 @@ describe('escaping a container at the document edge', () => {
         isEditor: false,
         isContainer: true,
         selection: {
-          anchor: {path: [{_key: 'outer'}], offset: 0},
-          focus: {path: [{_key: 'outer'}], offset: 0},
+          anchor: {
+            path: [{_key: outerKey}, 'content', {_key: innerKey}],
+            offset: 0,
+          },
+          focus: {
+            path: [{_key: outerKey}, 'content', {_key: innerKey}],
+            offset: 0,
+          },
         },
       },
     })
@@ -410,15 +419,28 @@ describe('escaping a container at the document edge', () => {
     const {editor} = await createGridEditor()
     editor.send({type: 'focus'})
 
-    const gridSurfacePoint = {path: [{_key: 'g0'}], offset: 0}
-    for (const block of ['start', 'end'] as const) {
+    const grid = gridValue[0]!
+    const firstRow = grid.rows[0]!
+    const lastRow = grid.rows[1]!
+    const firstRowPoint = {
+      path: [{_key: grid._key}, 'rows', {_key: firstRow._key}],
+      offset: 0,
+    }
+    const lastRowPoint = {
+      path: [{_key: grid._key}, 'rows', {_key: lastRow._key}],
+      offset: 0,
+    }
+    for (const [block, point] of [
+      ['start', firstRowPoint],
+      ['end', lastRowPoint],
+    ] as const) {
       editor.send({
         type: 'mouse.click',
         position: {
           block,
           isEditor: false,
           isContainer: true,
-          selection: {anchor: gridSurfacePoint, focus: gridSurfacePoint},
+          selection: {anchor: point, focus: point},
         },
       })
     }
@@ -436,9 +458,9 @@ describe('escaping a container at the document edge', () => {
         selection: {
           anchor: {
             path: [
-              {_key: 'g0'},
+              {_key: grid._key},
               'rows',
-              {_key: 'r1'},
+              {_key: lastRow._key},
               'cells',
               {_key: 'c10'},
               'value',
@@ -450,9 +472,9 @@ describe('escaping a container at the document edge', () => {
           },
           focus: {
             path: [
-              {_key: 'g0'},
+              {_key: grid._key},
               'rows',
-              {_key: 'r1'},
+              {_key: lastRow._key},
               'cells',
               {_key: 'c10'},
               'value',

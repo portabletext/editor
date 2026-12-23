@@ -4,8 +4,6 @@ import {getEnclosingContainer} from '../schema/get-enclosing-container'
 import {getFocusBlockObject} from '../selectors/selector.get-focus-block-object'
 import {getFocusTextBlock} from '../selectors/selector.get-focus-text-block'
 import {isSelectionCollapsed} from '../selectors/selector.is-selection-collapsed'
-import {getFirstChild} from '../traversal/get-first-child'
-import {getLastChild} from '../traversal/get-last-child'
 import {getLeaf} from '../traversal/get-leaf'
 import {getNode} from '../traversal/get-node'
 import {getSibling} from '../traversal/get-sibling'
@@ -128,18 +126,13 @@ const clickingAboveLonelyBlockObject = defineBehavior({
       return false
     }
 
-    // The position's selection names what was clicked: a leaf for text,
-    // the container itself for a click on its own surface. The block the
-    // click was beyond is the root block for editor-surface clicks and the
-    // clicked container's edge child for container-surface clicks. Clicks
-    // on a block's content are neither and never insert.
     const focusPath = event.position.selection.focus.path
     const focusBlock = event.position.isEditor
       ? focusPath.length >= 1
         ? getNode(snapshot, focusPath.slice(0, 1))
         : undefined
       : event.position.isContainer
-        ? getFirstChild(snapshot, focusPath)
+        ? getNode(snapshot, focusPath)
         : undefined
 
     if (!focusBlock || isTextBlockNode(snapshot.context, focusBlock.node)) {
@@ -198,18 +191,13 @@ const clickingBelowLonelyBlockObject = defineBehavior({
       return false
     }
 
-    // The position's selection names what was clicked: a leaf for text,
-    // the container itself for a click on its own surface. The block the
-    // click was beyond is the root block for editor-surface clicks and the
-    // clicked container's edge child for container-surface clicks. Clicks
-    // on a block's content are neither and never insert.
     const focusPath = event.position.selection.focus.path
     const focusBlock = event.position.isEditor
       ? focusPath.length >= 1
         ? getNode(snapshot, focusPath.slice(0, 1))
         : undefined
       : event.position.isContainer
-        ? getLastChild(snapshot, focusPath)
+        ? getNode(snapshot, focusPath)
         : undefined
 
     if (!focusBlock || isTextBlockNode(snapshot.context, focusBlock.node)) {
