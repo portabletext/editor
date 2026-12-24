@@ -16,6 +16,24 @@ Packages live in `packages/*`, apps in `apps/*`. After `pnpm install`, build a p
 | Run one package's unit tests          | `pnpm --dir packages/traversal run test:unit`                                                  | 15 s                        |
 | Type check one package                | `pnpm --dir packages/editor run check:types`                                                   | 14 s                        |
 
+To see failure messages before Vitest's final report without listing passing tests:
+
+```sh
+pnpm --dir packages/editor run test:unit src/priority/priority.sort.test.ts --includeTaskLocation --reporter=minimal --reporter=../../vitest-failures.mjs
+```
+
+The reporter prints the location of the test declaration, not the failing assertion. Wait for Vitest's final report for the stack trace and any diff. Setup errors may appear only there.
+
+To narrow by name, add `-t '^sortByPriority > empty array$'`. The regular expression matches `describe` and `test` names joined by `" > "`. If nothing matches, Vitest can skip every test and exit 0. The reporter warns when no test passed or failed, not when the wrong test ran.
+
+Check the summary and exit status. To verify exactly which tests ran, set `out` to a fresh absolute file path and add `--reporter=json --outputFile.json="$out"` to the command with `--reporter=minimal`. Open the file and check each test's `fullName` and `status`. Don't copy `fullName` into `-t`: JSON joins names with spaces.
+
+JSON omits the project name. In `packages/traversal`, `test:unit` selects all Vitest projects matching `unit*`, so the same test can appear more than once. Appending `--project unit` won't narrow it. To run one file in `unit` only:
+
+```sh
+pnpm --dir packages/traversal exec vitest run --project unit src/traversal/get-children.test.ts
+```
+
 Use `pnpm --dir packages/<name> run <script>`, not `pnpm --filter`: a package without the script fails with `ERR_PNPM_NO_SCRIPT`, where `--filter` exits 0 having run nothing. If a browser test file fails with "Failed to fetch dynamically imported module" after you built its dependencies, Vite cached the failed import from an earlier run: delete the package's `node_modules/.vite` and run it again.
 
 Before pushing, run the root checks: `pnpm check:format` (14 s), `pnpm check:lint` (4 s), `pnpm check:types` (133 s, after `pnpm build:editor`) and `pnpm check:knip` (30 s). `pnpm format` and `pnpm lint:fix` fix what their checks flag. Then run the test files you added or changed, and the files that test the code you changed, with the commands above. Leave the full suites to CI, which shards them: a full local Chromium run of the editor takes about an hour.
