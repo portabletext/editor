@@ -39,7 +39,7 @@
     "test:browser:chromium": "turbo test:browser:chromium",
     "test:browser:firefox": "turbo test:browser:firefox",
     "test:browser:webkit": "turbo test:browser:webkit",
-    "test:unit": "turbo test:unit && node --test .changeset/annotate-lockstep-releases.test.mjs",
+    "test:unit": "turbo test:unit && node --test .changeset/annotate-lockstep-releases.test.mjs vitest-failures.test.mjs",
     "test:unit:watch": "turbo test:unit:watch",
     "test:watch": "turbo test:watch"
   },
