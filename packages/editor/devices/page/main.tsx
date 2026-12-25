@@ -3,12 +3,18 @@ import {
   EditorProvider,
   PortableTextEditable,
   useEditor,
+  useEditorSelector,
 } from '@portabletext/editor'
-import type {Editor} from '@portabletext/editor'
+import type {
+  Decoration,
+  DecorationRegistration,
+  Editor,
+} from '@portabletext/editor'
 import {
   getBlockEndPoint,
   getTextBlockText,
   isEqualSelectionPoints,
+  isSpan,
   isTextBlock,
 } from '@portabletext/editor/utils'
 import {createTestKeyGenerator} from '@portabletext/test'
@@ -22,19 +28,28 @@ const schemaDefinition = defineSchema({styles: [{name: 'normal'}]})
 
 type Pending = {resolve: () => void; reject: (error: unknown) => void}
 
+type Configuration = {text: string; decoration?: string}
+
 /**
- * One editor field. The `load` action remounts it with the given text and resolves once the new
+ * One editor field. The `load` and `configure` actions remount it with the given text, and with a
+ * range decoration around every occurrence of `decoration` for `configure`, and resolve once the new
  * editor is connected, focused and has its caret at the end, where the keyboard types.
  */
 function App() {
-  const [loaded, setLoaded] = useState({text: '', generation: 0})
+  const [loaded, setLoaded] = useState<Configuration & {generation: number}>({
+    text: '',
+    generation: 0,
+  })
   const pending = useRef<Pending | null>(null)
 
-  const load = useCallback(
-    (text: string) =>
+  const configure = useCallback(
+    (configuration: Configuration) =>
       new Promise<void>((resolve, reject) => {
         pending.current = {resolve, reject}
-        setLoaded((current) => ({text, generation: current.generation + 1}))
+        setLoaded((current) => ({
+          ...configuration,
+          generation: current.generation + 1,
+        }))
       }),
     [],
   )
@@ -48,7 +63,8 @@ function App() {
     <EditorField
       key={loaded.generation}
       text={loaded.text}
-      load={load}
+      decoration={loaded.decoration}
+      configure={configure}
       settle={settle}
     />
   )
@@ -56,7 +72,8 @@ function App() {
 
 function EditorField(props: {
   text: string
-  load: (text: string) => Promise<void>
+  decoration: string | undefined
+  configure: (configuration: Configuration) => Promise<void>
   settle: (focused: Promise<void>) => void
 }) {
   const [keyGenerator] = useState(() => createTestKeyGenerator())
@@ -75,17 +92,76 @@ function EditorField(props: {
     <EditorProvider
       initialConfig={{schemaDefinition, initialValue, keyGenerator}}
     >
-      <Field load={props.load} settle={props.settle} />
+      <Field
+        decoration={props.decoration}
+        configure={props.configure}
+        settle={props.settle}
+      />
     </EditorProvider>
   )
 }
 
+/**
+ * Registers a decoration around every occurrence of `match` and recomputes them on every value
+ * change, the way a search highlight follows the text.
+ */
+function useMatchDecorations(editor: Editor, match: string | undefined) {
+  const context = useEditorSelector(editor, (snapshot) => snapshot.context)
+  const registration = useRef<DecorationRegistration>(null)
+
+  useEffect(() => {
+    const current = editor.registerDecorations({decorations: []})
+    registration.current = current
+    return () => {
+      current.unregister()
+      registration.current = null
+    }
+  }, [editor])
+
+  useEffect(() => {
+    const decorations: Array<Decoration> = []
+    if (match) {
+      for (const block of context.value) {
+        if (!isTextBlock(context, block)) {
+          continue
+        }
+        for (const child of block.children) {
+          if (!isSpan(context, child)) {
+            continue
+          }
+          const path = [{_key: block._key}, 'children', {_key: child._key}]
+          for (
+            let offset = child.text.indexOf(match);
+            offset !== -1;
+            offset = child.text.indexOf(match, offset + match.length)
+          ) {
+            decorations.push({
+              id: `${block._key}.${child._key}.${offset}`,
+              type: 'range',
+              range: {
+                anchor: {path, offset},
+                focus: {path, offset: offset + match.length},
+              },
+              render: (props) => (
+                <mark style={{background: '#fd0'}}>{props.children}</mark>
+              ),
+            })
+          }
+        }
+      }
+    }
+    registration.current?.update(decorations)
+  }, [match, context])
+}
+
 function Field(props: {
-  load: (text: string) => Promise<void>
+  decoration: string | undefined
+  configure: (configuration: Configuration) => Promise<void>
   settle: (focused: Promise<void>) => void
 }) {
-  const {load, settle} = props
+  const {configure, settle} = props
   const editor = useEditor()
+  useMatchDecorations(editor, props.decoration)
   const [field, setField] = useState<HTMLDivElement | null>(null)
 
   useEffect(() => {
@@ -105,7 +181,11 @@ function Field(props: {
       getState: () => {
         const {context} = editor.getSnapshot()
         return safeParse(
-          safeStringify({value: context.value, selection: context.selection}),
+          safeStringify({
+            value: context.value,
+            selection: context.selection,
+            domText: readDomText(field),
+          }),
         ) as Json
       },
       actions: {
@@ -113,7 +193,26 @@ function Field(props: {
           if (typeof text !== 'string') {
             throw new Error('load requires text')
           }
-          return load(text)
+          return configure({text})
+        },
+        configure: (configuration) => {
+          if (
+            typeof configuration !== 'object' ||
+            configuration === null ||
+            !('text' in configuration)
+          ) {
+            throw new Error('configure requires {text, decoration?}')
+          }
+          const text = configuration.text
+          const decoration =
+            'decoration' in configuration ? configuration.decoration : undefined
+          if (
+            typeof text !== 'string' ||
+            (decoration !== undefined && typeof decoration !== 'string')
+          ) {
+            throw new Error('configure requires {text, decoration?}')
+          }
+          return configure({text, decoration})
         },
         undo: () => {
           editor.send({type: 'history.undo'})
@@ -122,7 +221,7 @@ function Field(props: {
     })
     settle(focusAtEnd(editor, field))
     return disconnect
-  }, [editor, field, load, settle])
+  }, [editor, field, configure, settle])
 
   return (
     <PortableTextEditable
@@ -130,6 +229,17 @@ function Field(props: {
       style={{border: '1px solid #888', minHeight: '3em', fontSize: 20}}
     />
   )
+}
+
+/**
+ * What the editable shows: its text leaves, without the zero-width sentinels the editor puts in
+ * empty leaves, so it can be compared with the model's text.
+ */
+function readDomText(field: HTMLElement) {
+  return Array.from(field.querySelectorAll('[data-pt-text]'))
+    .map((leaf) => leaf.textContent ?? '')
+    .join('')
+    .replaceAll('\uFEFF', '')
 }
 
 /**
