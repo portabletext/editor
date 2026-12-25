@@ -24,9 +24,11 @@ import {resolveSelection} from '../../internal-utils/apply-selection'
 import {EventListenerPlugin} from '../../plugins'
 import {EditorRefPlugin} from '../../plugins/plugin.editor-ref'
 import {isSelectionExpanded} from '../../selectors/selector.is-selection-expanded'
+import {recordTestEditors} from '../esper/fixture'
 import type {Context} from './step-context'
 
 const editableTimeout = 5_000
+const enterTestEditor = recordTestEditors()
 const testEditorEngines = new WeakMap<Editor, Engine>()
 
 type CreateTestEditorOptions = {
@@ -47,6 +49,7 @@ export async function createTestEditor(
     rerender: (options?: CreateTestEditorOptions) => Promise<void>
   }
 > {
+  const observe = enterTestEditor?.('createTestEditor', 'editor')
   const editorRef = React.createRef<Editor>()
   const keyGenerator = options.keyGenerator ?? createTestKeyGenerator()
   const renderResult = await render(
@@ -100,6 +103,8 @@ export async function createTestEditor(
 
   await expect.element(locator, {timeout: editableTimeout}).toBeInTheDocument()
 
+  observe?.(editorRef.current!)
+
   return {
     editor: editorRef.current!,
     locator,
@@ -118,6 +123,8 @@ export async function createTestEditors(
     onEditorBEvent: (event: EditorEmittedEvent) => void
   }
 > {
+  const observe = enterTestEditor?.('createTestEditors', 'editor A')
+  const observeB = enterTestEditor?.('createTestEditors', 'editor B')
   const editorRef = React.createRef<Editor>()
   const editorBRef = React.createRef<Editor>()
 
@@ -178,6 +185,9 @@ export async function createTestEditors(
 
   await expect.element(locator, {timeout: editableTimeout}).toBeInTheDocument()
   await expect.element(locatorB, {timeout: editableTimeout}).toBeInTheDocument()
+
+  observe?.(editorRef.current!)
+  observeB?.(editorBRef.current!)
 
   return {
     editor: editorRef.current!,
