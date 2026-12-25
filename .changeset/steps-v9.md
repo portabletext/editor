@@ -47,6 +47,8 @@ const {steps, patches} = interpretOperations(snapshot, [
 ])
 ```
 
+`interpretChange` required an array in `value`. In Steps 2, `Snapshot` is an alias for `TraversalSnapshot`. Pass the array in `context.value`, or pass `undefined` for an unset field. Check for `undefined` before indexing `snapshot.context.value`. Both interpreters accept an insert before `[0]` on `[]` but ignore it on an unset field. To insert there, initialize the root first with `{type: 'set', path: [], value: []}`, or with a `setIfMissing` patch of the same shape.
+
 `mapPath(steps, path)` maps a node's path and returns `null` when the node is gone. `mapOperation(steps, operation)` carries an operation through later steps and returns `[]` when what it acts on is gone, which is what an undo needs after other edits. Its `affinity` option puts inserted text before text someone else inserted at the same offset.
 
 If you switch over step types, they are now `insert.text`, `remove.text`, `unset`, `split`, `merge` and `move`. `move.text`, `remove.node`, `move.node` and `set.key` are gone: a removed node is an `unset`, and a changed `_key` is a `move`. A `set` now replaces what it addresses, so positions inside the old value no longer carry over when the new value has the same keys or text. When a node arrives with a `_key` the document already has, the node that held the key before the change keeps it.

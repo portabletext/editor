@@ -12,7 +12,9 @@ npm install @portabletext/traversal
 
 ## The snapshot
 
-Every lookup takes a `TraversalSnapshot`: the document, its schema and its containers.
+Every lookup takes a `TraversalSnapshot`: the document, its schema and its containers. `context.value` is required. It is the array of blocks, or `undefined` for a field that is unset. A lookup treats an unset field as holding no blocks and never initializes it, so the value stays `undefined`.
+
+Use `snapshot.context.value?.length ?? 0` to count blocks. When you build a snapshot from a known array, write `satisfies TraversalSnapshot` instead of annotating the variable, so `snapshot.context.value` stays an array in your own code:
 
 ```ts
 import {compileSchema, defineSchema} from '@portabletext/schema'
@@ -38,7 +40,7 @@ const containers = compileContainers(schema, [
   {kind: 'container', type: 'callout', arrayField: 'content'},
 ])
 
-const snapshot: TraversalSnapshot = {
+const snapshot = {
   context: {
     schema,
     containers,
@@ -71,7 +73,7 @@ const snapshot: TraversalSnapshot = {
       },
     ],
   },
-}
+} satisfies TraversalSnapshot
 ```
 
 A snapshot can also carry an `indexMap`: a `ReadonlyMap<string, number>` from each node's serialized keyed path (e.g. `[_key=="c1"].content[_key=="b2"]`) to its index among its siblings. With it, a keyed lookup jumps straight to the node instead of scanning. The map is only a shortcut: a lookup uses an entry only when the node at that index has the expected `_key`, and scans otherwise, so a missing or stale map gives the same answers when sibling keys are unique.
@@ -346,7 +348,7 @@ getEnclosingBlock(
 
 ### `getChildren`
 
-Gets the child nodes of the node at a path, or the blocks of the document for the empty path.
+Gets the child nodes at a path. The empty path selects the root, whose children are the blocks of the document. It returns `[]` for an empty array and for an unset field.
 
 ```ts continue
 import {getChildren} from '@portabletext/traversal'
