@@ -20,6 +20,14 @@ Use `pnpm --dir packages/<name> run <script>`, not `pnpm --filter`: a package wi
 
 Before pushing, run the root checks: `pnpm check:format` (14 s), `pnpm check:lint` (4 s), `pnpm check:types` (133 s, after `pnpm build:editor`) and `pnpm check:knip` (30 s). `pnpm format` and `pnpm lint:fix` fix what their checks flag. Then run the test files you added or changed, and the files that test the code you changed, with the commands above. Leave the full suites to CI, which shards them: a full local Chromium run of the editor takes about an hour.
 
+For repeated edits inside `packages/editor`, keep the Chromium project running in a separate terminal. Pass `--watch` explicitly: under an agent, the `:watch` script alone can run once and exit.
+
+```sh
+pnpm --dir packages/editor run test:browser:chromium:watch tests/event.ready.test.tsx --watch --reporter=verbose
+```
+
+Wait for a completed rerun after the edit. Check the named tests and any unhandled errors. If you edited a dependency such as `@portabletext/traversal`, a manual rerun without rebuilding can test the old build. Run `pnpm build:editor` and start the browser test in a fresh process.
+
 ## Tests
 
 - Each package's `vitest.config.ts` decides which project runs a file. In most packages `.test.tsx` runs in the browser and `.test.ts` in the unit project. The editor runs `tests/`, `gherkin-tests/`, `src/editor/*.test.ts` and `src/plugins/*.test.tsx` in the browser, whatever the extension. Never encode the runner in a suffix like `.browser.test.tsx`.

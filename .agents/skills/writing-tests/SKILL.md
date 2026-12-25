@@ -59,6 +59,7 @@ When scaffolding a new package, mirror `plugin-paste-link`'s vitest config: a `b
 - For value-shape assertions where the full tree is noise, use `toTextspec(editor.getSnapshot().context)` and assert the textspec string (`'B: foo bar|'`), which is itself a full-value assertion in compact notation.
 - Exact-sequence event tests (`EventListenerPlugin` collecting `EditorEmittedEvent`s) assert the whole sequence; do not filter event types out to make assertions easier.
 - Prefer the full emitted payload sequence over counting callback calls. Keep a call count only where the count is the contract, such as how many times a registration runs.
+- If the contract is which paths an edit writes to, assert the patches, not just the final document. The editor can emit a patch that sets `marks` to `[]` even when the array is already empty. A final value check misses that write. If the contract also covers which patches arrive together, assert the separate `change` events instead of flattening their patches.
 
 ## Structure
 
