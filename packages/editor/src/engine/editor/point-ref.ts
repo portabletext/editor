@@ -1,3 +1,4 @@
+import {toKeyedPoint} from '../../internal-utils/to-keyed-range'
 import type {Editor} from '../interfaces/editor'
 import type {Point} from '../interfaces/point'
 import type {PointRef} from '../interfaces/point-ref'
@@ -10,7 +11,7 @@ export function pointRef(
 ): PointRef {
   const {affinity = 'forward'} = options
   const ref: PointRef = {
-    current: point,
+    current: toKeyedPoint(editor.snapshot, point),
     affinity,
     unref() {
       const {current} = ref

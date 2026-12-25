@@ -1,3 +1,4 @@
+import {toKeyedPath} from '../../internal-utils/to-keyed-range'
 import type {Editor} from '../interfaces/editor'
 import type {Path} from '../interfaces/path'
 import type {PathRef} from '../interfaces/path-ref'
@@ -10,7 +11,7 @@ export function pathRef(
 ): PathRef {
   const {affinity = 'forward'} = options
   const ref: PathRef = {
-    current: path,
+    current: toKeyedPath(editor.snapshot, path),
     affinity,
     unref() {
       const {current} = ref

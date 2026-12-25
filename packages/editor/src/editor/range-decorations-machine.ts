@@ -30,6 +30,7 @@ import {mapRangeThroughSteps} from '../engine/range/map-range'
 import {rangeEdges} from '../engine/range/range-edges'
 import {rangeIntersection} from '../engine/range/range-intersection'
 import {isDeepEqual} from '../internal-utils/equality'
+import {toKeyedRange} from '../internal-utils/to-keyed-range'
 import type {
   Decoration,
   DecorationMapping,
@@ -206,11 +207,15 @@ function buildPropDecoratedRangesFromScratch(
       continue
     }
 
+    const selection = toKeyedRange(snapshot, rangeDecoration.selection)
     decoratedRanges.push({
-      rangeDecoration,
+      rangeDecoration:
+        selection === rangeDecoration.selection
+          ? rangeDecoration
+          : {...rangeDecoration, selection},
       kind: 'prop',
       merge: mergeRangeDecoration,
-      ...rangeDecoration.selection,
+      ...selection,
     })
   }
 
@@ -226,7 +231,7 @@ function buildRegisteredDecoratedRangesFromScratch(
       return []
     }
 
-    const range = cloneRange(rangeDecoration.range)
+    const range = toKeyedRange(snapshot, cloneRange(rangeDecoration.range))
     return [
       {
         rangeDecoration: {...rangeDecoration, range},
@@ -284,6 +289,7 @@ function cloneRegisteredConfig(
  * which downstream leaf memoization relies on to skip re-rendering.
  */
 function hasDifferentDecorations(
+  snapshot: TraversalSnapshot,
   previous: Array<DecoratedRange>,
   next: Array<RangeDecoration>,
 ): boolean {
@@ -296,11 +302,10 @@ function hasDifferentDecorations(
     }
   })
 
-  const newRangeDecorations = next.map((rangeDecoration) => ({
-    anchor: rangeDecoration.selection?.anchor,
-    focus: rangeDecoration.selection?.focus,
-    payload: rangeDecoration.payload,
-  }))
+  const newRangeDecorations = next.map(({selection, payload}) => {
+    const range = selection && toKeyedRange(snapshot, selection)
+    return {anchor: range?.anchor, focus: range?.focus, payload}
+  })
 
   return !isDeepEqual(existingRangeDecorations, newRangeDecorations)
 }
@@ -384,7 +389,7 @@ function reconcileRegisteredSource(
       continue
     }
 
-    const range = cloneRange(rangeDecoration.range)
+    const range = toKeyedRange(snapshot, cloneRange(rangeDecoration.range))
 
     next.push({
       rangeDecoration: {...rangeDecoration, range},
@@ -782,6 +787,7 @@ export const rangeDecorationsMachine = setup({
         context.sources.push(source)
       } else if (source.kind === 'prop') {
         changed = hasDifferentDecorations(
+          context.editorEngine.snapshot,
           source.decoratedRanges,
           event.rangeDecorations as Array<RangeDecoration>,
         )

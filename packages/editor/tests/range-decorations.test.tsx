@@ -1,4 +1,4 @@
-import {diffMatchPatch} from '@portabletext/patches'
+import {diffMatchPatch, insert} from '@portabletext/patches'
 import {
   compileSchema,
   isSpan,
@@ -80,6 +80,150 @@ function updateRangeDecorations({
 }
 
 describe('RangeDecorations', () => {
+  test('Scenario: a range decoration given by child index paints only the span it names', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const fooKey = keyGenerator()
+    const barKey = keyGenerator()
+    const path = [{_key: blockKey}, 'children', 1]
+    const {locator} = await createTestEditor({
+      keyGenerator,
+      initialValue: [
+        {
+          _type: 'block',
+          _key: blockKey,
+          children: [
+            {_type: 'span', _key: fooKey, text: 'foo', marks: []},
+            {_type: 'span', _key: barKey, text: 'bar', marks: []},
+          ],
+          markDefs: [],
+          style: 'normal',
+        },
+      ],
+      editableProps: {
+        rangeDecorations: [
+          {
+            component: (props) => (
+              <span data-testid="range-decoration">{props.children}</span>
+            ),
+            selection: {
+              anchor: {path, offset: 0},
+              focus: {path, offset: 3},
+            },
+          },
+        ],
+      },
+    })
+
+    await expect.element(locator).toHaveTextContent('foobar')
+    expect(
+      locator
+        .getByTestId('range-decoration')
+        .elements()
+        .map((element) => element.textContent),
+    ).toEqual(['bar'])
+  })
+
+  test('Scenario: a range decoration given by negative child index paints only the span it names', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const fooKey = keyGenerator()
+    const barKey = keyGenerator()
+    const path = [{_key: blockKey}, 'children', -1]
+    const {locator} = await createTestEditor({
+      keyGenerator,
+      initialValue: [
+        {
+          _type: 'block',
+          _key: blockKey,
+          children: [
+            {_type: 'span', _key: fooKey, text: 'foo', marks: []},
+            {_type: 'span', _key: barKey, text: 'bar', marks: []},
+          ],
+          markDefs: [],
+          style: 'normal',
+        },
+      ],
+      editableProps: {
+        rangeDecorations: [
+          {
+            component: (props) => (
+              <span data-testid="range-decoration">{props.children}</span>
+            ),
+            selection: {
+              anchor: {path, offset: 0},
+              focus: {path, offset: 3},
+            },
+          },
+        ],
+      },
+    })
+
+    await expect.element(locator).toHaveTextContent('foobar')
+    expect(
+      locator
+        .getByTestId('range-decoration')
+        .elements()
+        .map((element) => element.textContent),
+    ).toEqual(['bar'])
+  })
+
+  test('Scenario: a range decoration given by child index stays on its span when a remote span is inserted before it', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const fooKey = keyGenerator()
+    const barKey = keyGenerator()
+    const path = [{_key: blockKey}, 'children', 1]
+    const initialValue = [
+      {
+        _type: 'block',
+        _key: blockKey,
+        children: [
+          {_type: 'span', _key: fooKey, text: 'foo', marks: []},
+          {_type: 'span', _key: barKey, text: 'bar', marks: []},
+        ],
+        markDefs: [],
+        style: 'normal',
+      },
+    ]
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      initialValue,
+      editableProps: {
+        rangeDecorations: [
+          {
+            component: (props) => (
+              <span data-testid="range-decoration">{props.children}</span>
+            ),
+            selection: {
+              anchor: {path, offset: 0},
+              focus: {path, offset: 3},
+            },
+          },
+        ],
+      },
+    })
+
+    editor.send({
+      type: 'apply',
+      patches: [
+        insert(
+          [{_type: 'span', _key: keyGenerator(), text: 'NEW', marks: []}],
+          'after',
+          [{_key: blockKey}, 'children', {_key: fooKey}],
+        ),
+      ],
+    })
+
+    await expect.element(locator).toHaveTextContent('fooNEWbar')
+    expect(
+      locator
+        .getByTestId('range-decoration')
+        .elements()
+        .map((element) => element.textContent),
+    ).toEqual(['bar'])
+  })
+
   test('Scenario: Drawing a Range Decoration', async () => {
     let rangeDecorations: Array<RangeDecoration> = [
       {
