@@ -1,5 +1,22 @@
 # Changelog
 
+## 3.2.0-next.0
+
+### Minor Changes
+
+- [#3827](https://github.com/portabletext/editor/pull/3827) [`1dde58b`](https://github.com/portabletext/editor/commit/1dde58bae9333e3838dbcc2e113ac7302ae04439) Thanks [@christianhg](https://github.com/christianhg)! - feat: add `isObjectNode`
+  
+  `isObjectNode(context, node)` checks whether a node is an object in the schema: any typed object whose `_type` is neither the text block nor the span name. Like `isTextBlockNode` and `isSpanNode`, it checks `_type` only.
+  
+  ```ts
+  import {compileSchema, defineSchema, isObjectNode} from '@portabletext/schema'
+  
+  const schema = compileSchema(defineSchema({blockObjects: [{name: 'image'}]}))
+  
+  isObjectNode({schema}, {_type: 'image', _key: 'i1'}) // true
+  isObjectNode({schema}, {_type: 'block', _key: 'b1', children: []}) // false
+  ```
+
 ## 3.1.2
 
 ### Patch Changes
