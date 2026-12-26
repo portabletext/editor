@@ -23,8 +23,7 @@ Read the skill, then audit the artifact against it:
 
 - **Commits** → `commits`: subjects name the mechanism; a commit carrying a
   changeset is `fix:`/`feat:`; contract pins sit in their own `test:`
-  commit while regression tests ride the fix; no ticket IDs anywhere;
-  `fixup!` discipline once in review.
+  commit while regression tests ride the fix; no ticket IDs anywhere.
 - **Changesets** → `changesets`: present iff the change is user-facing;
   first line mirrors the commit subject verbatim; consumer-observable
   prose; secondary behavioral changes named explicitly.

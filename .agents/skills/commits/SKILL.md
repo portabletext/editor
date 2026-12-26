@@ -1,6 +1,6 @@
 ---
 name: commits
-description: How to write commit messages in the Portable Text Editor monorepo. Use whenever committing here. Covers subject conventions, the dense mechanism-first body shape, commit-type selection (including the changeset⇒fix/feat rule), splitting, and fixup discipline, with real exemplars from the repo history.
+description: How to write commit messages in the Portable Text Editor monorepo. Use whenever committing here. Covers subject conventions, the dense mechanism-first body shape, commit-type selection (including the changeset⇒fix/feat rule) and splitting, with real exemplars from the repo history.
 ---
 
 # Writing PTE commits
@@ -39,16 +39,11 @@ Dense technical prose, wrapped at ~72 columns, structured as:
 
 Trivial commits get **no body**. One logical change per commit: tests pinning a contract get their own `test:` commit; refactors are split from fixes.
 
-Once a PR is **in review**, follow-ups are `fixup!` commits (`git commit --fixup <sha>`), squashed with `git rebase -i --autosquash` before merge. Before review, fold changes into the logical commit they belong to. Merge-time history is clean logical commits, never a trail of "address review feedback".
+Before review, fold changes into the logical commit they belong to. Merge-time history is clean logical commits, never a trail of "address review feedback".
 
-The `checks / commits` check also enforces the last step: it fails
-while any `fixup!`/`squash!`/`amend!` subject is on the PR, so fixup
-commits cannot reach `main` unsquashed. A red `checks / commits` on a PR
-mid-review for that reason is the expected state, not a problem to fix: do
-not reword fixups to appease it, and do not autosquash early (that folds
-review follow-ups before the reviewer has seen them). It goes green at the
-pre-merge autosquash. The same job fails a `fix:`/`feat:` commit that
-ships no changeset of its own, and that failure is always a problem to fix.
+The `checks / commits` check fails while any `fixup!`/`squash!`/`amend!`
+subject is on the PR. It also enforces the changeset rule above, and that
+failure is always a problem to fix.
 
 ## Exemplars (real, from the repo)
 
