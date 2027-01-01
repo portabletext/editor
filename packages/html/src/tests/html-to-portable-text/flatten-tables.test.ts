@@ -405,6 +405,77 @@ describe(createFlattenTableRule.name, () => {
     ).toEqual(['Name', 'John Doe', 'Age', '18'])
   })
 
+  test('row header in a body row', () => {
+    /**
+     * | foo      | bar | baz |
+     * | **fizz** | 1   | 2   |
+     */
+    const html = [
+      '<table>',
+      '<thead>',
+      '<tr>',
+      '<th>foo</th>',
+      '<th>bar</th>',
+      '<th>baz</th>',
+      '</tr>',
+      '</thead>',
+      '<tbody>',
+      '<tr>',
+      '<th scope="row">fizz</th>',
+      '<td>1</td>',
+      '<td>2</td>',
+      '</tr>',
+      '</tbody>',
+      '</table>',
+    ].join('')
+
+    expect(
+      getTersePt({
+        schema,
+        value: transform(html, {
+          rules: [flattenTableRule],
+        }),
+      }),
+    ).toEqual(['foo, ,fizz', 'bar, ,1', 'baz, ,2'])
+  })
+
+  test('body row with only header cells', () => {
+    /**
+     * | foo      | bar      |
+     * | **fizz** | **buzz** |
+     * | 1        | 2        |
+     */
+    const html = [
+      '<table>',
+      '<thead>',
+      '<tr>',
+      '<th>foo</th>',
+      '<th>bar</th>',
+      '</tr>',
+      '</thead>',
+      '<tbody>',
+      '<tr>',
+      '<th>fizz</th>',
+      '<th>buzz</th>',
+      '</tr>',
+      '<tr>',
+      '<td>1</td>',
+      '<td>2</td>',
+      '</tr>',
+      '</tbody>',
+      '</table>',
+    ].join('')
+
+    expect(
+      getTersePt({
+        schema,
+        value: transform(html, {
+          rules: [flattenTableRule],
+        }),
+      }),
+    ).toEqual(['foo, ,1', 'bar, ,2'])
+  })
+
   test('table with a nested table in a cell', () => {
     const html = [
       '<table>',

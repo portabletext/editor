@@ -121,7 +121,11 @@ export function createFlattenTableRule({
       const rows: TypedObject[] = []
 
       for (const row of bodyRows) {
-        const cells = [...row.cells].filter((cell) => tagName(cell) === 'td')
+        const cells = [...row.cells]
+
+        if (cells.every((cell) => tagName(cell) === 'th')) {
+          continue
+        }
 
         let cellIndex = 0
         for (const cell of cells) {
