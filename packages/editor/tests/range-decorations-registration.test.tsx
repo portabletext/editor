@@ -1,3 +1,4 @@
+import {insert} from '@portabletext/patches'
 import {defineSchema} from '@portabletext/schema'
 import {createTestKeyGenerator, toTextspec} from '@portabletext/test'
 import {useState} from 'react'
@@ -1430,6 +1431,66 @@ describe('registerDecorations: death by collapse', () => {
 })
 
 describe('registerDecorations: onMapped and getDecorations', () => {
+  test('Scenario: a decoration registered by child index stays on its span when a remote span is inserted before it', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const blockKey = keyGenerator()
+    const fooKey = keyGenerator()
+    const barKey = keyGenerator()
+    const path = [{_key: blockKey}, 'children', 1]
+    const initialValue = [
+      {
+        _type: 'block',
+        _key: blockKey,
+        children: [
+          {_type: 'span', _key: fooKey, text: 'foo', marks: []},
+          {_type: 'span', _key: barKey, text: 'bar', marks: []},
+        ],
+        markDefs: [],
+        style: 'normal',
+      },
+    ]
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      initialValue,
+    })
+    const registration = editor.registerDecorations({
+      decorations: [
+        {
+          id: 'bar',
+          type: 'range',
+          render: (props) => <span>{props.children}</span>,
+          range: {
+            anchor: {path, offset: 0},
+            focus: {path, offset: 3},
+          },
+        },
+      ],
+    })
+
+    editor.send({
+      type: 'apply',
+      patches: [
+        insert(
+          [{_type: 'span', _key: keyGenerator(), text: 'NEW', marks: []}],
+          'after',
+          [{_key: blockKey}, 'children', {_key: fooKey}],
+        ),
+      ],
+    })
+
+    await expect.element(locator).toHaveTextContent('fooNEWbar')
+    const barPath = [{_key: blockKey}, 'children', {_key: barKey}]
+    expect(registration.getDecorations()).toEqual([
+      {
+        id: 'bar',
+        range: {
+          anchor: {path: barPath, offset: 0},
+          focus: {path: barPath, offset: 3},
+        },
+      },
+    ])
+  })
+
   test('Scenario: newRange is a fresh reference when the operation moves the decoration', async () => {
     const keyGenerator = createTestKeyGenerator()
     const blockKey = keyGenerator()

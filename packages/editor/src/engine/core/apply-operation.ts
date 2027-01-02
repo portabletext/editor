@@ -9,6 +9,7 @@ import {isSpan, type PortableTextBlock} from '@portabletext/schema'
 import {getNodes, pathContains, type WalkedNode} from '@portabletext/traversal'
 import {getValue} from '../../internal-utils/get-value'
 import {safeStringify} from '../../internal-utils/safe-json'
+import {toKeyedRange} from '../../internal-utils/to-keyed-range'
 import {nodeSegments} from '../../paths/node-segment'
 import {serializePath} from '../../paths/serialize-path'
 import {isNonArrayObject} from '../../utils/is-non-array-object'
@@ -423,10 +424,7 @@ export function applyOperation(
           )
         }
 
-        editor.snapshot.context.selection = {
-          ...newProperties,
-          backward: isBackwardRange(newProperties, editor.snapshot.context),
-        }
+        writeSelection(editor, newProperties)
         return []
       }
 
@@ -446,13 +444,19 @@ export function applyOperation(
         }
       }
 
-      editor.snapshot.context.selection = {
-        ...selection,
-        backward: isBackwardRange(selection, editor.snapshot.context),
-      }
+      writeSelection(editor, selection)
 
       return []
     }
+  }
+}
+
+function writeSelection(editor: Editor, range: Range) {
+  const {context} = editor.snapshot
+  const selection = toKeyedRange(editor.snapshot, range)
+  context.selection = {
+    ...selection,
+    backward: isBackwardRange(selection, context),
   }
 }
 

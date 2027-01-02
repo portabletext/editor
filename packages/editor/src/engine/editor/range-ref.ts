@@ -1,3 +1,4 @@
+import {toKeyedRange} from '../../internal-utils/to-keyed-range'
 import type {Editor} from '../interfaces/editor'
 import type {Range} from '../interfaces/range'
 import type {RangeRef} from '../interfaces/range-ref'
@@ -10,7 +11,7 @@ export function rangeRef(
 ): RangeRef {
   const {affinity = 'forward'} = options
   const ref: RangeRef = {
-    current: range,
+    current: toKeyedRange(editor.snapshot, range),
     affinity,
     unref() {
       const {current} = ref
