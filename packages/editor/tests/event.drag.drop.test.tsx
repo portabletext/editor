@@ -1,6 +1,6 @@
 import {createTestKeyGenerator} from '@portabletext/test'
 import {assert, describe, expect, onTestFinished, test, vi} from 'vitest'
-import {userEvent} from 'vitest/browser'
+import {cdp, server, userEvent} from 'vitest/browser'
 import {defineSchema} from '../src'
 import {converterPortableText} from '../src/converters/converter.portable-text'
 import {safeParse} from '../src/internal-utils/safe-json'
@@ -3822,7 +3822,7 @@ describe('native whole-block release', () => {
     await vi.waitFor(() => {
       expect(window.getSelection()?.toString()).toEqual('foo')
     })
-    await userEvent.dragAndDrop(text, target)
+    await dragSelectionAfterHold(text, target)
     await vi.waitFor(() => {
       expect(ended).toEqual(true)
     })
@@ -4473,7 +4473,7 @@ describe('native whole-block release', () => {
     await vi.waitFor(() => {
       expect(window.getSelection()?.toString()).toEqual('foo')
     })
-    await userEvent.dragAndDrop(text, target)
+    await dragSelectionAfterHold(text, target)
     await vi.waitFor(() => {
       expect(ended).toEqual(true)
     })
@@ -4747,3 +4747,84 @@ describe('native whole-block release', () => {
     })
   })
 })
+
+async function dragSelectionAfterHold(source: Element, target: Element) {
+  if (server.browser !== 'chromium' || server.platform !== 'darwin') {
+    await userEvent.dragAndDrop(source, target)
+    return
+  }
+
+  // Chromium on macOS starts a selection drag only when the first move comes
+  // 150 ms or more after the press (`kTextDragDelay`). Before that, the move
+  // extends the selection. `userEvent.dragAndDrop` moves at once, so these
+  // CDP events carry timestamps that hold the press long enough, and the drag
+  // is intercepted and dropped the way Playwright does it.
+  const session = cdp()
+  const from = viewportCenter(source)
+  const to = viewportCenter(target)
+  const pressedAt = Date.now() / 1000
+  type DragData = NonNullable<
+    Parameters<typeof session.send<'Input.dispatchDragEvent'>>[1]
+  >['data']
+  const dragIntercepted = Promise.withResolvers<{data: DragData}>()
+  let dragStarted = false
+  const recordDragStart = (event: DragEvent) => {
+    dragStarted = !event.defaultPrevented
+  }
+
+  window.addEventListener('dragstart', recordDragStart)
+  session.on('Input.dragIntercepted', dragIntercepted.resolve)
+  await session.send('Input.setInterceptDrags', {enabled: true})
+  try {
+    await session.send('Input.dispatchMouseEvent', {
+      type: 'mousePressed',
+      ...from,
+      button: 'left',
+      buttons: 1,
+      clickCount: 1,
+      timestamp: pressedAt,
+    })
+    await session.send('Input.dispatchMouseEvent', {
+      type: 'mouseMoved',
+      ...to,
+      button: 'left',
+      buttons: 1,
+      timestamp: pressedAt + 0.2,
+    })
+    assert(dragStarted, 'Chromium did not start a drag')
+    const {data} = await dragIntercepted.promise
+    await session.send('Input.dispatchDragEvent', {
+      type: 'dragEnter',
+      ...to,
+      data,
+    })
+    await session.send('Input.dispatchDragEvent', {type: 'drop', ...to, data})
+  } finally {
+    window.removeEventListener('dragstart', recordDragStart)
+    session.off('Input.dragIntercepted', dragIntercepted.resolve)
+    await session.send('Input.setInterceptDrags', {enabled: false})
+    if (!dragStarted) {
+      await session.send('Input.dispatchMouseEvent', {
+        type: 'mouseReleased',
+        ...to,
+        button: 'left',
+        clickCount: 1,
+      })
+    }
+  }
+}
+
+function viewportCenter(element: Element) {
+  const rect = element.getBoundingClientRect()
+  let x = rect.left + rect.width / 2
+  let y = rect.top + rect.height / 2
+  let frameWindow: Window = window
+  while (frameWindow.frameElement) {
+    const frameRect = frameWindow.frameElement.getBoundingClientRect()
+    const scale = frameRect.width / frameWindow.innerWidth
+    x = frameRect.left + x * scale
+    y = frameRect.top + y * scale
+    frameWindow = frameWindow.parent
+  }
+  return {x, y}
+}
