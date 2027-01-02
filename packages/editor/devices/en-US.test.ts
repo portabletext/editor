@@ -54,3 +54,38 @@ enterTest(
     })
   },
 )
+
+// On Android and iOS, Enter with the whole content selected, an image block included, leaves two
+// empty paragraphs where the Gherkin scenario expects one: the writer sees an extra empty line.
+// Remove `fails` once Enter over a selection that spans a block object leaves a single empty block.
+const selectAllEnterTest = test.fails
+
+selectAllEnterTest(
+  'Scenario: Pressing Enter when selecting the entire content',
+  async (context) => {
+    const run = await jar(context)
+      .page('loadSelectAllEnterFixture', 'foo-image-bar')
+      .page('selectAllContent')
+      .thumb.enter()
+      .run()
+
+    const caret = {
+      path: [{_key: 'k7'}, 'children', {_key: 'k8'}],
+      offset: 0,
+    }
+
+    expect(run.text).toEqual('')
+    expect(run.state).toEqual({
+      value: [
+        {
+          _type: 'block',
+          _key: 'k7',
+          style: 'normal',
+          markDefs: [],
+          children: [{_type: 'span', _key: 'k8', text: '', marks: []}],
+        },
+      ],
+      selection: {anchor: caret, focus: caret, backward: false},
+    })
+  },
+)

@@ -7,6 +7,7 @@ import {
 import type {Editor} from '@portabletext/editor'
 import {
   getBlockEndPoint,
+  getBlockStartPoint,
   getTextBlockText,
   isEqualSelectionPoints,
   isTextBlock,
@@ -20,6 +21,13 @@ import {safeParse, safeStringify} from '../../src/internal-utils/safe-json.ts'
 
 const schemaDefinition = defineSchema({styles: [{name: 'normal'}]})
 
+// Fixtures for the Enter pin: `foo`, an image block, `bar`.
+const selectAllEnterSchemaDefinition = defineSchema({
+  styles: [{name: 'normal'}],
+  blockObjects: [{name: 'image'}],
+})
+type SelectAllEnterFixture = 'foo-image-bar'
+
 type Pending = {resolve: () => void; reject: (error: unknown) => void}
 
 /**
@@ -27,14 +35,22 @@ type Pending = {resolve: () => void; reject: (error: unknown) => void}
  * editor is connected, focused and has its caret at the end, where the keyboard types.
  */
 function App() {
-  const [loaded, setLoaded] = useState({text: '', generation: 0})
+  const [loaded, setLoaded] = useState<{
+    text: string
+    fixture: SelectAllEnterFixture | null
+    generation: number
+  }>({text: '', fixture: null, generation: 0})
   const pending = useRef<Pending | null>(null)
 
   const load = useCallback(
-    (text: string) =>
+    (text: string, fixture: SelectAllEnterFixture | null = null) =>
       new Promise<void>((resolve, reject) => {
         pending.current = {resolve, reject}
-        setLoaded((current) => ({text, generation: current.generation + 1}))
+        setLoaded((current) => ({
+          text,
+          fixture,
+          generation: current.generation + 1,
+        }))
       }),
     [],
   )
@@ -48,6 +64,7 @@ function App() {
     <EditorField
       key={loaded.generation}
       text={loaded.text}
+      fixture={loaded.fixture}
       load={load}
       settle={settle}
     />
@@ -56,24 +73,61 @@ function App() {
 
 function EditorField(props: {
   text: string
-  load: (text: string) => Promise<void>
+  fixture: SelectAllEnterFixture | null
+  load: (text: string, fixture?: SelectAllEnterFixture) => Promise<void>
   settle: (focused: Promise<void>) => void
 }) {
   const [keyGenerator] = useState(() => createTestKeyGenerator())
-  const [initialValue] = useState(() => [
-    {
-      _type: 'block',
-      _key: keyGenerator(),
-      style: 'normal',
-      markDefs: [],
-      children: [
-        {_type: 'span', _key: keyGenerator(), text: props.text, marks: []},
-      ],
-    },
-  ])
+  const [initialValue] = useState(() =>
+    props.fixture === 'foo-image-bar'
+      ? [
+          {
+            _type: 'block',
+            _key: keyGenerator(),
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: keyGenerator(), text: 'foo', marks: []},
+            ],
+          },
+          {_type: 'image', _key: keyGenerator()},
+          {
+            _type: 'block',
+            _key: keyGenerator(),
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {_type: 'span', _key: keyGenerator(), text: 'bar', marks: []},
+            ],
+          },
+        ]
+      : [
+          {
+            _type: 'block',
+            _key: keyGenerator(),
+            style: 'normal',
+            markDefs: [],
+            children: [
+              {
+                _type: 'span',
+                _key: keyGenerator(),
+                text: props.text,
+                marks: [],
+              },
+            ],
+          },
+        ],
+  )
   return (
     <EditorProvider
-      initialConfig={{schemaDefinition, initialValue, keyGenerator}}
+      initialConfig={{
+        schemaDefinition:
+          props.fixture === null
+            ? schemaDefinition
+            : selectAllEnterSchemaDefinition,
+        initialValue,
+        keyGenerator,
+      }}
     >
       <Field load={props.load} settle={props.settle} />
     </EditorProvider>
@@ -81,7 +135,7 @@ function EditorField(props: {
 }
 
 function Field(props: {
-  load: (text: string) => Promise<void>
+  load: (text: string, fixture?: SelectAllEnterFixture) => Promise<void>
   settle: (focused: Promise<void>) => void
 }) {
   const {load, settle} = props
@@ -115,6 +169,15 @@ function Field(props: {
           }
           return load(text)
         },
+        loadSelectAllEnterFixture: (name) => {
+          if (name !== 'foo-image-bar') {
+            throw new Error(
+              'loadSelectAllEnterFixture requires a known fixture',
+            )
+          }
+          return load('', name)
+        },
+        selectAllContent: () => selectAllContent(editor),
         undo: () => {
           editor.send({type: 'history.undo'})
         },
@@ -130,6 +193,49 @@ function Field(props: {
       style={{border: '1px solid #888', minHeight: '3em', fontSize: 20}}
     />
   )
+}
+
+/**
+ * Selects from the start of the first block to the end of the last block through the editor's own
+ * `select` event, and resolves once its snapshot agrees.
+ */
+function selectAllContent(editor: Editor) {
+  return new Promise<void>((resolve, reject) => {
+    const deadline = performance.now() + 5000
+    const check = () => {
+      const {context} = editor.getSnapshot()
+      const firstBlock = context.value.at(0)
+      const lastBlock = context.value.at(-1)
+      if (firstBlock && lastBlock) {
+        const start = getBlockStartPoint({
+          context,
+          block: {node: firstBlock, path: [{_key: firstBlock._key}]},
+        })
+        const end = getBlockEndPoint({
+          context,
+          block: {node: lastBlock, path: [{_key: lastBlock._key}]},
+        })
+        const {selection} = context
+        if (
+          selection !== null &&
+          isEqualSelectionPoints(selection.anchor, start) &&
+          isEqualSelectionPoints(selection.focus, end)
+        ) {
+          resolve()
+          return
+        }
+        editor.send({type: 'select', at: {anchor: start, focus: end}})
+      }
+      if (performance.now() > deadline) {
+        reject(
+          new Error('Timed out waiting for the editor to select everything'),
+        )
+      } else {
+        requestAnimationFrame(check)
+      }
+    }
+    check()
+  })
 }
 
 /**
