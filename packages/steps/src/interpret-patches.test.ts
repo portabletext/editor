@@ -8032,6 +8032,89 @@ describe('v9 acceptance: interpretPatches and interpretOperations', () => {
     ).toEqual(null)
   })
 
+  describe('an unset root', () => {
+    const snapshotOfRoot = (value: Array<PortableTextBlock> | undefined) => ({
+      context: {schema, containers, value},
+    })
+    const insertPatch: Patch = {
+      type: 'insert',
+      path: [0],
+      position: 'before',
+      items: [block('b1', 's1', 'foo')],
+    }
+    const insertOperation = {
+      type: 'insert',
+      path: [0],
+      position: 'before',
+      node: block('b1', 's1', 'foo'),
+    } as const
+    const setEmpty: Patch = {type: 'set', path: [], value: []}
+
+    test('interpretPatches ignores an insert on an unset root and reads it on an empty one', () => {
+      expect(
+        interpretPatches(snapshotOfRoot(undefined), [insertPatch]),
+      ).toEqual({operations: [], steps: []})
+      expect(interpretPatches(snapshotOfRoot([]), [insertPatch])).toEqual({
+        operations: [insertOperation],
+        steps: [],
+      })
+    })
+
+    test('interpretOperations ignores an insert on an unset root and reads it on an empty one', () => {
+      expect(
+        interpretOperations(snapshotOfRoot(undefined), [insertOperation]),
+      ).toEqual({steps: [], patches: []})
+      expect(
+        interpretOperations(snapshotOfRoot([]), [insertOperation]),
+      ).toEqual({steps: [], patches: [insertPatch]})
+    })
+
+    test('interpretPatches reads an insert after the root is set to an empty array', () => {
+      expect(
+        interpretPatches(snapshotOfRoot(undefined), [setEmpty, insertPatch]),
+      ).toEqual({operations: [setEmpty, insertOperation], steps: []})
+    })
+
+    test('interpretOperations reads an insert after the root is set to an empty array', () => {
+      expect(
+        interpretOperations(snapshotOfRoot(undefined), [
+          {type: 'set', path: [], value: []},
+          insertOperation,
+        ]),
+      ).toEqual({steps: [], patches: [setEmpty, insertPatch]})
+    })
+
+    test('interpretPatches reads an insert after a setIfMissing of an empty array', () => {
+      expect(
+        interpretPatches(snapshotOfRoot(undefined), [
+          {type: 'setIfMissing', path: [], value: []},
+          insertPatch,
+        ]),
+      ).toEqual({operations: [setEmpty, insertOperation], steps: []})
+    })
+
+    test('interpretPatches ignores an insert after a stored root is unset', () => {
+      expect(
+        interpretPatches(snapshotOfRoot([block('b2', 's2', 'bar')]), [
+          {type: 'unset', path: []},
+          insertPatch,
+        ]),
+      ).toEqual({
+        operations: [{type: 'unset', path: []}],
+        steps: [{type: 'unset', path: [{_key: 'b2'}], nearest: null}],
+      })
+    })
+
+    test('interpretOperations ignores an insert after the root is unset', () => {
+      expect(
+        interpretOperations(snapshotOfRoot([]), [
+          {type: 'unset', path: []},
+          insertOperation,
+        ]),
+      ).toEqual({steps: [], patches: [{type: 'unset', path: []}]})
+    })
+  })
+
   describe('unusual changes', () => {
     const span = (key: string, text: string) => ({
       _type: 'span',

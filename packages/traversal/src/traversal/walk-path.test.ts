@@ -1,7 +1,7 @@
 // Keep in sync with `packages/editor/src/traversal/walk-path.test.ts`.
 import {compileSchema, type PortableTextBlock} from '@portabletext/schema'
 import {createTestKeyGenerator} from '@portabletext/test'
-import {describe, expect, test, vi} from 'vitest'
+import {describe, expect, inject, test, vi} from 'vitest'
 import {buildIndexMap} from '../../test-utils/build-index-map'
 import {buildIndexMaps} from '../../test-utils/build-index-maps'
 import {defineContainer} from '../../test-utils/define-container'
@@ -29,6 +29,42 @@ function snapshotOf(value: Array<PortableTextBlock>) {
 }
 
 describe('walkPath at the root', () => {
+  test('a keyed path is missing after the root is unset', () => {
+    const keyGenerator = createTestKeyGenerator()
+    const image = {_key: keyGenerator(), _type: 'image'}
+    const previous = snapshotOf([image])
+    const snapshot = {
+      ...previous,
+      context: {schema, containers, value: undefined},
+    }
+    const path = [{_key: image._key}]
+
+    expect(snapshot.indexMap?.get(serializePath(path))).toEqual(
+      inject('withIndexMap') ? 0 : undefined,
+    )
+    expect(walkPath(snapshot, path)).toEqual({
+      status: 'missing',
+      nodes: [],
+      siblings: [],
+      segmentIndex: 0,
+    })
+    expect(snapshot.context.value).toEqual(undefined)
+  })
+
+  test('a numeric path is missing before consulting a custom child field on an unset root', () => {
+    const snapshot = {context: {schema, containers, value: undefined}}
+    const childField = vi.fn(() => ({name: 'content'}))
+
+    expect(walkPath(snapshot, [0, 'content', 0], {childField})).toEqual({
+      status: 'missing',
+      nodes: [],
+      siblings: [],
+      segmentIndex: 0,
+    })
+    expect(childField.mock.calls).toEqual([])
+    expect(snapshot.context.value).toEqual(undefined)
+  })
+
   test('a full span path is found with every node', () => {
     const fooSpan = {_key: 's0', _type: 'span', text: 'foo'}
     const barSpan = {_key: 's1', _type: 'span', text: 'bar'}

@@ -14,7 +14,9 @@ Every function is pure. A lookup takes a snapshot of the document and a path and
 
 ## The snapshot
 
-Every lookup takes a `TraversalSnapshot`: a value, the schema it follows, and the containers that hold nested blocks. Build one from plain data.
+Every lookup takes a `TraversalSnapshot`: a value, the schema it follows, and the containers that hold nested blocks. `context.value` is required. It is the array of blocks, or `undefined` for a field that is unset. A lookup treats an unset field as holding no blocks and never initializes it, so `getChildren(snapshot, [])` returns `[]` and the value stays `undefined`.
+
+Use `snapshot.context.value?.length ?? 0` to count blocks. When you build a snapshot from a known array, write `satisfies TraversalSnapshot` instead of annotating the variable, so `snapshot.context.value` stays an array in your own code:
 
 ```ts
 import {compileSchema, defineSchema} from '@portabletext/schema'
@@ -30,7 +32,7 @@ const schema = compileSchema(
   }),
 )
 
-const snapshot: TraversalSnapshot = {
+const snapshot = {
   context: {
     schema,
     containers: compileContainers(schema, []),
@@ -44,7 +46,7 @@ const snapshot: TraversalSnapshot = {
       {_type: 'image', _key: 'i1', alt: 'A diagram'},
     ],
   },
-}
+} satisfies TraversalSnapshot
 ```
 
 `compileSchema` turns a schema definition into the `Schema` the lookups read, and `compileContainers` resolves container declarations against it. A document whose blocks hold no nested blocks needs no declarations, so `compileContainers(schema, [])` is the whole of it.

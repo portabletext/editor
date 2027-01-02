@@ -8,6 +8,7 @@ export {getNodeChildren} from './get-node-children'
 
 /**
  * Get the children of a node at a given path.
+ * At the root (`[]`), an unset value returns an empty array.
  *
  * @public
  */

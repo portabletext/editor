@@ -40,6 +40,9 @@ import type {
 import type {PortableTextEditorEngine} from '../types/editor-engine'
 import {isEmptyTextBlock} from '../utils'
 import type {EditorSchema} from './editor-schema'
+import type {EditorSnapshot} from './editor-snapshot'
+
+type BeforeSnapshot = Pick<EditorSnapshot, 'context' | 'indexMap'>
 
 const engineOperationCallback: CallbackLogicFunction<
   AnyEventObject,
@@ -47,7 +50,7 @@ const engineOperationCallback: CallbackLogicFunction<
     type: 'engine operation'
     operation: EngineOperation
     steps: ReadonlyArray<Step>
-    beforeSnapshot: TraversalSnapshot
+    beforeSnapshot: BeforeSnapshot
     origin: 'local' | 'remote'
   },
   {editorEngine: PortableTextEditorEngine}
@@ -416,7 +419,7 @@ function movePropDecoratedRanges(
   decoratedRanges: Array<DecoratedRange>,
   steps: ReadonlyArray<Step>,
   origin: 'local' | 'remote',
-  beforeSnapshot: TraversalSnapshot,
+  beforeSnapshot: BeforeSnapshot,
 ): Array<DecoratedRange> {
   const next: Array<DecoratedRange> = []
 
@@ -474,7 +477,7 @@ function movePropDecoratedRanges(
 function operationTouchesRange(
   operation: EngineOperation,
   range: NonNullable<EditorSelection>,
-  snapshot: TraversalSnapshot,
+  snapshot: BeforeSnapshot,
 ): boolean {
   if (isCollapsedRange(range)) {
     return false
@@ -554,7 +557,7 @@ function moveRegisteredDecoratedRanges(
   operation: EngineOperation,
   steps: ReadonlyArray<Step>,
   origin: 'local' | 'remote',
-  beforeSnapshot: TraversalSnapshot,
+  beforeSnapshot: BeforeSnapshot,
   deadSelections: Map<string, EditorSelection>,
 ): {
   decoratedRanges: Array<DecoratedRange>
@@ -674,7 +677,7 @@ export const rangeDecorationsMachine = setup({
           type: 'engine operation'
           operation: EngineOperation
           steps: ReadonlyArray<Step>
-          beforeSnapshot: TraversalSnapshot
+          beforeSnapshot: BeforeSnapshot
           origin: 'local' | 'remote'
         },
   },

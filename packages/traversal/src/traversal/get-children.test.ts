@@ -20,6 +20,13 @@ import {
 describe(getChildren.name, () => {
   const testbed = createNodeTraversalTestbed()
 
+  test('an unset root has no children', () => {
+    const snapshot = {context: {...testbed.snapshot.context, value: undefined}}
+
+    expect(getChildren(snapshot, [])).toEqual([])
+    expect(snapshot.context.value).toEqual(undefined)
+  })
+
   test('root children', () => {
     expect(getChildren(testbed.snapshot, [])).toEqual([
       {node: testbed.textBlock1, path: [{_key: 'k3'}]},

@@ -31,8 +31,8 @@ import {
 
 /**
  * The document before a change: its schema, declared containers and value.
- * The value is JSON data, like any Sanity document: a `set` that replaces a
- * node copies it from here as is.
+ * The value is JSON data, like any Sanity document, or `undefined` when the
+ * field is unset. A `set` that replaces a node copies it from here as is.
  * @public
  */
 export type Snapshot = TraversalSnapshot
