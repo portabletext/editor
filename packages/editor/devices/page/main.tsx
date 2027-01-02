@@ -1,4 +1,5 @@
 import {
+  defineDecorator,
   defineSchema,
   EditorProvider,
   PortableTextEditable,
@@ -9,16 +10,21 @@ import {
   getBlockEndPoint,
   getTextBlockText,
   isEqualSelectionPoints,
+  isSpan,
   isTextBlock,
 } from '@portabletext/editor/utils'
+import {diffMatchPatch} from '@portabletext/patches'
 import {createTestKeyGenerator} from '@portabletext/test'
-import {useCallback, useEffect, useRef, useState} from 'react'
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import {connectJar} from 'thumbjar/page'
 import type {Json} from 'thumbjar/page'
 import {safeParse, safeStringify} from '../../src/internal-utils/safe-json.ts'
 
-const schemaDefinition = defineSchema({styles: [{name: 'normal'}]})
+const schemaDefinition = defineSchema({
+  decorators: [{name: 'strong'}],
+  styles: [{name: 'normal'}],
+})
 
 type Pending = {resolve: () => void; reject: (error: unknown) => void}
 
@@ -87,6 +93,7 @@ function Field(props: {
   const {load, settle} = props
   const editor = useEditor()
   const [field, setField] = useState<HTMLDivElement | null>(null)
+  const remoteEdits = useRemoteEdits(editor, field)
 
   useEffect(() => {
     if (!field) {
@@ -105,7 +112,11 @@ function Field(props: {
       getState: () => {
         const {context} = editor.getSnapshot()
         return safeParse(
-          safeStringify({value: context.value, selection: context.selection}),
+          safeStringify({
+            value: context.value,
+            selection: context.selection,
+            ...remoteEdits.read(),
+          }),
         ) as Json
       },
       actions: {
@@ -115,6 +126,8 @@ function Field(props: {
           }
           return load(text)
         },
+        remote: remoteEdits.apply,
+        customStrong: remoteEdits.enableCustomStrong,
         undo: () => {
           editor.send({type: 'history.undo'})
         },
@@ -122,7 +135,7 @@ function Field(props: {
     })
     settle(focusAtEnd(editor, field))
     return disconnect
-  }, [editor, field, load, settle])
+  }, [editor, field, load, remoteEdits, settle])
 
   return (
     <PortableTextEditable
@@ -130,6 +143,148 @@ function Field(props: {
       style={{border: '1px solid #888', minHeight: '3em', fontSize: 20}}
     />
   )
+}
+
+const customStrongNode = defineDecorator({
+  type: 'strong',
+  render: ({children}) => <strong>{children}</strong>,
+})
+
+/**
+ * Applies remote patches to the first span without remounting, refocusing or moving the selection,
+ * so they land in whatever composition is open.
+ */
+function useRemoteEdits(editor: Editor, field: HTMLElement | null) {
+  const composing = useRef(false)
+  const log = useRef<Array<{operation: string; composing: boolean}>>([])
+
+  useEffect(() => {
+    if (!field) {
+      return undefined
+    }
+    const start = () => {
+      composing.current = true
+    }
+    const end = () => {
+      composing.current = false
+    }
+    field.addEventListener('compositionstart', start)
+    field.addEventListener('compositionend', end)
+    return () => {
+      field.removeEventListener('compositionstart', start)
+      field.removeEventListener('compositionend', end)
+    }
+  }, [field])
+
+  const apply = useCallback(
+    async (args: Json) => {
+      if (!isJsonObject(args)) {
+        throw new Error('remote requires an operation')
+      }
+      const {context} = editor.getSnapshot()
+      const block = context.value[0]
+      const span =
+        block && isTextBlock(context, block) ? block.children[0] : undefined
+      if (!block || !span || !isSpan(context, span)) {
+        throw new Error('remote requires a first block with a span')
+      }
+      const path = [{_key: block._key}, 'children', {_key: span._key}]
+      const operation = args.operation
+
+      if (operation === 'insertText') {
+        const {offset, text} = args
+        if (typeof offset !== 'number' || typeof text !== 'string') {
+          throw new Error('insertText requires offset and text')
+        }
+        const next = span.text.slice(0, offset) + text + span.text.slice(offset)
+        log.current.push({operation, composing: composing.current})
+        editor.send({
+          type: 'apply',
+          patches: [
+            {
+              ...diffMatchPatch(span.text, next, [...path, 'text']),
+              origin: 'remote',
+            },
+          ],
+        })
+        await landed(editor, span._key, (current) => current.text === next)
+      } else if (operation === 'setMarks') {
+        const {marks} = args
+        if (
+          !Array.isArray(marks) ||
+          !marks.every((mark) => typeof mark === 'string')
+        ) {
+          throw new Error('setMarks requires marks')
+        }
+        log.current.push({operation, composing: composing.current})
+        editor.send({
+          type: 'apply',
+          patches: [
+            {
+              type: 'set',
+              path: [...path, 'marks'],
+              value: marks,
+              origin: 'remote',
+            },
+          ],
+        })
+        await landed(
+          editor,
+          span._key,
+          (current) =>
+            current.marks?.length === marks.length &&
+            marks.every((mark, index) => current.marks?.[index] === mark),
+        )
+      } else {
+        throw new Error('remote requires insertText or setMarks')
+      }
+    },
+    [editor],
+  )
+
+  return useMemo(
+    () => ({
+      apply,
+      read: () => (log.current.length > 0 ? {remoteLog: log.current} : {}),
+      enableCustomStrong: () => {
+        editor.registerNode({node: customStrongNode})
+      },
+    }),
+    [apply, editor],
+  )
+}
+
+function isJsonObject(value: Json): value is {readonly [key: string]: Json} {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+/**
+ * Resolves on the frame after the span with `spanKey` in the first block satisfies `predicate`.
+ */
+function landed(
+  editor: Editor,
+  spanKey: string,
+  predicate: (span: {text: string; marks?: ReadonlyArray<string>}) => boolean,
+) {
+  return new Promise<void>((resolve, reject) => {
+    const deadline = performance.now() + 5000
+    const check = () => {
+      const {context} = editor.getSnapshot()
+      const block = context.value[0]
+      const span =
+        block && isTextBlock(context, block)
+          ? block.children.find((child) => child._key === spanKey)
+          : undefined
+      if (span && isSpan(context, span) && predicate(span)) {
+        requestAnimationFrame(() => resolve())
+      } else if (performance.now() > deadline) {
+        reject(new Error('Timed out waiting for the remote patch to land'))
+      } else {
+        requestAnimationFrame(check)
+      }
+    }
+    check()
+  })
 }
 
 /**
