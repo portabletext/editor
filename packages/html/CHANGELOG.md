@@ -1,5 +1,15 @@
 # @portabletext/html
 
+## 2.0.5-next.0
+
+### Patch Changes
+
+- [#3980](https://github.com/portabletext/editor/pull/3980) [`9ed497f`](https://github.com/portabletext/editor/commit/9ed497fa83b9f55a22486d39db515dcdb4176886) Thanks [@christianhg](https://github.com/christianhg)! - fix: convert HTML with many links faster
+  
+  Converting 1000 HTML paragraphs, each with a link and two decorators, takes about 170 ms instead of 394 ms in headless Chrome. The output is unchanged.
+- Updated dependencies [[`1dde58b`](https://github.com/portabletext/editor/commit/1dde58bae9333e3838dbcc2e113ac7302ae04439)]:
+  - @portabletext/schema@3.2.0-next.0
+
 ## 2.0.4
 
 ### Patch Changes
