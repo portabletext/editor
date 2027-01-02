@@ -8,7 +8,7 @@ import {
 } from '@portabletext/schema'
 import {createTestKeyGenerator} from '@portabletext/test'
 import React from 'react'
-import {describe, expect, test, vi} from 'vitest'
+import {describe, expect, onTestFinished, test, vi} from 'vitest'
 import {cdp, server, userEvent} from 'vitest/browser'
 import type {Path} from '../src/engine/interfaces/path'
 import {serializePath} from '../src/paths/serialize-path'
@@ -21,16 +21,13 @@ import type {PortableTextEditorEngine} from '../src/types/editor-engine'
 const isChromium = server.browser === 'chromium'
 
 /**
- * Enable composition key events in the browser.
- *
- * CDP's Input.imeSetComposition doesn't fire keydown events, but the editor
- * relies on keyCode 229 to detect IME composition. This listener bridges
- * the gap by dispatching a synthetic keydown with keyCode 229 when
- * compositionstart fires.
- *
- * This is a common technique used in composition tests.
+ * CDP's `Input.imeSetComposition` doesn't fire `keydown`, so simulate one
+ * on each `compositionstart` in this test.
  */
 function enableCompositionKeyEvents() {
+  const controller = new AbortController()
+  onTestFinished(() => controller.abort())
+
   window.addEventListener(
     'compositionstart',
     () => {
@@ -43,7 +40,7 @@ function enableCompositionKeyEvents() {
         }),
       )
     },
-    true,
+    {capture: true, signal: controller.signal},
   )
 }
 
