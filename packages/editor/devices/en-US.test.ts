@@ -54,3 +54,61 @@ enterTest(
     })
   },
 )
+
+// On iOS, Backspace in an empty editor removes the paragraph from the page while the editor still
+// holds it, and the next letter is lost. Remove `fails` once the letter lands in the paragraph.
+const backspaceTest = inject('editorDevice') === 'ios' ? test.fails : test
+
+backspaceTest(
+  'Scenario: Typing a letter after Backspace in an empty editor',
+  async (context) => {
+    const run = await jar(context)
+      .page('load', '')
+      .thumb.backspace()
+      .type('a')
+      .run()
+
+    const caret = {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 1}
+
+    expect(run.state).toEqual({
+      value: [
+        {
+          _type: 'block',
+          _key: 'k0',
+          style: 'normal',
+          markDefs: [],
+          children: [{_type: 'span', _key: 'k1', text: 'a', marks: []}],
+        },
+      ],
+      selection: {anchor: caret, focus: caret, backward: false},
+    })
+  },
+)
+
+// On iOS, pressing Backspace twice in an empty editor loses the paragraph the same way. Remove
+// `fails` once the letter lands in the paragraph.
+backspaceTest(
+  'Scenario: Typing a letter after Backspace twice in an empty editor',
+  async (context) => {
+    const run = await jar(context)
+      .page('load', '')
+      .thumb.backspace(2)
+      .type('a')
+      .run()
+
+    const caret = {path: [{_key: 'k0'}, 'children', {_key: 'k1'}], offset: 1}
+
+    expect(run.state).toEqual({
+      value: [
+        {
+          _type: 'block',
+          _key: 'k0',
+          style: 'normal',
+          markDefs: [],
+          children: [{_type: 'span', _key: 'k1', text: 'a', marks: []}],
+        },
+      ],
+      selection: {anchor: caret, focus: caret, backward: false},
+    })
+  },
+)

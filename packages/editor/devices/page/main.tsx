@@ -4,15 +4,17 @@ import {
   PortableTextEditable,
   useEditor,
 } from '@portabletext/editor'
-import type {Editor} from '@portabletext/editor'
+import type {Decoration, Editor} from '@portabletext/editor'
 import {
   getBlockEndPoint,
   getTextBlockText,
   isEqualSelectionPoints,
+  isSpan,
   isTextBlock,
 } from '@portabletext/editor/utils'
 import {createTestKeyGenerator} from '@portabletext/test'
-import {useCallback, useEffect, useRef, useState} from 'react'
+import {Component, useCallback, useEffect, useRef, useState} from 'react'
+import type {ReactNode} from 'react'
 import {createRoot} from 'react-dom/client'
 import {connectJar} from 'thumbjar/page'
 import type {Json} from 'thumbjar/page'
@@ -27,14 +29,22 @@ type Pending = {resolve: () => void; reject: (error: unknown) => void}
  * editor is connected, focused and has its caret at the end, where the keyboard types.
  */
 function App() {
-  const [loaded, setLoaded] = useState({text: '', generation: 0})
+  const [loaded, setLoaded] = useState({
+    text: '',
+    decoration: '',
+    generation: 0,
+  })
   const pending = useRef<Pending | null>(null)
 
   const load = useCallback(
-    (text: string) =>
+    (text: string, decoration = '') =>
       new Promise<void>((resolve, reject) => {
         pending.current = {resolve, reject}
-        setLoaded((current) => ({text, generation: current.generation + 1}))
+        setLoaded((current) => ({
+          text,
+          decoration,
+          generation: current.generation + 1,
+        }))
       }),
     [],
   )
@@ -45,18 +55,86 @@ function App() {
   }, [])
 
   return (
-    <EditorField
-      key={loaded.generation}
-      text={loaded.text}
-      load={load}
-      settle={settle}
-    />
+    <CrashBoundary key={loaded.generation} load={load} settle={settle}>
+      <EditorField
+        text={loaded.text}
+        decoration={loaded.decoration}
+        load={load}
+        settle={settle}
+      />
+    </CrashBoundary>
   )
+}
+
+/**
+ * Keeps the page connected when the editor crashes. An error React doesn't catch unmounts the whole
+ * tree, the field with it, and the jar loses the page: the next step fails with "the page never
+ * called `connectJar`" and a test cannot read what is left. The crashed page reports
+ * `{crashed: error}` as its state, settles a `load` that was still waiting, and `load` mounts a
+ * fresh editor.
+ */
+class CrashBoundary extends Component<
+  {
+    children: ReactNode
+    load: (text: string) => Promise<void>
+    settle: (focused: Promise<void>) => void
+  },
+  {crash: string | null}
+> {
+  state = {crash: null as string | null}
+
+  static getDerivedStateFromError(error: unknown) {
+    return {crash: String(error)}
+  }
+
+  render() {
+    return this.state.crash === null ? (
+      this.props.children
+    ) : (
+      <CrashedField
+        crash={this.state.crash}
+        load={this.props.load}
+        settle={this.props.settle}
+      />
+    )
+  }
+}
+
+function CrashedField(props: {
+  crash: string
+  load: (text: string) => Promise<void>
+  settle: (focused: Promise<void>) => void
+}) {
+  const {crash, load, settle} = props
+  const [field, setField] = useState<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    if (!field) {
+      return undefined
+    }
+    const nothing = () => {}
+    const disconnect = connectJar({
+      field,
+      getText: () => '',
+      getState: () => ({crashed: crash}),
+      actions: {
+        load: (text) => load(typeof text === 'string' ? text : ''),
+        undo: nothing,
+        redoHistory: nothing,
+        settleField: nothing,
+      },
+    })
+    settle(Promise.resolve())
+    return disconnect
+  }, [field, crash, load, settle])
+
+  return <div ref={setField} contentEditable suppressContentEditableWarning />
 }
 
 function EditorField(props: {
   text: string
-  load: (text: string) => Promise<void>
+  decoration: string
+  load: (text: string, decoration?: string) => Promise<void>
   settle: (focused: Promise<void>) => void
 }) {
   const [keyGenerator] = useState(() => createTestKeyGenerator())
@@ -75,13 +153,16 @@ function EditorField(props: {
     <EditorProvider
       initialConfig={{schemaDefinition, initialValue, keyGenerator}}
     >
+      {props.decoration === '' ? null : (
+        <DecorationPlugin match={props.decoration} />
+      )}
       <Field load={props.load} settle={props.settle} />
     </EditorProvider>
   )
 }
 
 function Field(props: {
-  load: (text: string) => Promise<void>
+  load: (text: string, decoration?: string) => Promise<void>
   settle: (focused: Promise<void>) => void
 }) {
   const {load, settle} = props
@@ -115,9 +196,23 @@ function Field(props: {
           }
           return load(text)
         },
+        decorateFixture: (args) => {
+          if (
+            !isJsonObject(args) ||
+            typeof args.text !== 'string' ||
+            typeof args.decoration !== 'string'
+          ) {
+            throw new Error('decorateFixture needs {text, decoration}')
+          }
+          return load(args.text, args.decoration)
+        },
         undo: () => {
           editor.send({type: 'history.undo'})
         },
+        redoHistory: () => {
+          editor.send({type: 'history.redo'})
+        },
+        settleField: () => waitUntilQuiet(field),
       },
     })
     settle(focusAtEnd(editor, field))
@@ -130,6 +225,91 @@ function Field(props: {
       style={{border: '1px solid #888', minHeight: '3em', fontSize: 20}}
     />
   )
+}
+
+function isJsonObject(value: Json): value is {readonly [key: string]: Json} {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+/**
+ * Decorates every occurrence of `match` in the text through `editor.registerDecorations`, and
+ * refreshes the ranges after each change so the decoration follows the word.
+ */
+function DecorationPlugin(props: {match: string}) {
+  const editor = useEditor()
+  const {match} = props
+
+  useEffect(() => {
+    const registration = editor.registerDecorations({decorations: []})
+    const refresh = () => {
+      const {context} = editor.getSnapshot()
+      const decorations: Array<Decoration> = []
+      for (const block of context.value) {
+        if (!isTextBlock(context, block)) {
+          continue
+        }
+        for (const child of block.children) {
+          if (!isSpan(context, child)) {
+            continue
+          }
+          let from = child.text.indexOf(match)
+          while (from !== -1) {
+            const path = [
+              {_key: block._key},
+              'children' as const,
+              {_key: child._key},
+            ]
+            decorations.push({
+              id: `${child._key}-${from}`,
+              type: 'range',
+              range: {
+                anchor: {path, offset: from},
+                focus: {path, offset: from + match.length},
+              },
+              render: ({children}) => <span data-decoration>{children}</span>,
+            })
+            from = child.text.indexOf(match, from + match.length)
+          }
+        }
+      }
+      registration.update(decorations)
+    }
+    const subscription = editor.on('change', refresh, {batch: true})
+    refresh()
+    return () => {
+      subscription.unsubscribe()
+      registration.unregister()
+    }
+  }, [editor, match])
+
+  return null
+}
+
+/** Resolves once the field's subtree has been still for three frames, or at a 3 s deadline. */
+function waitUntilQuiet(field: HTMLElement) {
+  return new Promise<void>((resolve) => {
+    let quietFrames = 0
+    const deadline = performance.now() + 3000
+    const observer = new MutationObserver(() => {
+      quietFrames = 0
+    })
+    observer.observe(field, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+      attributes: true,
+    })
+    const frame = () => {
+      quietFrames += 1
+      if (quietFrames >= 3 || performance.now() > deadline) {
+        observer.disconnect()
+        resolve()
+      } else {
+        requestAnimationFrame(frame)
+      }
+    }
+    requestAnimationFrame(frame)
+  })
 }
 
 /**
