@@ -9,6 +9,20 @@ import {BehaviorPlugin} from '../src/plugins/plugin.behavior'
 import {createTestEditor} from '../src/test/vitest'
 
 describe('beforeinput delete with a collapsed selection', () => {
+  test('Scenario: backspace uses the caret moved just before beforeinput', async () => {
+    const {editor, dispatchBeforeInput} = await createEditorWithDomSelection({
+      anchorOffset: 7,
+      focusOffset: 7,
+    })
+    const selection = document.getSelection()!
+    selection.collapse(selection.anchorNode, 3)
+    dispatchBeforeInput('deleteContentBackward')
+
+    expect(toTextspec(editor.getSnapshot().context)).toEqual(
+      'B: foo\nB: fo| bar baz qux\nB: baz',
+    )
+  })
+
   test('Scenario: a deleteContentBackward beforeinput deletes the character before the caret', async () => {
     const {editor, behaviorEvents, dispatchBeforeInput} =
       await createEditorWithDomSelection({anchorOffset: 7, focusOffset: 7})

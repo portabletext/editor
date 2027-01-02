@@ -1,4 +1,4 @@
-import {createTestKeyGenerator} from '@portabletext/test'
+import {createTestKeyGenerator, toTextspec} from '@portabletext/test'
 import {describe, expect, test, vi} from 'vitest'
 import {userEvent} from 'vitest/browser'
 import {defineContainer, defineSchema} from '../src'
@@ -7,6 +7,38 @@ import {NodePlugin} from '../src/plugins/plugin.node'
 import {createTestEditor} from '../src/test/vitest'
 
 describe('decorator shortcut guard', () => {
+  test('Scenario: bold covers the entire range selected with Shift+ArrowRight', async () => {
+    const keyGenerator = createTestKeyGenerator()
+    const {editor, locator} = await createTestEditor({
+      keyGenerator,
+      schemaDefinition: defineSchema({decorators: [{name: 'strong'}]}),
+      initialValue: [
+        {
+          _type: 'block',
+          _key: keyGenerator(),
+          children: [{_type: 'span', _key: keyGenerator(), text: 'foobar'}],
+        },
+      ],
+    })
+    const editable = locator.element()
+    editable.focus()
+    document
+      .getSelection()!
+      .collapse(editable.querySelector('[data-pt-text]')!.firstChild!, 0)
+    await vi.waitFor(() => {
+      expect(toTextspec(editor.getSnapshot().context)).toEqual('B: |foobar')
+    })
+
+    const bold = IS_MAC ? '{Meta>}b{/Meta}' : '{Control>}b{/Control}'
+    await userEvent.keyboard(
+      `{Shift>}{ArrowRight}{ArrowRight}{ArrowRight}{/Shift}${bold}`,
+    )
+
+    expect(toTextspec(editor.getSnapshot().context)).toEqual(
+      'B: [strong:^foo|]bar',
+    )
+  })
+
   test('Scenario: Cmd+B intercepts when selection focus is in a container whose sub-schema does not declare strong, but the root does', async () => {
     const keyGenerator = createTestKeyGenerator()
     const paragraphSpan = {
